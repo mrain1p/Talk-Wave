@@ -84,8 +84,8 @@ os.environ.setdefault("LOG_TO_FILE", "0")
 }), encoding="utf-8")
 
 sys.path.insert(0, str(ROOT / "agent-worker"))
-import settings as settings_store  # noqa: E402
 import secrets_store  # noqa: E402
+import settings as settings_store  # noqa: E402
 
 PORT = int(os.environ.get("PORT", "8123"))
 

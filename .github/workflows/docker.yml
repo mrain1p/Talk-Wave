@@ -58,11 +58,12 @@ jobs:
       # a second rather than after the full run. Gates only the bug-classes
       # (see agent-worker/ruff.toml); pinned so a ruff release can't add a rule
       # that reds the build without anyone choosing it.
+      # Both trees, each under its own ruff.toml (tools/ extends the
+      # worker's); the commit hook runs this same line.
       - name: Lint (ruff)
-        working-directory: agent-worker
         run: |
           pip install ruff==0.16.5
-          ruff check .
+          ruff check agent-worker tools
       - name: Unit tests
         working-directory: agent-worker
         env:
