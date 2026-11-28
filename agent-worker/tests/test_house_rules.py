@@ -1386,7 +1386,10 @@ class TestNoFileGrowsWithoutSomebodyDeciding(unittest.TestCase):
         # (#1740) ride the cached /settings read into build_system_prompt, and
         # the station's rescue voice for the DJ (#2089) into the voice pick —
         # five lines in the ringing half, the seam untouched.
-        "agent-worker/call/session.py": (959, "the ringing half (prepare, "
+        # 961 at the 2026-11-28 review: the hush marker is dropped only after
+        # engage() settles (the body lives in onair/hush.settle); two call
+        # lines, one per owner of the marker.
+        "agent-worker/call/session.py": (961, "the ringing half (prepare, "
                                               "resolve, the station server) "
                                               "split from the live half "
                                               "(start, behaviours, shutdown)"),
@@ -1435,7 +1438,10 @@ class TestNoFileGrowsWithoutSomebodyDeciding(unittest.TestCase):
         # prompt build fills, and the three lines that say why. The work is
         # in brain/assemble.py (_report_gates); this is the one-conversation
         # half handing it across, none of it over the seam.
-        "agent-worker/chat/session.py": (809, "the one-conversation half "
+        # 824 at the 2026-11-28 review: unreadable tool arguments run nothing
+        # (_run_tool), and ChatShelf.resumable keeps a chat at the tier it
+        # was opened at — both on the side of the seam they belong to.
+        "agent-worker/chat/session.py": (824, "the one-conversation half "
                                               "(ChatSession: the tool loop, "
                                               "the nudge, the record) split "
                                               "from the collection half "

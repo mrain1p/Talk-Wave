@@ -3540,6 +3540,13 @@ class TestClearingWhatIsAheadNeverPullsTheCallersOwnPicks(unittest.TestCase):
         "I was here before them, lol",
         "play something before midnight",
         "you already said that",
+        # The 1.0.4 guard caught all five: a bare "before" or a reorder of
+        # "it" is an ordinary cancel, skip or request (review, 2026-11-28).
+        "cancel that one before it plays",
+        "remove my last pick, before you forget",
+        "skip this before I lose my mind",
+        "put it on next",
+        "can you put that next",
     ]
 
     def test_the_words_that_mean_ahead_of_mine(self):

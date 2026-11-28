@@ -2724,6 +2724,16 @@ class TestAQueueChangeIsSeenInSeconds(unittest.TestCase):
             self.lc.live_ttl(1000.0 + self.lc._LIVE_QUICK_SECS + 1),
             self.lc._LIVE_TTL)
 
+    def test_a_flood_of_changes_cannot_drop_a_fresh_answer(self):
+        # request.received is unauthenticated while no hook secret is
+        # stored; a flood of them must not buy a station sweep per poll.
+        self.lc._live_cache.update(data={"fresh": True}, at=999.0,
+                                   quick_until=0.0)
+        self.lc.expect_queue_change(1000.0)
+        self.assertEqual(self.lc._live_cache["data"], {"fresh": True})
+        self.lc.expect_queue_change(999.0 + self.lc._LIVE_QUICK_TTL)
+        self.assertIsNone(self.lc._live_cache["data"])
+
     def test_a_second_change_never_shortens_an_open_window(self):
         self.lc._live_cache["quick_until"] = 0.0
         self.lc.expect_queue_change(1000.0, secs=60)
