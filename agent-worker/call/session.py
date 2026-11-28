@@ -834,6 +834,7 @@ class CallSession:
         through start(), so a start() that raised after that but before
         _on_shutdown was registered left the marker with neither owner."""
         if not self._started:
+            await hush.settle(getattr(self, "_hush_task", None))
             hush.call_ended(self.room_name)
 
     async def _on_shutdown(self) -> None:
@@ -870,6 +871,7 @@ class CallSession:
             # exists to prevent — the station stayed mute for up to
             # CALL_FRESH_SECS after the caller was gone.
             await lifecycle.cancel(beat)
+            await hush.settle(getattr(self, "_hush_task", None))
             hush.call_ended(self.room_name)
 
     async def _shutdown_work(self) -> None:

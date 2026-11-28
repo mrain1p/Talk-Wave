@@ -31,7 +31,13 @@ from spoken_rules import straight
 # is an ordinary cancel and is not this guard's business.
 _CLEAR = (r"(?:cancel|clear|remove|pull|drop|dump|delete|scrap|skip|ditch|"
           r"get rid of|take out|knock out)")
-_AHEAD = (r"(?:before|ahead of|in front of|in the way of|"
+# A bare "before" has to point at the caller's picks: "cancel that one before
+# it plays" and "skip this before I lose my mind" are an ordinary cancel and an
+# ordinary skip, and the guard steered both away from what was asked (review,
+# 2026-11-28).
+_THEIRS = (r"(?:them|those|these|mine|ours|my\b|our\b|the (?:ones?|songs?|"
+           r"tracks?|picks?) I)")
+_AHEAD = (rf"(?:before {_THEIRS}|ahead of|in front of|in the way of|"
           r"(?:that'?s|is|are|what'?s|whatever'?s) (?:ahead|in front|first|"
           r"in the way|queued (?:up )?(?:before|ahead)))")
 CLEAR_AHEAD = re.compile(
@@ -46,8 +52,10 @@ CLEAR_AHEAD = re.compile(
 # jump the queue — and so is the risk: the nearest tool that SOUNDS like
 # acting on it is a clear-out of their own picks.
 JUMP_AHEAD = re.compile(
+    # Not "it" or "that": "put it on next" is how a caller asks for a song,
+    # not a wish to jump the queue (review, 2026-11-28).
     r"\b(?:move|bump|push|put|shift|get)\b[^.?!]{0,25}?\b(?:them|those|mine|"
-    r"it|that|these|my (?:songs?|tracks?|picks?|stuff|ones))\b[^.?!]{0,15}?"
+    r"these|my (?:songs?|tracks?|picks?|stuff|ones))\b[^.?!]{0,15}?"
     r"\b(?:up (?:front|top)|up the queue|to the (?:front|top)|first|"
     r"next)\b",
     re.IGNORECASE)

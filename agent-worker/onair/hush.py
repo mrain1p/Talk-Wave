@@ -245,6 +245,23 @@ async def heartbeat(room: str) -> None:
             marker.touch()
 
 
+async def settle(task: asyncio.Task | None) -> None:
+    """Let a still-running engage() finish, or stop it, BEFORE call_ended()
+    drops the marker. A hang-up during ringing used to unlink the marker while
+    engage was mid-flight; engage then touched it back and wrote HUSH, and the
+    station's DJ stayed quiet with nobody on the line until the janitor timed
+    the orphan out (review, 2026-11-28). engage is one read and one write and
+    never raises, so a few seconds is plenty."""
+    if task is None or task.done():
+        return
+    try:
+        await asyncio.wait_for(asyncio.shield(task), timeout=6)
+    except Exception:                                          # noqa: BLE001
+        task.cancel()
+        with contextlib.suppress(asyncio.CancelledError, Exception):
+            await task
+
+
 def call_ended(room: str) -> None:
     """Drop this call's marker. Runs at the tail of _on_shutdown — after the
     tape playout, so the janitor cannot un-quiet the station mid-reel."""

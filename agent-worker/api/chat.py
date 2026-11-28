@@ -261,7 +261,9 @@ async def handle_chat_ws(request: web.Request) -> web.WebSocketResponse:
             if msg.type != WSMsgType.TEXT:
                 continue
             try:
-                body = json.loads(msg.data)
+                # dict(): an array or a string raises here instead of at
+                # body.get below, which took the whole socket down.
+                body = dict(json.loads(msg.data))
             except Exception:                                  # noqa: BLE001
                 continue
             kind = str(body.get("type") or "")
@@ -273,7 +275,9 @@ async def handle_chat_ws(request: web.Request) -> web.WebSocketResponse:
                 if refusal:
                     await ws.send_json({"type": "refused", "error": refusal})
                     break
-                wanted = str(body.get("chat") or "")
+                tier = _tier_for(key)
+                # Only at the tier it was opened at (see ChatShelf.resumable).
+                wanted = SHELF.resumable(str(body.get("chat") or ""), tier)
                 is_fresh = wanted not in SHELF.chats
                 # Only a FRESH open faces the ceilings — resuming an existing
                 # conversation costs nothing new and must not be rate-limited
@@ -283,7 +287,7 @@ async def handle_chat_ws(request: web.Request) -> web.WebSocketResponse:
                     if over:
                         await ws.send_json({"type": "refused", "error": over})
                         break
-                chat = SHELF.get_or_open(wanted, _tier_for(key), cfg)
+                chat = SHELF.get_or_open(wanted, tier, cfg)
                 if chat is None:
                     await ws.send_json({"type": "refused", "error":
                                         "The booth's text lines are all "

@@ -226,7 +226,12 @@ async def _google_models(api_key: str) -> list[str]:
         async with httpx.AsyncClient(timeout=8.0) as c:
             r = await c.get(
                 "https://generativelanguage.googleapis.com/v1beta/models",
-                params={"key": api_key, "pageSize": 200},
+                # The key rides a header, never the query string: a failed
+                # listing's HTTPStatusError carries the full URL, and that
+                # text went to the log every 60s the panel was open
+                # (review, 2026-11-28).
+                params={"pageSize": 200},
+                headers={"x-goog-api-key": api_key},
             )
             r.raise_for_status()
             # generateContent alone isn't enough — the catalogue includes image,

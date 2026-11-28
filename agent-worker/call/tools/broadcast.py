@@ -459,6 +459,29 @@ def build_on_air_tools(
             back. Harmless if nothing is pinned."""
             if actions.at_limit():
                 return actions.refusal()
+            # READ FIRST, as clear_steer does. Clearing an empty override
+            # succeeds at the station, so this used to say "the takeover is
+            # off", spend an action and write "takeover lifted" into the day
+            # log later callers hear, with nothing pinned at all (review,
+            # 2026-11-28). Only a schedule that SAYS nothing is pinned stops
+            # it here; one that cannot be read, or carries no override field,
+            # goes ahead as before.
+            try:
+                sched = await station.schedule() or {}
+            except Exception:                                  # noqa: BLE001
+                sched = {}
+            if isinstance(sched, dict) and "override" in sched:
+                pinned = sched.get("override") or {}
+                if not (pinned.get("showId") or pinned.get("until")
+                        or pinned.get("expiresAt")):
+                    return (
+                        "Nothing is pinned — no takeover is running, so there "
+                        "was nothing to cancel and the schedule is already in "
+                        "charge. If the caller means a steer (the station "
+                        "leaning a mood or a playlist), that is a different "
+                        "thing. Say so plainly; do not claim you changed "
+                        "anything."
+                    )
             result = await station.clear_pinned_show()
             if not result.get("ok"):
                 return actions.station_refused(result, "That didn't cancel")
