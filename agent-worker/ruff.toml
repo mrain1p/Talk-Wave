@@ -12,8 +12,9 @@
 # `select` below goes green on the first run with F401 (unused imports) the only
 # family held back — see why inline.
 #
-# CI runs `ruff check .` from this directory (see .github/workflows/docker.yml);
-# the config is picked up from here. Not in requirements.txt on purpose: ruff is
+# CI and the commit hook run `ruff check agent-worker tools` from the repo root
+# (see .github/workflows/docker.yml); this config is picked up from here, and
+# tools/ruff.toml extends it. Not in requirements.txt on purpose: ruff is
 # a CI/dev tool and never ships in the runtime image.
 
 target-version = "py312"   # the image is python:3.12-slim

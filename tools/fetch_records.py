@@ -182,7 +182,7 @@ def main() -> None:
         for rec in calls:
             marks = (len(rec.get("problems") or []))
             print(f"{rec.get('id', '?')}  {rec.get('kind') or 'call':<9}"
-                  f"{str(rec.get('durationSecs', '?')):>6}s  "
+                  f"{rec.get('durationSecs', '?')!s:>6}s  "
                   f"{rec.get('callerTurns', '?'):>3} turns  "
                   + (f"{marks} problem(s)" if marks else ""))
         print("\npython tools/fetch_records.py --base ... show   # newest in full")

@@ -253,7 +253,7 @@ async def handle_chat_ws(request: web.Request) -> web.WebSocketResponse:
                     break               # never authenticated — drop the socket
                 nudges_sent += 1
                 if not chat.lock.locked():
-                    await _run_turn(ws, chat, lambda put: chat.nudge(cfg, put), cfg)
+                    await _run_turn(ws, chat, lambda put: chat.nudge(cfg, put), cfg)  # noqa: B023 - awaited before the loop rebinds
                 continue
             if msg.type in (WSMsgType.CLOSE, WSMsgType.CLOSING,
                             WSMsgType.CLOSED, WSMsgType.ERROR):
@@ -307,7 +307,7 @@ async def handle_chat_ws(request: web.Request) -> web.WebSocketResponse:
                 # replayed transcript above.
                 if is_fresh and str(cfg.get("chat_greeting_mode") or "off") != "off":
                     await _run_turn(ws, chat,
-                                    lambda put: chat.greet(cfg, put), cfg)
+                                    lambda put: chat.greet(cfg, put), cfg)  # noqa: B023 - awaited before the loop rebinds
                 continue
 
             if kind == "bye" and chat is not None:

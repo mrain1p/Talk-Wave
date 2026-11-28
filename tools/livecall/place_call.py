@@ -16,7 +16,7 @@ import urllib.request
 
 sys.stdout.reconfigure(encoding='utf-8', errors='replace')
 
-from websocket import create_connection      # websocket-client
+from websocket import create_connection  # websocket-client
 
 # The front door and the guest code are the OPERATOR'S, and this repo is
 # public — they come from the environment, never from here. See

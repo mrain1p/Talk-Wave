@@ -93,7 +93,7 @@ def _strip_comments(text: str) -> str:
     """Line and block comments out. The station documents these lists inline
     and the prose is full of apostrophes, so a scan for quoted values reads
     "the station committed to speaking" as an event name."""
-    text = re.sub(r"/\*.*?\*/", "", text, flags=re.S)
+    text = re.sub(r"/\*.*?\*/", "", text, flags=re.DOTALL)
     return "\n".join(re.sub(r"//.*$", "", ln) for ln in text.splitlines())
 
 
@@ -114,7 +114,7 @@ def _list_after(text: str, after: str) -> list[str]:
 def check_webhook_events(src: dict) -> tuple[list, list]:
     station = _list_after(src["schemas/webhook.ts"], "WEBHOOK_EVENTS = [")
     ours = re.search(r"WANTED_EVENTS\s*=\s*\((.*?)\)",
-                     worker("api/hook_receiver.py"), re.S)
+                     worker("api/hook_receiver.py"), re.DOTALL)
     mine = re.findall(r'"([a-z.]+)"', ours.group(1)) if ours else []
     return sorted(station), sorted(mine)
 
@@ -160,7 +160,7 @@ def check_llm_providers(src: dict) -> tuple[list, list]:
         return ["<no provider ids read from the station>"], []
     body = worker("settings_schema.py")
     i = body.find("MODEL_CHOICES = {")
-    mine = re.findall(r'^\s{4}"([a-z0-9-]+)"\s*:', body[i:i + 4000], re.M) if i >= 0 else []
+    mine = re.findall(r'^\s{4}"([a-z0-9-]+)"\s*:', body[i:i + 4000], re.MULTILINE) if i >= 0 else []
     # A provider the STATION offers and we cannot name is the drift that
     # matters — the operator picks it there and the sidecar cannot follow. The
     # reverse is not: our list is also the one the panel offers on its own.
@@ -175,7 +175,7 @@ def check_tts_engines(src: dict) -> tuple[list, list]:
     station = _list_after(src["schemas/persona.ts"],
                           "TTS_INHERITABLE_VOICE_ENGINES = [")
     w = worker("station_config.py")
-    inherit = re.search(r"_INHERIT_CARRIES_VOICE\s*=\s*\((.*?)\)", w, re.S)
+    inherit = re.search(r"_INHERIT_CARRIES_VOICE\s*=\s*\((.*?)\)", w, re.DOTALL)
     mine = re.findall(r'"([a-z0-9-]+)"', inherit.group(1)) if inherit else []
     return sorted(station), sorted(mine)
 
