@@ -4,6 +4,8 @@
 
 <h1 align="center">Talk-Wave</h1>
 
+[![Buy me a coffee on Ko-fi](https://img.shields.io/badge/Ko--fi-Buy%20me%20a%20coffee-FF5E5B?logo=ko-fi&logoColor=white)](https://ko-fi.com/mrain1p)
+
 ## What it is
 
 **A direct line into your [SUB/WAVE](https://github.com/perminder-klair/subwave) AI radio station.** A live call, text, or voicemail delivered straight to the booth — talk with your DJ or make music requests, off air or live on the broadcast. Features a built-in music player and a PWA that installs like an app and embeds anywhere.
@@ -121,3 +123,8 @@ And no caller reaches the broadcast stream unless you open the [on-air doors](do
 ## License
 
 MIT — free to use, tinker with, and build on. See [LICENSE](LICENSE).
+
+## Support
+
+Talk-Wave is free. If it's useful to you, you can
+[buy me a coffee on Ko-fi](https://ko-fi.com/mrain1p) ☕
