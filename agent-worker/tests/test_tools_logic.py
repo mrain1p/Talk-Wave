@@ -2233,6 +2233,14 @@ class TestABulkRefusalReadsAsOne(unittest.TestCase):
         async def search_library(self, q, offset=0, limit=100):
             return list(self.rows) if offset == 0 else []
 
+        # A station without the catalogue routes (#2464): the album tool
+        # finds the record by the search walk, as these refusals were written.
+        async def find_albums(self, name):
+            return {"unsupported": True}
+
+        async def artist_page(self, name):
+            return {"unsupported": True}
+
         async def queue_track(self, track):
             return {"ok": False, "error": self.WHY}
 

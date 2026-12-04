@@ -4857,7 +4857,13 @@ class TestTheGuideCardRidesItsOwnSwitch(_TempStores):
         self.assertIn("guideHeroOpen ? '' : ' min'", self.js)
         self.assertIn("guideHeroOpen = box.classList.toggle('min') === false;",
                       self.js)
-        self.assertIn(".gdherobox.min .gdherobody,", self.css)
+        # Folded is clamped, not gone (2026-09-04): everything but the
+        # show's description hides. The old `.gdherobox.min .gdherobody`
+        # display:none was overridden by this block and went in the 11-28
+        # dead-rule sweep; this is the rule that actually folds it.
+        self.assertIn(
+            ".card .gdherobox.min .gdherobody > *:not(.gddesc) { display: none; }",
+            self.css)
 
     def test_the_way_back_up_surfaces_once_the_week_is_scrolled_into(self):
         block = self.js.split("function paintGuideTop")[1][:300]
@@ -5157,7 +5163,8 @@ class TestThePlayersDockIsTwoBandsThatLineUp(unittest.TestCase):
         # 16px went to this same list.
         self.assertIn("body:not(.compact) .card .pltabs "
                       "{ padding: 8px 16px 0; }", block)
-        self.assertIn("height: 32px; background: none;", block)
+        self.assertIn("body:not(.compact) .card .pltabs .pltab {\n"
+                      "      height: 32px; background: none;", block)
 
     def test_the_list_is_reachable_where_its_floor_does_not_fit(self):
         # In a phone BROWSER the bar takes the height the installed app gets,
@@ -5467,7 +5474,8 @@ class TestLandscapeSpendsTheAxisItHas(unittest.TestCase):
         # so 6H|12H|24H was drawn through DAY|WEEK — and with the DAY cell
         # buried there was no way back out of the week view.
         band = self._band()
-        self.assertIn("--gdspans-w: 116px;", band)
+        # 117, the measured 116.3 rounded up (2026-11-28).
+        self.assertIn("--gdspans-w: 117px;", band)
         self.assertIn(".gdscroll > .gdtodayhead:has(~ .gdspans:not([hidden]))",
                       band)
         self.assertIn("padding-right: calc(14px + var(--gdspans-w) + 12px);", band)

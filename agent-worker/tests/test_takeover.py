@@ -199,6 +199,25 @@ class TestCancellingATakeover(unittest.TestCase):
         asyncio.run(_tools(station)["subwave_cancel_takeover"]())
         self.assertTrue(station.cleared)
 
+    def test_nothing_pinned_is_not_reported_as_lifted(self):
+        # Clearing an empty override succeeds at the station, so the DJ said
+        # "the takeover is off", spent an action and wrote "takeover lifted"
+        # into the day log with nothing pinned (review, 2026-11-28).
+        station = _Station()
+
+        async def nothing_pinned():
+            return {"shows": list(station.SHOWS), "override": None}
+
+        station.schedule = nothing_pinned
+        actions = CallActions(5)
+        tools = {t.info.name: t for t in build_on_air_tools(
+            {"allow_takeover": True}, station, actions, _Guard(),
+            guarded=False)}
+        out = asyncio.run(tools["subwave_cancel_takeover"]())
+        self.assertFalse(station.cleared)
+        self.assertIn("Nothing is pinned", out)
+        self.assertNotIn("Done", out)
+
     def test_a_refusal_is_never_reported_as_success(self):
         station = _Station(ok=False, error="nope")
         out = asyncio.run(_tools(station)["subwave_cancel_takeover"]())

@@ -44,26 +44,39 @@ _REFUSAL_HOLDS_SECS = 20.0
 
 
 async def _crossfade() -> float:
-    """The station's crossfade window, cached for the life of the call.
+    """The station's crossfade window, cached for ten minutes.
 
-    One read, off the same /settings payload the voice mirror already warms;
     0 whenever it cannot be read, which turns the guard off rather than
-    guessing at a number.
+    guessing at a number. A FAILED read is not cached: the token server runs
+    every text chat in one process, so a single failure used to switch the
+    short-track guard off for every chat until a restart (review,
+    2026-11-28). The caller only asks when a track length was given, so an
+    ordinary queue never pays this /settings read at all.
     """
-    if _CROSSFADE.get("secs") is None:
+    import time
+
+    at = _CROSSFADE.get("at") or 0.0
+    if _CROSSFADE.get("secs") is None or time.monotonic() - at > _CROSSFADE_TTL:
         from station_config import StationConfig
 
-        sc = StationConfig()
+        sc = StationConfig(recent_settings=True)
         try:
-            _CROSSFADE["secs"] = await sc.crossfade_seconds()
+            secs = await sc.crossfade_seconds()
         except Exception:                                      # noqa: BLE001
-            _CROSSFADE["secs"] = 0.0
+            return 0.0
+        else:
+            # 0 is also what an unreadable /settings gives, so only a real
+            # fade is kept; with the last mint's copy a re-read is cheap.
+            if not secs:
+                return 0.0
+            _CROSSFADE["secs"], _CROSSFADE["at"] = secs, time.monotonic()
         finally:
             await sc.aclose()
     return float(_CROSSFADE.get("secs") or 0.0)
 
 
-_CROSSFADE: dict = {"secs": None}
+_CROSSFADE: dict = {"secs": None, "at": 0.0}
+_CROSSFADE_TTL = 600.0
 
 
 def _recent_refusal(state: dict) -> str:
@@ -535,7 +548,7 @@ def build_library_tools(cfg: dict, station: StationClient, actions: CallActions,
             # record nobody ever heard. Only fires when the model passed a
             # length AND the station published a fade, so a station that says
             # neither behaves exactly as before.
-            fade = await _crossfade()
+            fade = await _crossfade() if int(seconds or 0) > 0 else 0.0
             if fade and 0 < int(seconds or 0) < fade:
                 return (
                     f"\"{title}\" is {int(seconds)}s and this station's "
