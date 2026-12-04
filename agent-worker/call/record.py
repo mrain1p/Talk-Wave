@@ -35,6 +35,8 @@ CALLS_DIR = Path(
 
 KEEP = 40             # calls kept on disk; a call is a few KB
 MAX_TURNS = 400       # a runaway loop must not write an unbounded file
+# How a search row shows its id (call/tools/rows._fmt_track).
+_SHOWN_ID = re.compile(r"\[id: ([^\]\s]{4,64})\]")
 MAX_TEXT = 2000       # one turn, clipped
 
 
@@ -190,8 +192,17 @@ class CallRecord:
         """
         if len(self.data["tools"]) >= MAX_TURNS:
             return
+        full = str(result or "")
         entry = {"t": _iso(time.time() if at is None else at),
-                 "name": name, "result": str(result or "")[:400]}
+                 "name": name, "result": full[:400]}
+        # The track ids the result SHOWED, from the whole of it. The row is
+        # cut at 400 characters, which drops most of an 8-track list, so the
+        # made-up-id check (postmortem) accused the DJ of inventing an id the
+        # search had in fact returned, "Four" by $NOT on record 20261128-151209
+        # (drill against the deployed 1.0.5).
+        shown = _SHOWN_ID.findall(full[400:])
+        if shown:
+            entry["ids"] = list(dict.fromkeys(shown))[:32]
         if failed:
             entry["failed"] = True
         self.data["tools"].append(entry)

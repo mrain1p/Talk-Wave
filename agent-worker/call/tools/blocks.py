@@ -69,6 +69,19 @@ def _skips(res: dict) -> tuple[list, int]:
     return unplayable, blocked
 
 
+def _empty_why(res: dict, blocked: int) -> str:
+    """Why a press the station accepted queued nothing, in its own terms."""
+    said = _txt(res.get("error") or res.get("message"), 140)
+    if said:
+        return said
+    if blocked:
+        return (f"all {blocked} it found are on the station's never-play "
+                "list")
+    if res.get("skipped"):
+        return "none of what it found has a playable file"
+    return "the station found nothing it could queue"
+
+
 async def queue_as_block(station: StationClient, actions: CallActions,
                           group: dict, keep: list) -> str | None:
     """The album as ONE station press — POST /dj/queue-block (SUB/WAVE
@@ -117,6 +130,11 @@ async def queue_as_block(station: StationClient, actions: CallActions,
     # A slow station's "sent but unconfirmed" carries no count; the rows we
     # sent are the honest best guess, and the report says it was slow.
     queued = len(ids) if res.get("unconfirmed") else int(res.get("queued") or 0)
+    if not queued:
+        # The same empty "ok" as the artist run below (drill, 2026-11-28).
+        return actions.station_refused(
+            {"error": _empty_why(res, blocked)},
+            f"None of \"{name}\" made it into the queue")
     truncated = int(res.get("truncated") or 0)
     # A TRUNCATED PRESS HAS NO KNOWABLE MEMBERSHIP. The station queued 30 of
     # the 45 it found, in ITS own order, and reports only the count — so
@@ -179,6 +197,15 @@ async def queue_artist_run(station: StationClient, actions: CallActions,
     if res.get("unconfirmed") and not queued:
         queued = count
     _unplayable, blocked = _skips(res)
+    if not queued:
+        # The station said ok and put nothing in. That was reported as
+        # "Queued 0 track(s) by Eminem… first is number 2", and the DJ told
+        # the caller "five tracks of Eminem" (drill against the deployed
+        # 1.0.5, 2026-11-28). Nothing went in, so it is a refusal, with
+        # whatever reason the station gave for turning the run away.
+        return actions.station_refused(
+            {"error": _empty_why(res, blocked)},
+            f"Nothing by {artist} made it into the queue")
     actions.note("mix", f"{queued} by {artist}")
     # The handle for "clear those Eminem tracks": the station's block id
     # under the name the caller used, and under the station's own label

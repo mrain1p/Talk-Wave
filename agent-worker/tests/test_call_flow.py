@@ -3232,6 +3232,13 @@ class TestARecordSaidToBePulledWasPulled(unittest.TestCase):
             "I can't pull it from the queue from here — the station said no.",
             tools_ran=True, refused=True))
 
+    def test_a_consequence_after_the_claim_does_not_negate_it(self):
+        from promises import unbacked
+
+        # "won't" AFTER the removal is what follows from it, not a refusal.
+        self.assertEqual("claim", unbacked(
+            "They're cleared out of the queue, so they won't be coming up."))
+
     def test_talk_about_the_queue_is_not_a_claim(self):
         from promises import unbacked
 
@@ -3282,6 +3289,47 @@ class TestAQuestionClearsOnlyWhatItAsksFor(unittest.TestCase):
         self.assertEqual("", unbacked(
             "I've got two versions — should I put the live one in the queue?",
             tools_ran=True))
+
+    def test_a_wait_estimate_is_not_a_promise(self):
+        from promises import unbacked
+
+        # Drill A4 (2026-11-28): asked "how long till they come on?", the DJ
+        # said "You're looking at about six to eight minutes…", the guard read
+        # "looking" as a promise to go and look, and the nudge re-queued all
+        # three records.
+        for line in [
+            "You're looking at about six to eight minutes, right after we "
+            "wrap up this live set.",
+            "Those three are tucked in, so you're looking at about seven or "
+            "eight minutes tops.",
+            "You are looking at roughly a quarter of an hour.",
+        ]:
+            self.assertEqual("", unbacked(line), line)
+        # A real look still owes the dig.
+        for line in ["I'm looking for a live version for you.",
+                     "Looking now — one sec."]:
+            self.assertEqual("promise", unbacked(line), line)
+
+    def test_what_hid_behind_looking_is_caught_on_its_own(self):
+        from promises import unbacked
+
+        # These were only ever caught because "looking" sat somewhere else in
+        # the line; each now owes its receipt by its own words.
+        self.assertEqual("promise", unbacked(
+            "You got it — switching gears to nothing but soul for the next "
+            "hour."))
+        self.assertEqual("claim", unbacked(
+            "You got it — that's rolling out right now.", tools_ran=True))
+        self.assertEqual("claim", unbacked(
+            "That one is gone for good — permanently banned from the station."))
+
+    def test_a_recap_of_an_earlier_queue_is_not_re_queued(self):
+        from promises import unbacked
+
+        # The guard cannot see an earlier turn's action, so a recap must not
+        # read as a fresh claim (the A4 failure by another door).
+        self.assertEqual("", unbacked(
+            "Got those two lined up for you — about six minutes out."))
 
     def test_an_echo_of_the_caller_consents_to_nothing(self):
         from promises import unbacked
