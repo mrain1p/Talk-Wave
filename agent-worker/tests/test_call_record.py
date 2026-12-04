@@ -1284,6 +1284,28 @@ class TestAFabricatedQueueIdIsWrittenDown(unittest.TestCase):
         ])
         self.assertEqual([], self._problems(call))
 
+    def test_an_id_past_the_records_cut_still_counts_as_seen(self):
+        # Drill against the deployed 1.0.5 (2026-11-28), record
+        # 20261128-151209: an 8-track mood browse returned "Four" by $NOT
+        # with id 0lzjOX…, the DJ queued it, and the check called it made up
+        # — the id sat past the 400-character cut of the stored row.
+        from call.record import CallRecord
+
+        rec = CallRecord.__new__(CallRecord)
+        rec.data = {"turns": [], "tools": [], "problems": []}
+        rows = "\n".join(f'"Song {n}" by Someone ({n})  [id: filler{n:04d}xx]'
+                         for n in range(8))
+        rec.tool("subwave_browse_library",
+                 "(mood='energetic') -> 9 result(s):\n" + rows
+                 + '\n"Four" by $NOT  [id: 0lzjOXxmPxHbFxcKC0s06j]')
+        self.assertNotIn("0lzjOXxmPxHbFxcKC0s06j", rec.data["tools"][0]["result"])
+        self.assertIn("0lzjOXxmPxHbFxcKC0s06j", rec.data["tools"][0]["ids"])
+        rec.tool("subwave_queue_track",
+                 "(id='0lzjOXxmPxHbFxcKC0s06j', title='Four') -> queued")
+        import types
+
+        self.assertEqual([], self._problems(types.SimpleNamespace(record=rec)))
+
 
 class TestTheRecordKeepsThePremiseItRanUnder(unittest.TestCase):
     """Three 2026-09-01 review findings called the DJ's topic references
