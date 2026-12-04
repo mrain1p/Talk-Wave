@@ -156,6 +156,7 @@ from tests.test_widget import (
     TestTheCardIsOneHeightAndStaysThere,
     TestThePreviewCannotDisagreeWithTheCard,
     TestTheServiceWorkerStaysOutOfTheWay,
+    TestThePlayerTabsAreATablist,
     TestTheStationsOwnColoursReachTheCard,
     TestTheStubAnswersWhatTheWidgetAsksFor,
     TestTheWidgetActuallyParses,

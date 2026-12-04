@@ -6883,6 +6883,8 @@
       if (!btn) return;
       btn.classList.toggle('on', face === name);
       btn.setAttribute('aria-selected', face === name ? 'true' : 'false');
+      // Roving: Tab lands on the picked tab only; the arrows walk the rest.
+      btn.tabIndex = face === name ? 0 : -1;
     };
     set(tn, 'next'); set(tp, 'past'); set(tb, 'booth'); set(tl, 'lyrics');
     bn.hidden = face !== 'next';
@@ -8750,12 +8752,34 @@
     card.addEventListener('touchcancel', settle, { passive: true });
   })();
 
+  // The player's tabs answer their own arrows, as a tablist does: Left and
+  // Right walk the visible tabs (Home and End to the ends) and pick the one
+  // they land on. They used to fall through to the swipe below and flip
+  // the whole face (review, 2026-11-28, B12).
+  document.querySelectorAll('.pltabs[role="tablist"]').forEach((list) => {
+    list.addEventListener('keydown', (e) => {
+      const keys = ['ArrowLeft', 'ArrowRight', 'Home', 'End'];
+      if (!keys.includes(e.code)) return;
+      const tabs = Array.from(list.querySelectorAll('[role="tab"]'))
+        .filter((t) => !t.hidden);
+      const i = tabs.indexOf(document.activeElement);
+      if (i < 0 || !tabs.length) return;
+      e.preventDefault(); e.stopPropagation();
+      const n = tabs.length;
+      const to = e.code === 'Home' ? 0 : e.code === 'End' ? n - 1
+        : (i + (e.code === 'ArrowRight' ? 1 : -1) + n) % n;
+      tabs[to].focus();
+      tabs[to].click();
+    });
+  });
+
   // The keyboard's swipe: left and right arrows walk the row, unless a
-  // field has the focus.
+  // field (or a tablist, above) has the focus.
   window.addEventListener('keydown', (e) => {
     if (e.code !== 'ArrowLeft' && e.code !== 'ArrowRight') return;
     const t = e.target;
     if (t && /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName)) return;
+    if (t && t.closest && t.closest('[role="tablist"]')) return;
     const list = faceList();
     if (list.length < 2) return;
     const i = list.findIndex((f) => f.id === currentFace());

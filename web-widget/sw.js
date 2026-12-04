@@ -36,7 +36,12 @@
 // page — the home-screen icon came up on the settings form with no signal
 // (2026-09-17). The rule is the home page alone now, and the bump is what
 // throws away the '/' entry a worker wrote under the old one.
-const CACHE = 'talkwave-v4';
+// v5: versioned copies were never let go — every release's call.js?v=…
+// sat beside the last one under the same cache name, a few hundred KB a
+// release, for the life of the install (review, 2026-11-28, B13). Caching
+// a tag now drops the same file's older tags (trimOlder, below); the bump
+// throws away what had built up before that.
+const CACHE = 'talkwave-v5';
 
 // The page, and the two scripts and two stylesheets it cannot start without.
 // Unversioned URLs on purpose: at install time we do not know the ?v= tags,
@@ -73,6 +78,16 @@ const NEVER = ['/panel', '/live', '/token', '/call-ended', '/call-feedback',
                '/settings', '/logs', '/calls', '/health', '/test', '/prompt',
                '/hooks', '/avatar'];
 
+// One tagged copy per file: the one just cached. The unversioned install
+// copy (SHELL) is the offline fallback and stays.
+async function trimOlder(c, url) {
+  for (const k of await c.keys()) {
+    const ku = new URL(k.url);
+    if (ku.pathname === url.pathname && ku.searchParams.has('v')
+        && ku.search !== url.search) await c.delete(k);
+  }
+}
+
 self.addEventListener('fetch', (e) => {
   const req = e.request;
   if (req.method !== 'GET') return;
@@ -91,7 +106,11 @@ self.addEventListener('fetch', (e) => {
       const hit = await caches.match(req);
       if (hit) return hit;
       const res = await fetch(req);
-      if (res.ok) (await caches.open(CACHE)).put(req, res.clone());
+      if (res.ok) {
+        const c = await caches.open(CACHE);
+        await c.put(req, res.clone());
+        e.waitUntil(trimOlder(c, url));
+      }
       return res;
     })());
     return;
