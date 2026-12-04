@@ -654,7 +654,9 @@ class TestEveryMouthSpeaksAsTheSameDJ(unittest.TestCase):
 
         from brain import assemble
 
-        src = inspect.getsource(assemble.build_system_prompt)
+        # The body is _assemble since build_system_prompt became the wrapper
+        # that holds its one StationConfig (review, 2026-11-28, E5).
+        src = inspect.getsource(assemble._assemble)
         self.assertIn("NAME_BUDGET = 120", src)
         # Every short identity string goes through clip(..., NAME_BUDGET) —
         # the DJ name, the station name, the show name, and (since the

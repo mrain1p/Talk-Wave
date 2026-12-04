@@ -116,6 +116,13 @@ class CallActions:
         # Ids a queue_track is sending right now, for the same reason: the
         # duplicate guard read queued_ids before the first copy had landed.
         self.queueing_ids: set[str] = set()
+        # (title, id) of every record banned on this call or chat, so a lift
+        # can find one again from the words used for it (call/tools/
+        # curation._id_to_lift). Here rather than in the tool builder: the
+        # text line rebuilds its tools every message and keeps this object,
+        # so a list held by the builder forgot the ban one message later
+        # (review, 2026-11-28, E7).
+        self.banned: list[tuple[str, str]] = []
         self._room = room
         # The action_cards setting, for the room-publish path only: "before"
         # publishes the instant a tool lands, "after" holds the card until the

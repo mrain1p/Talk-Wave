@@ -468,6 +468,7 @@ from tests.test_curation import (  # noqa: F401
     TestACallerCanNameTheRecordToBan,
     TestLiftingABanTakesTheRecordNotItsName,
     TestLikingTheTrackOnAir,
+    TestOneWordIsATitleAndABanOutlivesAMessage,
 )
 from tests.test_takeover import (  # noqa: F401
     TestTheGenreLockIsRetired,
@@ -725,4 +726,5 @@ from tests.test_slow_and_parallel import (  # noqa: F401
     TestJunkKeysCannotHoldTheServerStill,
     TestASlowStationIsNotTheSumOfItsReads,
     TestLyricsAnswerForTheRecordTheyAreFor,
+    TestATextMessageReadsTheStationsConfigOnce,
 )

@@ -20,7 +20,7 @@ from brain.briefing import (
 
 
 async def _station_switches(speak_clock, track_floor, talk_between_tracks,
-                            pause_talk=None, show_id=""):
+                            pause_talk=None, show_id="", sc=None):
     """The four station settings the prompt mirrors, filled in where the
     caller did not pass them.
 
@@ -33,9 +33,7 @@ async def _station_switches(speak_clock, track_floor, talk_between_tracks,
     if speak_clock is not None and track_floor is not None             and talk_between_tracks is not None and pause_talk is not None:
         return speak_clock, track_floor, talk_between_tracks, pause_talk
 
-    from station_config import StationConfig
-
-    sc = StationConfig()
+    own, sc = _config(sc)
     try:
         if speak_clock is None:
             speak_clock = await sc.speak_clock()
@@ -48,7 +46,8 @@ async def _station_switches(speak_clock, track_floor, talk_between_tracks,
     except Exception:                                          # noqa: BLE001
         pass
     finally:
-        await sc.aclose()
+        if own:
+            await sc.aclose()
     return (True if speak_clock is None else speak_clock,
             0 if track_floor is None else track_floor,
             False if talk_between_tracks is None else talk_between_tracks,
@@ -56,7 +55,7 @@ async def _station_switches(speak_clock, track_floor, talk_between_tracks,
 
 
 async def _persona_mirrors(persona: dict, music_lean: str | None,
-                           also_speaks: list[str] | None):
+                           also_speaks: list[str] | None, sc=None):
     """The admin-only persona fields the prompt mirrors — Musical Leanings
     (#1678) and the languages a multilingual DJ mixes in (#1740) — filled in
     where the caller did not pass them. The call path passes both off its
@@ -64,10 +63,8 @@ async def _persona_mirrors(persona: dict, music_lean: str | None,
     both, not one each."""
     if music_lean is not None and also_speaks is not None:
         return music_lean, also_speaks
-    from station_config import StationConfig
-
     pid = str(persona.get("id") or "")
-    sc = StationConfig()
+    own, sc = _config(sc)
     try:
         if music_lean is None:
             music_lean = await sc.music_lean(pid)
@@ -76,8 +73,24 @@ async def _persona_mirrors(persona: dict, music_lean: str | None,
     except Exception:                                         # noqa: BLE001
         pass
     finally:
-        await sc.aclose()
+        if own:
+            await sc.aclose()
     return music_lean or "", also_speaks or []
+
+
+def _config(sc):
+    """`(owned, config)`: the one passed in, or a new one this helper closes.
+
+    build_system_prompt passes ONE StationConfig to all three helpers, so a
+    text message (and a preview) makes one /settings read where it made two
+    or three — each helper had its own client, its own cache and none of the
+    1.0.4 failed-read memory, so a station down for a minute cost every
+    message three timeouts (review, 2026-11-28, E5)."""
+    if sc is not None:
+        return False, sc
+    from station_config import StationConfig
+
+    return True, StationConfig()
 
 
 def _language_block(dj_language: str, also_speaks: list[str]) -> str:
@@ -163,19 +176,21 @@ def _live_queue_read(mode: str) -> bool:
     return has_admin()
 
 
-async def _narrow_skills(snap: dict, persona: dict, show: dict) -> dict:
+async def _narrow_skills(snap: dict, persona: dict, show: dict,
+                         sc=None) -> dict:
     """Narrow `snap["skills"]` to what this DJ may run; return what the
     station's own gates withheld (name -> why), read BEFORE the narrowing."""
-    from station_config import StationConfig, runnable_skills, withheld_skills
+    from station_config import runnable_skills, withheld_skills
 
     withheld = withheld_skills(snap["skills"])
-    sc = StationConfig()
+    own, sc = _config(sc)
     try:
         assigned = await sc.persona_skills(str(persona.get("id") or ""))
     except Exception:                                         # noqa: BLE001
         assigned = None
     finally:
-        await sc.aclose()
+        if own:
+            await sc.aclose()
     snap["skills"] = runnable_skills(
         snap["skills"], assigned, bool((show or {}).get("guests")))
     return withheld
@@ -202,7 +217,21 @@ def _report_gates(gates: dict | None, snap: dict, withheld: dict) -> None:
     gates["switched_off"] = dict(withheld)
 
 
-async def build_system_prompt(
+async def build_system_prompt(*args, **kwargs) -> str:
+    """The system prompt — see _assemble, whose signature this is.
+
+    Holds the ONE StationConfig the assembly's three station-config reads
+    share (see _config), and closes it however the build ends."""
+    from station_config import StationConfig
+
+    sc = StationConfig()
+    try:
+        return await _assemble(*args, sc=sc, **kwargs)
+    finally:
+        await sc.aclose()
+
+
+async def _assemble(
     station: StationClient, persona: dict, snapshot: dict | None = None,
     cfg: dict | None = None, mode: str = "call",
     speak_clock: bool | None = None,
@@ -212,6 +241,7 @@ async def build_system_prompt(
     music_lean: str | None = None,
     gates: dict | None = None,
     also_speaks: list[str] | None = None,
+    sc=None,
 ) -> str:
     """`cfg` must be the settings ALREADY RESOLVED for this caller's tier.
 
@@ -243,14 +273,14 @@ async def build_system_prompt(
         # chat line and the operator previews, which build their own snapshot —
         # a preview that lists segments the DJ cannot run is exactly the
         # disagreement the narrowing exists to remove.
-        withheld = await _narrow_skills(snap, persona, show)
+        withheld = await _narrow_skills(snap, persona, show, sc)
     _report_gates(gates, snap, withheld)
 
     # The clock mirror (djSpeakClock, SUB/WAVE 1.8). The call path passes it
     # in — its StationConfig caches /settings, so the read is free there;
     # this fallback covers the preview and chat paths with one authed read.
     speak_clock, track_floor, talk_between_tracks, pause_talk =         await _station_switches(speak_clock, track_floor, talk_between_tracks,
-                                pause_talk, show.get("id", ""))
+                                pause_talk, show.get("id", ""), sc)
 
     facts = await station_context(station, cfg, snap, show,
                                   speak_clock=speak_clock,
@@ -296,7 +326,7 @@ async def build_system_prompt(
     dj_language = clip(demojibake(str(persona.get("language") or "").strip()),
                        NAME_BUDGET)
     music_lean, also_speaks = await _persona_mirrors(persona, music_lean,
-                                                     also_speaks)
+                                                     also_speaks, sc)
     language_block = _language_block(dj_language, also_speaks)
     lean_block = await _lean_block(persona, music_lean)
     show_name = clip(demojibake(show.get("name", "")), NAME_BUDGET)
