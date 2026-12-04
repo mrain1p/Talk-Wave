@@ -134,6 +134,17 @@ def _named_in(title, said: str) -> bool:
     return bool(t) and f" {t} " in f" {said} "
 
 
+def _plainly_words(given: str) -> bool:
+    """Whether what was handed over as an id is words. Several words always
+    are; so is ONE short word with no digit in it — "Africa" went to the
+    station as a track id, which it has none of, and the ban stood while the
+    DJ said it was lifted (review, 2026-11-28, E7). A real id from this
+    station is a long hash or carries digits, so it is never caught here."""
+    given = given.strip()
+    return len(given.split()) > 1 or (
+        len(given) < 20 and not any(c.isdigit() for c in given))
+
+
 async def _id_to_lift(station: StationClient, given: str,
                       banned_here: list[tuple[str, str]]) -> tuple[str, str, str]:
     """(track id, how to name it, why not) for a lift that was handed something.
@@ -164,7 +175,7 @@ async def _id_to_lift(station: StationClient, given: str,
     track, on_air = await _track_on_air(station)
     if on_air and _named_in(track.get("title"), said):
         return on_air, _fmt_track(track), ""
-    if len(given.split()) > 1:
+    if _plainly_words(given):
         return "", "", (
             f'NOTHING was lifted: "{given}" is a TITLE, not a track id, and it '
             "is neither a record banned on this call nor the one on air. Find "
@@ -315,7 +326,7 @@ def build_curation_tools(cfg: dict, station: StationClient,
         # the one rule a name adds.
         # (title, id) of every record banned on this call, so the lift can
         # find one again from the words a caller uses for it. See _id_to_lift.
-        banned_here: list[tuple[str, str]] = []
+        banned_here: list[tuple[str, str]] = getattr(actions, "banned", [])
 
         @lk_llm.function_tool(name="subwave_never_play_track")
         async def never_play_track(title: str = "", artist: str = "") -> str:

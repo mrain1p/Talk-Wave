@@ -314,3 +314,36 @@ class TestLyricsAnswerForTheRecordTheyAreFor(unittest.TestCase):
         body = body[:body.index("function paintLyrics")]
         self.assertIn("got.title !== forTitle", body)
         self.assertIn("failed ||", body)
+
+
+class TestATextMessageReadsTheStationsConfigOnce(unittest.TestCase):
+    """Each of the prompt's three station-config helpers opened its own
+    StationConfig, so a text message read /settings two or three times, with
+    none of the failed-read memory shared: a station down for a minute cost
+    every message three timeouts (review, 2026-11-28, E5)."""
+
+    def test_one_config_serves_the_whole_build(self):
+        from unittest import mock
+
+        import brain
+        from tests.test_brain import TestThePreviewShowsTheSamePromptTheCallGets as T
+
+        made = []
+
+        class _Counted(T._FakeConfig):
+            def __init__(self, *a, **kw):
+                made.append(self)
+
+            async def music_lean(self, pid):
+                return ""
+
+            async def also_speaks(self, pid):
+                return []
+
+        import settings as settings_store
+        with mock.patch.object(settings_store, "load",
+                               return_value={"allow_skills": "open"}), \
+                mock.patch("station_config.StationConfig", _Counted):
+            asyncio.run(brain.build_system_prompt(
+                T._FakeStation(), {"id": "p_cliff", "name": "Cliff"}))
+        self.assertEqual(len(made), 1, f"{len(made)} configs for one prompt")
