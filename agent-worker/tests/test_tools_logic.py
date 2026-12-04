@@ -1929,13 +1929,40 @@ class TestAnObligationBelongsToTheCallerNotTheDJsWording(unittest.TestCase):
 
     LOOKING = ("Shall I queue that one up for you, or were you looking "
                "for something else from the list?")
+    # The DJ really is the one looking: what the owed/default tests below
+    # need is a line the pattern fires on, and since 2026-12-04 a question
+    # about what the CALLER is looking for is no longer one.
+    DIGGING = "Hold on, I'm looking through the racks for that one now."
 
-    def test_the_line_that_caused_it_still_matches_the_pattern(self):
-        # Not a regex fix — the pattern is unchanged and still fires. What
-        # changed is that a match alone no longer nudges.
+    def test_the_line_that_caused_it_no_longer_matches_the_pattern(self):
+        # 2026-08-22 moved the trigger onto whether an ask is owed and left
+        # the pattern firing. The 2026-12-04 drill showed the pattern itself
+        # was the trouble — eight "looking" hits in 194 lines, all talk — so
+        # it now needs the DJ as the subject. Both fixes stand.
         from promises import PROMISES_ACTION
 
-        self.assertTrue(PROMISES_ACTION.search(self.LOOKING))
+        self.assertFalse(PROMISES_ACTION.search(self.LOOKING))
+        self.assertTrue(PROMISES_ACTION.search(self.DIGGING))
+
+    def test_talk_about_looking_is_not_a_promise_to_look(self):
+        # Verbatim from the 2026-12-04 drill against the deployed 1.0.7. The
+        # first one, nudged, made the DJ put in a song request nobody asked
+        # for: the caller had only asked what was coming up next.
+        from promises import PROMISES_ACTION
+
+        for talk in (
+            "Since the show's been on pause, the station's picker is going "
+            "to be looking for something to fill the silence.",
+            "Everything's looking fine on this end.",
+            "You looking for something a little more in line with the night?",
+            "I'm looking to get things settled back down into the quiet.",
+            "I've been looking at the racks and I haven't got a way to do it.",
+        ):
+            self.assertFalse(PROMISES_ACTION.search(talk), talk)
+        for search in ("I'm looking through the racks now.",
+                       "Looking for it now, one moment.",
+                       "Just looking at the queue for you."):
+            self.assertTrue(PROMISES_ACTION.search(search), search)
 
     def test_nothing_owed_means_nothing_to_nudge(self):
         from promises import unbacked
@@ -1947,7 +1974,7 @@ class TestAnObligationBelongsToTheCallerNotTheDJsWording(unittest.TestCase):
         # and a DJ saying it is about to happen with no tool behind it.
         from promises import unbacked
 
-        self.assertEqual(unbacked(self.LOOKING, tools_ran=False, owed=True),
+        self.assertEqual(unbacked(self.DIGGING, tools_ran=False, owed=True),
                          "promise")
 
     def test_a_false_claim_is_a_lie_whether_or_not_anyone_asked(self):
@@ -1973,7 +2000,7 @@ class TestAnObligationBelongsToTheCallerNotTheDJsWording(unittest.TestCase):
         # not, so the default has to be the conservative one.
         from promises import unbacked
 
-        self.assertEqual(unbacked(self.LOOKING, tools_ran=False), "promise")
+        self.assertEqual(unbacked(self.DIGGING, tools_ran=False), "promise")
 
     def test_reads_do_not_settle_an_action_promise(self):
         # The Casino call (2026-08-26): two title searches ran, the DJ said
@@ -2692,3 +2719,76 @@ class TestAnUnconfirmedBeatDoesNotStartAClock(unittest.TestCase):
         self.assertEqual(src.count("guard.mark_on_air("), 1)
         self.assertEqual(src.count("guard.mark_pending_air("), 1)
         self.assertEqual(src.count("hold_the_floor(result, secs"), 3)
+
+
+class TestAnOnAirActionGoesOutOnce(unittest.TestCase):
+    """The 2026-12-04 drill against the deployed 1.0.7: asked for one
+    shoutout, the DJ handed the same line to the booth three times in one
+    turn and pinned the same show three times. The queue had a duplicate
+    guard and a held slot (E3); the tools that put something ON AIR had
+    neither, so every member of a parallel group passed the limit check."""
+
+    def _tools(self, limit=5, ok=True):
+        from call.actions import CallActions
+        from call.tools import build_on_air_tools
+
+        class _Guard:
+            def mark_on_air(self, secs=25.0, spoken=""):
+                pass
+
+            def mark_pending_air(self, spoken=""):
+                pass
+
+            async def wait_until_clear(self, timeout=None):
+                return 0.0
+
+        class _Station:
+            def __init__(self):
+                self.said = []
+
+            async def dj_say(self, message, mode="styled", kind=None):
+                self.said.append(message)
+                await asyncio.sleep(0)       # let a parallel sibling run
+                return ({"ok": True, "spoken": message} if ok
+                        else {"ok": False, "error": "the booth is busy"})
+
+        station, actions = _Station(), CallActions(limit)
+        built = build_on_air_tools({"allow_announcements": True},
+                                   station, actions, _Guard())
+        return {t.info.name: t for t in built}["subwave_dj_announce"], station, actions
+
+    def test_three_identical_lines_in_one_group_air_once(self):
+        announce, station, actions = self._tools()
+
+        async def group():
+            return await asyncio.gather(*(announce(message="Shoutout to Ana")
+                                          for _ in range(3)))
+
+        outs = asyncio.run(group())
+        self.assertEqual(["Shoutout to Ana"], station.said)
+        self.assertEqual(1, actions.count)
+        self.assertEqual(2, sum("ALREADY with the booth" in o for o in outs))
+
+    def test_a_different_line_still_goes_out(self):
+        announce, station, _ = self._tools()
+        asyncio.run(announce(message="Shoutout to Ana"))
+        asyncio.run(announce(message="And one for Ben"))
+        self.assertEqual(2, len(station.said))
+
+    def test_the_limit_holds_across_a_parallel_group(self):
+        announce, station, actions = self._tools(limit=1)
+
+        async def group():
+            return await asyncio.gather(announce(message="one"),
+                                        announce(message="two"))
+
+        asyncio.run(group())
+        self.assertEqual(1, len(station.said))
+        self.assertEqual(1, actions.count)
+
+    def test_a_refused_line_can_be_tried_again(self):
+        announce, station, actions = self._tools(ok=False)
+        asyncio.run(announce(message="Shoutout to Ana"))
+        asyncio.run(announce(message="Shoutout to Ana"))
+        self.assertEqual(2, len(station.said))
+        self.assertEqual(0, actions.count)

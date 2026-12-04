@@ -4,6 +4,14 @@ Release notes for operators. One entry per release to `main`; work in flight on
 `dev` sits under Unreleased until then, and the version bumps once at release
 (the full commit-by-commit detail is in git history).
 
+## 1.0.8
+
+Fixes from a full drill of the DJ against 1.0.7.
+
+- **One shoutout goes out once.** Asked for a single shoutout, the DJ could send the same line to the booth three times in one breath, and pin the same show three times. Shoutouts, segments, station beats and show takeovers now go out once per call, and an exact repeat is answered as already done without spending an action.
+- **Talk about "looking" isn't a promise to look.** Lines like "if you're looking for something" or "everything's looking fine" no longer make the DJ think it owes a search, which once led it to put in a song request nobody asked for.
+- **An empty artist run isn't an empty library.** When a run by one artist comes back with nothing queued, the DJ no longer tells the caller the station doesn't have that artist.
+
 ## 1.0.7
 
 More honest on the phone, steadier under load, and three skins that finally read well.

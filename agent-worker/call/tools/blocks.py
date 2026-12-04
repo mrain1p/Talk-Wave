@@ -79,7 +79,13 @@ def _empty_why(res: dict, blocked: int) -> str:
                 "list")
     if res.get("skipped"):
         return "none of what it found has a playable file"
-    return "the station found nothing it could queue"
+    # Not "the library hasn't got them": the 2026-12-04 drill had the DJ turn
+    # this sentence into "the station isn't holding any of his records in the
+    # library" about an artist with over a hundred tracks on file. An empty
+    # press says what the PRESS found, so the receipt says that much and no
+    # more, and names the honest next step.
+    return ("the station found nothing it could queue just now — that is NOT "
+            "the library saying it has none; a search can still find them")
 
 
 async def queue_as_block(station: StationClient, actions: CallActions,

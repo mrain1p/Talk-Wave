@@ -12,7 +12,7 @@ import logging
 
 from station import StationClient, booth_spoken_text
 
-from ..actions import CallActions
+from ..actions import CallActions, one_copy
 from ..air import OnAirGuard, speaking_secs
 from .shows import match_show, _show_miss
 
@@ -112,6 +112,7 @@ def build_on_air_tools(
 
     if cfg.get("allow_announcements"):
         @lk_llm.function_tool(name="subwave_dj_announce")
+        @one_copy(actions, "announce", "message")
         async def announce(message: str, mode: str = "styled") -> str:
             """Put a short line on air, read by the on-air DJ in its own voice.
             Use for shoutouts, dedications, or anything from the call worth
@@ -119,8 +120,6 @@ def build_on_air_tools(
             established Latin form (Ulfuls, Jay Chou) — the booth's voice
             does not read Han, kana or Hangul: those characters are dropped
             from the aired audio, not spoken."""
-            if actions.at_limit():
-                return actions.refusal()
             waited = await wait_for_clear_air()
             result = await station.dj_say(message, mode=mode, kind="callin")
             if not result.get("ok"):
@@ -169,11 +168,10 @@ def build_on_air_tools(
         gated = {str(k): str(v) for k, v in (switched_off or {}).items()}
 
         @lk_llm.function_tool(name="subwave_run_skill")
+        @one_copy(actions, "skill", "name")
         async def run_skill(name: str) -> str:
             """Run one of the station's own segments on air by name — for
             example weather, news, dedication, shoutout, storytime."""
-            if actions.at_limit():
-                return actions.refusal()
             wanted = str(name or "").strip()
             if wanted in gated and wanted not in runnable:
                 # The station's own gate, honoured HERE — `POST /dj/skill` is an
@@ -260,6 +258,7 @@ def build_on_air_tools(
 
     if cfg.get("allow_dj_segment"):
         @lk_llm.function_tool(name="subwave_dj_segment")
+        @one_copy(actions, "segment", "type")
         async def dj_segment(type: str) -> str:
             """Fire one of the station's scripted beats on air: station-id,
             hourly, link, banter, or a programme-intro/feature/outro. A caller
@@ -269,8 +268,6 @@ def build_on_air_tools(
             the real one. Otherwise these are the programme's furniture, not a
             listener request — reach for one only when the moment genuinely
             calls for it."""
-            if actions.at_limit():
-                return actions.refusal()
             waited = await wait_for_clear_air()
             result = await station.dj_segment(type)
             if not result.get("ok"):
@@ -336,6 +333,7 @@ def build_on_air_tools(
         # effect outlives the call: everything else here is over in a minute,
         # and this changes what the station IS for the next hour.
         @lk_llm.function_tool(name="subwave_takeover_show")
+        @one_copy(actions, "takeover", "show", "minutes", "until_schedule")
         async def takeover_show(show: str, minutes: int = 60,
                                 until_schedule: bool = False) -> str:
             """Put a different show on air, ahead of the schedule, for a while.
@@ -349,8 +347,6 @@ def build_on_air_tools(
             `minutes` is ignored. This changes what EVERYONE hears, not just
             this caller, and it outlasts the call, so use it when they have
             actually asked for it."""
-            if actions.at_limit():
-                return actions.refusal()
 
             shows = (await station.schedule()).get("shows") or []
             if not shows:

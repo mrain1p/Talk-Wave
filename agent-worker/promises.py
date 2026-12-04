@@ -57,9 +57,19 @@ PROMISES_ACTION = re.compile(
     # looking at something there, and "looking at about / six / a few" is a
     # wait, not a search.
     r"checking|"
-    r"(?<!you're )(?<!you are )(?<!we're )(?<!they're )looking"
-    r"(?! at (?:about|around|roughly|maybe|some|a few|a couple|an? |under|over|"
-    r"less|more|just|\d))|"
+    # ...and the DJ is the one looking, at something it can look through.
+    # The lookbehinds above this were whack-a-mole: the 2026-12-04 drill
+    # against the deployed 1.0.7 had "looking" fire on eight of 194 DJ lines
+    # and every one was talk — "the station's picker is going to be looking
+    # for something", "Everything's looking fine", "You looking for something
+    # a little more…", "I'm looking to get things settled", "I've been
+    # looking at the racks". The first of those made the nudge push the DJ
+    # into a song request the caller never asked for. So the subject is the
+    # DJ in the present ("I'm / just / still / now looking"), or the sentence
+    # opens on it, and the object is a place to look.
+    r"(?:i'?m|i am|i'?ll be|just|still|now) looking "
+    r"(?:for|through|into|up|around|over|at (?:the|your|what|it|that|those|this))|"
+    r"(?:^|(?<=[.!?]\s))looking (?:for|through|into|up|around)|"
     r"digging|sending|queueing|queuing|getting that|"
     r"pulling up|have a look|dig out|dig through|"
     # The present participle of an action already under way, which reads to a
