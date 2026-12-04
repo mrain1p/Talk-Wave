@@ -113,6 +113,7 @@ Each tool declares a **gate** (`read`, `never`, or the settings field that unloc
 | a named track or artist | `subwave_search_library` — literal word match, nothing more |
 | a described sound or feeling | `subwave_search_by_sound` — matches the audio, not titles |
 | "more of what's on" | `subwave_more_like_this` — no id needed |
+| "keep this groove going" | `subwave_more_like_this` with `flow` — the station's tempo-and-key ranking (SUB/WAVE after 1.35; by sound on older stations) |
 | a mood, genre, era, "instrumental" | `subwave_browse_library` |
 | "you pick" | `subwave_station_favourites` |
 | "did it already play?" | `subwave_already_played` |

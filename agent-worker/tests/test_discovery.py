@@ -47,6 +47,14 @@ class _Station:
         self.asked.append(("similar", track_id or query))
         return getattr(self, "_similar", {}) or {}
 
+    # The tempo-and-key ranking (#2468, after 1.35): unsupported unless a
+    # test hands one in, so the sound-neighbour tests are untouched.
+    mixes: dict | None = {"unsupported": True}
+
+    async def mixes_after(self, track_id, limit=12):
+        self.asked.append(("mixes", track_id))
+        return self.mixes
+
     async def tracks_like(self, track_id):
         self.asked.append(("like", track_id))
         return self._neighbours
@@ -181,6 +189,49 @@ class TestFindingMusicByHowItSounds(unittest.TestCase):
         tools = _build(ALL_ON, _Station(neighbours=[], now={}))
         out = asyncio.run(tools["subwave_more_like_this"]())
         self.assertIn("Ask the caller", out)
+
+
+class TestFlowMeansWhatMixesOutOfIt(unittest.TestCase):
+    """"Keep this groove going" is a tempo-and-key question, and the station
+    ranks that itself now (upstream #2468). Sound neighbours stay the answer
+    whenever it cannot: no route, nothing measured, nothing left."""
+
+    _ON = {"nowPlaying": {"subsonic_id": "onair", "title": "Firestone"}}
+    _N = [{"id": "n1", "title": "Hammer Orchid", "artist": "Will Slater"}]
+
+    def test_flow_ranks_by_tempo_and_key_and_says_why(self):
+        st = _Station(neighbours=self._N, now=self._ON)
+        st.mixes = {"analysed": True, "rows": [
+            {"id": "m1", "title": "Cirrus", "artist": "Bonobo", "bpm": 124,
+             "musicalKey": "9A", "why": "+2 BPM · 8A to 9A", "blockedBy": None},
+            {"id": "m2", "title": "Banned", "artist": "X",
+             "blockedBy": {"kind": "track"}}]}
+        out = asyncio.run(_build(ALL_ON, st)["subwave_more_like_this"](flow=True))
+        self.assertIn(("mixes", "onair"), st.asked)
+        self.assertNotIn(("like", "onair"), st.asked)
+        self.assertIn("MIX out of \"Firestone\"", out)
+        self.assertIn("Cirrus", out)
+        self.assertIn("+2 BPM · 8A to 9A", out)
+        self.assertIn("m1", out)
+        self.assertNotIn("Banned", out)
+
+    def test_an_older_station_answers_by_sound_and_says_so(self):
+        st = _Station(neighbours=self._N, now=self._ON)
+        out = asyncio.run(_build(ALL_ON, st)["subwave_more_like_this"](flow=True))
+        self.assertIn("can't rank by tempo and key yet", out)
+        self.assertIn("Hammer Orchid", out)
+
+    def test_a_track_with_nothing_measured_answers_by_sound(self):
+        st = _Station(neighbours=self._N, now=self._ON)
+        st.mixes = {"analysed": False, "missing": ["bpm"], "rows": []}
+        out = asyncio.run(_build(ALL_ON, st)["subwave_more_like_this"](flow=True))
+        self.assertIn("No tempo or key on file", out)
+        self.assertIn("Hammer Orchid", out)
+
+    def test_without_flow_the_ranking_is_never_asked(self):
+        st = _Station(neighbours=self._N, now=self._ON)
+        asyncio.run(_build(ALL_ON, st)["subwave_more_like_this"]())
+        self.assertNotIn(("mixes", "onair"), st.asked)
 
 
 class TestBrowsingSpeaksTheStationsOwnVocabulary(unittest.TestCase):

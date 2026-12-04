@@ -287,7 +287,8 @@ def finding_rule(cfg: dict) -> str:
     * They DESCRIBED a sound or a feeling -> subwave_search_by_sound. This
       matches the actual audio, not titles, so it answers "dreamy", "warm and
       fuzzy", "something for a rainy night" properly.
-    * They want MORE OF WHAT'S ON -> subwave_more_like_this. No id needed.""")
+    * They want MORE OF WHAT'S ON -> subwave_more_like_this. No id needed;
+      flow=true when the next one should BLEND out of it (tempo and key).""")
     if name_search:
         parts.append("""\
     * They gave a mood word, a genre, an era, or "something instrumental" ->

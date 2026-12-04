@@ -312,6 +312,7 @@ from tests.test_tools_logic import (  # noqa: F401
     TestTakingAHeartBackOff,
 )
 from tests.test_album_tools import (  # noqa: F401
+    TestTheShelfIsTheStationsWholeCatalogue,
     TestAMixCanBeUndoneByTheNameItWasGiven,
     TestAnAnthologyShelfSaysItsRealYears,
     TestTheBulkToolsRideTheirSwitch,
@@ -443,6 +444,7 @@ from tests.test_prompt_budget import (  # noqa: F401
     TestTheToolBlockSplitChangedNoPromptByte,
 )
 from tests.test_discovery import (  # noqa: F401
+    TestFlowMeansWhatMixesOutOfIt,
     TestAFailedReadNeverBecomesAFactAboutTheMusic,
     TestAResultNeverNamesAToolThisLineHasNot,
     TestAFoundRecordIsNotAQueuedOne,
@@ -496,6 +498,9 @@ from tests.test_speech_filter import (  # noqa: F401
 )
 from tests.test_station import (  # noqa: F401
     TestARefusalNamesItsRule,
+    TestTheStationsOwnWordsSurviveA503,
+    TestTheLibraryCatalogueReads,
+    TestTheCredentialCheckCountsTheTriesLeft,
     TestBothCancelRefusalsAre409,
     TestATimingOutStationKeepsTheRightDJ,
     TestATimingOutStationKeepsTheRightVoice,

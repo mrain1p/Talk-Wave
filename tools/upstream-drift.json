@@ -1,6 +1,6 @@
 {
-  "sha": "cc8e9277930e78f32ae8be36f6921ae600d19d4f",
-  "date": "2026-11-22T15:28:15Z",
+  "sha": "9e31cc21fdd379f7c3072e7c95a27baf871fa2cd",
+  "date": "2026-11-30T10:40:42Z",
   "drifted": 0,
   "catalog": [
     "DELETE /dj/queue/block/:p",
@@ -12,6 +12,13 @@
     "GET /dj/skills",
     "GET /health",
     "GET /jingles",
+    "GET /library/albums",
+    "GET /library/albums/:p",
+    "GET /library/artists",
+    "GET /library/artists/:p",
+    "GET /library/browse",
+    "GET /library/mixes",
+    "GET /library/track/:p/peaks",
     "GET /listen.m3u",
     "GET /listen.pls",
     "GET /listeners",

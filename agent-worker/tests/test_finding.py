@@ -112,6 +112,13 @@ class TestNoCapabilityIsLost(unittest.TestCase):
         asyncio.run(tool(like_whats_on=True))
         self.assertEqual(by_name["subwave_more_like_this"].calls, [{"id": ""}])
 
+    def test_flow_reaches_the_neighbours_and_implies_whats_on(self):
+        # "keep this groove going" names no record: it means what's on.
+        tool, by_name = _build()
+        asyncio.run(tool(flow=True))
+        self.assertEqual(by_name["subwave_more_like_this"].calls,
+                         [{"id": "", "flow": True}])
+
     def test_every_browse_filter_survives_the_trip(self):
         tool, by_name = _build()
         asyncio.run(tool(mood="calm", genre="Jazz", energy="low",

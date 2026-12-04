@@ -6,6 +6,7 @@ modules implement the wrappers, grouped by what they touch:
 
     music       name search, requests and the queue
     albums      a whole album, or a run of picks, as one action
+    shelf       which of one artist's albums the library holds
     removal     taking queued tracks back out: one, or a batch
     discovery   the other ways into the library: sound, neighbours, filters
     finding     one way in to all of those, when the operator switches it on
