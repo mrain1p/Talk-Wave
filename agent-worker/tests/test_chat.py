@@ -1491,10 +1491,10 @@ class TestTheTextLineWritesDownWhatWentWrong(unittest.TestCase):
 
     def test_a_nudged_retry_is_not_glued_onto_the_line_before_it(self):
         chat, out, events = self._loop(
-            ["Are you looking for something else to go in behind it?",
+            ["I'm looking for something else to go in behind it now?",
              "Ah, wait—my mistake, I see what you mean."])
-        self.assertNotIn("behind it?Ah", out)
-        self.assertIn("behind it?\n\nAh", out)
+        self.assertNotIn("behind it now?Ah", out)
+        self.assertIn("behind it now?\n\nAh", out)
         # The live card and the written record break in the same place, or
         # the caller reads one thing and the operator reads another.
         streamed = "".join(e.get("text", "") for e in events

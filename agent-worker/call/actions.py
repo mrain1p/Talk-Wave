@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import contextlib
+import functools
+import inspect
 import json
 import logging
 import time
@@ -195,6 +197,9 @@ class CallActions:
         # station repeating one rate-limit answer four times in a burst is
         # one fact, and four identical cards would bury it.
         self._denied: set[tuple[str, str]] = set()
+        # On-air actions this call already took, keyed by tool and arguments
+        # (see one_copy below): one shoutout cannot go out three times.
+        self.sent_once: set[tuple] = set()
 
     # How long a promise keeps the check-in quiet. Capped, because a DJ that
     # promises and never delivers would otherwise buy silence for the rest of
@@ -404,3 +409,59 @@ class CallActions:
         held, self.held = self.held, []
         for payload in held:
             self._publish(payload)
+
+
+#: What the DJ is told when the same on-air action arrives twice. Keyed by the
+#: tool's own noun so the sentence reads as that action, not a generic error.
+_ALREADY = {
+    "announce": "That exact line is ALREADY with the booth from this call",
+    "skill": "That segment ALREADY went to the booth from this call",
+    "segment": "That beat ALREADY went to the booth from this call",
+    "takeover": "That show is ALREADY pinned from this call",
+}
+
+
+def one_copy(actions: CallActions, kind: str, *fields: str):
+    """One copy of an identical on-air action per call, with its slot held.
+
+    The 2026-12-04 drill against the deployed 1.0.7: asked for one shoutout,
+    the DJ sent the same line to the booth THREE times in one turn, and pinned
+    the same show three times. The queue had a duplicate guard and a held
+    slot (E3); the four tools that put something on air had neither, so every
+    member of a parallel group passed the limit check and the station heard
+    each one. Guarded here rather than in the prompt or the promise guard for
+    the queue guard's reason: a model that repeats itself, a nudge that fires
+    twice and a group the provider fans out all arrive at this one line.
+
+    `fields` name the arguments that make two calls "the same" (a line's
+    words, a show and its window). The limit is checked HERE — inside the
+    held slot a tool's own check would count itself — and a key whose action
+    did not land is released, so a failed send can be tried again.
+    """
+    def deco(fn):
+        sig = inspect.signature(fn)
+
+        @functools.wraps(fn)
+        async def wrapper(*args, **kwargs):
+            if actions.at_limit():
+                return actions.refusal()
+            bound = sig.bind(*args, **kwargs)
+            bound.apply_defaults()
+            key = (kind,) + tuple(
+                " ".join(str(bound.arguments.get(f, "")).casefold().split())
+                for f in fields)
+            if key in actions.sent_once:
+                return (_ALREADY.get(kind, "That ALREADY went out from this call")
+                        + " — nothing was sent again and no action was spent. "
+                        "Don't repeat it; if they ask, it's done.")
+            actions.sent_once.add(key)
+            before = actions.count
+            try:
+                with actions.claim():
+                    return await fn(*bound.args, **bound.kwargs)
+            finally:
+                if actions.count == before:
+                    actions.sent_once.discard(key)
+        return wrapper
+    return deco
+

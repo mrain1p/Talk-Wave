@@ -296,6 +296,7 @@ from tests.test_tools_surface import (  # noqa: F401
     TestTheTwoMouthsShareOneSurface,
 )
 from tests.test_tools_logic import (  # noqa: F401
+    TestAnOnAirActionGoesOutOnce,
     TestANoOpCurationDoesNotChargeOrCard,
     TestASegmentThatStoodDownIsNotReportedAsAiring,
     TestATrackAlreadyWaitingIsOfferedNotReAdded,
