@@ -246,6 +246,8 @@ from tests.test_call_flow import (  # noqa: F401
     TestTheAirSplitHoldsItsShape,
     TestTheGreetingWaitsForTheOnAirDJ,
     TestAPromisedActionActuallyHappens,
+    TestARecordSaidToBePulledWasPulled,
+    TestAQuestionClearsOnlyWhatItAsksFor,
     TestAnUndoThatNeverRanOwesAReceiptToo,
     TestATypographicApostropheIsStillAnApostrophe,
     TestARefusedActionIsNotReportedAsDone,
