@@ -4857,7 +4857,13 @@ class TestTheGuideCardRidesItsOwnSwitch(_TempStores):
         self.assertIn("guideHeroOpen ? '' : ' min'", self.js)
         self.assertIn("guideHeroOpen = box.classList.toggle('min') === false;",
                       self.js)
-        self.assertIn(".gdherobox.min .gdherobody,", self.css)
+        # Folded is clamped, not gone (2026-09-04): everything but the
+        # show's description hides. The old `.gdherobox.min .gdherobody`
+        # display:none was overridden by this block and went in the 11-28
+        # dead-rule sweep; this is the rule that actually folds it.
+        self.assertIn(
+            ".card .gdherobox.min .gdherobody > *:not(.gddesc) { display: none; }",
+            self.css)
 
     def test_the_way_back_up_surfaces_once_the_week_is_scrolled_into(self):
         block = self.js.split("function paintGuideTop")[1][:300]
