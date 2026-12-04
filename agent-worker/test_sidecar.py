@@ -719,3 +719,7 @@ from tests.test_brain import (  # noqa: F401
     TestTheDJIsToldWhenTheShowPausesForTalk,
     TestThePreviewShowsTheSamePromptTheCallGets,
 )
+from tests.test_slow_and_parallel import (  # noqa: F401
+    TestAParallelGroupCannotOutrunTheLimit,
+    TestAFrozenStationIsNotAQueuedRequest,
+)
