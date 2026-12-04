@@ -201,9 +201,17 @@
       + 'need it again to get back in.', 'Sign out', 'Stay signed in');
     if (!sure) return;
     rememberCallKey('');
+    // The text line's chat id goes too: resuming it would put the next
+    // person on this phone back in the signed-in chat. The server refuses
+    // that now as well (a chat resumes only at its own tier); this keeps the
+    // card from asking (review, 2026-11-28).
+    try { store.removeItem('callinChat'); } catch (e) {}
     setStatus('Signed out — the code is forgotten on this device');
     applyControls(shown || live);
     paintGuestGate();
+    // The player's Skip, operator mode and Requests tab follow the key, and
+    // were only read on first load and when the player opened.
+    fetchAbilities();
     if (!room) refreshLive();
   };
 
@@ -2352,17 +2360,33 @@
   // and this stamp keeps one failed poll from blanking a card that was
   // healthy seconds ago.
   let lastLiveAt = 0;
+  // Polls overlap: the 20s poll, a burst every 4s, the record-end refresh
+  // and the visibility hook. Each is numbered, and an answer older than one
+  // already painted is dropped, so a poll sent before a sign-out cannot put
+  // the signed-in menu back when it lands late (review, 2026-11-28).
+  let liveSeq = 0, livePainted = 0;
+  // A station stall used to hold a poll open with no end, so the card never
+  // reached "Station unreachable" and every burst poll queued another one
+  // behind it. Long enough for a slow rebuild; the 90s grace below still
+  // decides when silence is an outage.
+  const LIVE_TIMEOUT_MS = 15000;
 
   async function refreshLive() {
+    const seq = ++liveSeq;
+    const ctl = typeof AbortController === 'function' ? new AbortController() : null;
+    const killer = ctl ? setTimeout(() => ctl.abort(), LIVE_TIMEOUT_MS) : null;
     try {
       // Send the stored code so /live resolves canAsk, callerTier and the
       // sign-in chip for THIS caller's tier — without it a caller holding a
       // guest code still saw only the open-tier menu, because the server
       // resolves tiers from this header and the widget never sent it.
-      const r = await fetch('/live', callKey()
-        ? { headers: { 'X-Call-Key': callKey() } } : undefined);
+      const opts = ctl ? { signal: ctl.signal } : {};
+      if (callKey()) opts.headers = { 'X-Call-Key': callKey() };
+      const r = await fetch('/live', opts);
       if (!r.ok) throw new Error('unreachable');
       const d = await r.json();
+      if (seq < livePainted) return;           // a newer answer is already up
+      livePainted = seq;
       // Asked BEFORE the stamp, and of the stamp rather than of `live`.
       // `!live` was the old question, and the catch below sets `live = {}`
       // on a real outage — so ONE failed first poll answered it false for
@@ -2379,6 +2403,7 @@
       if (callKeyExpired(d.guestSessionMinutes)) rememberCallKey('');
       paintLive(preview ? Object.assign({}, d, preview) : d, first);
     } catch (e) {
+      if (seq < livePainted) return;           // a newer poll already answered
       // ONE failed poll against a card that answered seconds ago is a blip —
       // a slow station read, a phone waking its radio — not an outage. Hold
       // the truth we have and let the next poll settle it; blanking to
@@ -2394,6 +2419,8 @@
       applyControls(null);
       paintOffAir('offline');
       setStatus('Station unreachable', 'error');
+    } finally {
+      if (killer) clearTimeout(killer);
     }
   }
 
@@ -2791,6 +2818,7 @@
       input.value = ''; msg.textContent = '';
       $('guestGate').hidden = true;
       syncGateClass();
+      fetchAbilities();
       await refreshLive();
     } catch (e) { msg.textContent = 'Could not check that just now.'; }
   }
@@ -2863,6 +2891,7 @@
     const after = rank[await tierOfKey(pw)] || 0;
     if (after > before) {
       rememberCallKey(pw);
+      fetchAbilities();
       await refreshLive();
       input.value = ''; msg.textContent = '';
       $('guestGate').hidden = true;
@@ -4052,6 +4081,8 @@
       // when the door shuts). All answers, not faults — engaged tone, plain
       // wording, and the button comes straight back.
       if (res.status === 429 || res.status === 401 || res.status === 403) {
+        // An attempt already hung up on: its late refusal reset the NEXT call's card (review, 2026-11-28).
+        if (myGen !== callGen) return;
         const d = await res.json().catch(() => ({}));
         stopRinging(); tuneOut();
         playSound('failed');
@@ -4975,13 +5006,19 @@
     // text line it can no longer see the bottom of.
     notifyHeight();
     const scheme = location.protocol === 'https:' ? 'wss://' : 'ws://';
-    chatWs = new WebSocket(scheme + location.host + '/chat/ws');
-    chatWs.onopen = () => chatWs.send(JSON.stringify({
+    // Every handler answers for ITS socket only. They used to act on the
+    // shared chatWs, so an old socket's late close (End, then straight back
+    // in) nulled the new one under it, and its messages painted into the
+    // new chat (review, 2026-11-28).
+    const ws = new WebSocket(scheme + location.host + '/chat/ws');
+    chatWs = ws;
+    ws.onopen = () => ws.send(JSON.stringify({
       type: 'hello',
       chat: store.getItem('callinChat') || '',
       key: callKey() || '',
     }));
-    chatWs.onmessage = (e) => {
+    ws.onmessage = (e) => {
+      if (chatWs !== ws) return;
       let msg; try { msg = JSON.parse(e.data); } catch (err) { return; }
       if (msg.type === 'ready') {
         store.setItem('callinChat', msg.chat || '');
@@ -5057,7 +5094,8 @@
         resetChatUI(word('ended', 'Chat ended'));
       }
     };
-    chatWs.onclose = () => {
+    ws.onclose = () => {
+      if (chatWs !== ws) return;
       // A socket that drops on its own (network, server restart) is
       // recoverable — the transcript is server-side and a resume replays it.
       // A deliberate End cleared chatOpen already, so this says nothing then.
@@ -5106,6 +5144,12 @@
     const input = $('chatInput');
     const text = (input.value || '').trim();
     if (!text) return;
+    // Still connecting is a wait, not a drop: reopening here left the first
+    // socket live beside a second, and both said hello.
+    if (chatWs && chatWs.readyState === 0) {
+      setStatus('Opening the text line…', 'connected');
+      return;
+    }
     if (!chatWs || chatWs.readyState !== 1) { openChatSocket(); return; }
     input.value = '';
     chatSay('you', text);
@@ -6207,10 +6251,13 @@
   // lastLiveAt blip tolerance: hold the last known record through a gap,
   // give it up after 90s — by then the silence is a fact, not a flap.
   let plLastNp = null, plLastNpAt = 0;
+  // The held record's own start, so a poll with no track keys its lyrics
+  // by the same clock as the title it is still showing.
+  let plLastStart = 0;
   function heldNowPlaying(d) {
     const np = d.nowPlaying || {};
     if (np.title) {
-      plLastNp = np; plLastNpAt = Date.now();
+      plLastNp = np; plLastNpAt = Date.now(); plLastStart = d.trackStartedAt || 0;
       return np;
     }
     if (plLastNp && Date.now() - plLastNpAt < 90000) return plLastNp;
@@ -6464,7 +6511,13 @@
     // the board rules exist to prevent.
     const list = d.upNext || [];
     const nextBody = $('plNextBody');
-    if (nextBody) {
+    // Rebuilt only when the rows changed. Emptying the list on every poll
+    // threw a reader scrolling the queue back to the top each time, every
+    // 4s during a burst (review, 2026-11-28).
+    const nextSig = JSON.stringify(list.map(
+      (nx) => [nx.title, nx.artist, nx.requestedBy]));
+    if (nextBody && nextBody.dataset.sig !== nextSig) {
+      nextBody.dataset.sig = nextSig;
       nextBody.innerHTML = '';
       if (list.length) {
         list.forEach((nx, i) => {
@@ -6483,7 +6536,9 @@
     // the tab only offers itself while there is history to stand behind it.
     const past = d.justPlayed || [];
     const pastBody = $('plPastBody');
-    if (pastBody) {
+    const pastSig = JSON.stringify(past.map((px) => [px.title, px.artist]));
+    if (pastBody && pastBody.dataset.sig !== pastSig) {
+      pastBody.dataset.sig = pastSig;
       pastBody.innerHTML = '';
       past.forEach((px) => {
         // No number on a played record: its place in a queue is over, and
@@ -6786,6 +6841,12 @@
   // Whether the reader has chosen a tab. Until they do, the card opens on
   // the face that has rows (below); after, their choice holds.
   let plTabPicked = false;
+  // The tab the reader PICKED, kept apart from the face shown. A tab that
+  // hides (Lyrics between records, or while the words are looked up) shows
+  // Up next meanwhile; this brings the reader back to their pick when it
+  // returns, where overwriting plTab used to strand them on Up next for
+  // good (review, 2026-11-28).
+  let plTabWant = 'next';
   let plQueueCounts = { next: 0, past: 0 };
 
   function paintQueueTabs() {
@@ -6811,6 +6872,8 @@
     if (pc) pc.textContent = plQueueCounts.past ? String(plQueueCounts.past) : '';
     if (!plTabPicked) {
       plTab = (!plQueueCounts.next && plQueueCounts.past) ? 'past' : 'next';
+    } else {
+      plTab = plTabWant;
     }
     if ((tp.hidden && plTab === 'past')
         || (!tb || tb.hidden) && plTab === 'booth'
@@ -6833,10 +6896,10 @@
                                     face === 'next' && !!plQueueCounts.next);
   }
 
-  $('plTabNext').onclick = () => { plTab = 'next'; plTabPicked = true; paintQueueTabs(); };
+  $('plTabNext').onclick = () => { plTab = plTabWant = 'next'; plTabPicked = true; paintQueueTabs(); };
   if ($('plTabLyrics')) {
     $('plTabLyrics').onclick = () => {
-      plTab = 'lyrics'; plTabPicked = true; paintQueueTabs();
+      plTab = plTabWant = 'lyrics'; plTabPicked = true; paintQueueTabs();
       lyrLine = -2; tickLyrics();
     };
   }
@@ -6856,11 +6919,17 @@
 
   function syncLyrics(d, np) {
     // The operator's switch (player_lyrics): off, no tab and no read.
+    // The start time comes from the same held record as the title. A poll
+    // with no track kept the title (heldNowPlaying) but not its start, so
+    // the key flipped to '|title' and back: the words dropped, were fetched
+    // twice and stopped following the song (review, 2026-11-28).
+    const fresh = d.nowPlaying && d.nowPlaying.title;
+    const started = fresh ? (d.trackStartedAt || 0) : plLastStart;
     const key = np && np.title && d.playerLyrics !== false
-      ? (d.trackStartedAt || '') + '|' + np.title : '';
+      ? (started || '') + '|' + np.title : '';
     if (key !== lyrKey) {
       lyrKey = key; lyr = null; lyrAsks = 0; lyrLine = -1;
-      lyrStart = d.trackStartedAt || 0;
+      lyrStart = started;
       clearTimeout(lyrTimer); lyrTimer = null;
       paintLyrics();
     }
@@ -6935,10 +7004,10 @@
     }
   }
   setInterval(tickLyrics, 400);
-  $('plTabPast').onclick = () => { plTab = 'past'; plTabPicked = true; paintQueueTabs(); };
+  $('plTabPast').onclick = () => { plTab = plTabWant = 'past'; plTabPicked = true; paintQueueTabs(); };
   if ($('plTabBooth')) {
     $('plTabBooth').onclick = () => {
-      plTab = 'booth'; plTabPicked = true; paintQueueTabs(); refreshBoothLog();
+      plTab = plTabWant = 'booth'; plTabPicked = true; paintQueueTabs(); refreshBoothLog();
     };
   }
 
@@ -8824,6 +8893,10 @@
         // the smallest. It gets the same receipt every other action does.
         flashOpResult('✓  ⏭  Track skipped');
         if (plTab === 'booth') refreshBoothLog();
+        // The same short burst a request gets: without it the card and the
+        // player showed the skipped record for up to 20s, and the record-end
+        // timer still pointed at its natural end (review, 2026-11-28).
+        burstLive(30, 3000);
       } catch (e) {
         flashOpResult('✗  ' + String(e.message || e), true);
       }
@@ -8976,6 +9049,11 @@
   const BUSY_ICON = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 2h12M6 22h12M6 2c0 4 3 6.5 6 10-3 3.5-6 6-6 10M18 2c0 4-3 6.5-6 10 3 3.5 6 6 6 10"/></svg>';
 
   async function plSendRequest() {
+    // One send at a time, from the keyboard too. Enter skipped the button's
+    // disabled guard, and the box is only cleared once the station answers,
+    // so a second Enter on a slow station queued the song twice, or ran a
+    // "skip" twice and lost two records (review, 2026-11-28).
+    if ($('plReqSend').disabled) return;
     // The row's second face: operator mode sends a command, not a request.
     if (plOpMode) return plSendCommand();
     const input = $('plReqInput'), btn = $('plReqSend'), msg = $('plReqMsg');
@@ -9018,7 +9096,7 @@
   }
   $('plReqSend').onclick = plSendRequest;
   $('plReqInput').addEventListener('keydown', (e) => {
-    if (e.key === 'Enter') plSendRequest();
+    if (e.key === 'Enter' && !e.isComposing) plSendRequest();
   });
 
   // The player's own volume, and the card's, are ONE volume — two handles
