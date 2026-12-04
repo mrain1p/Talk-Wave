@@ -1,4 +1,5 @@
-"""One artist's shelf: which of their albums the library holds.
+"""The station's catalogue, asked first: one artist's shelf, and an album
+found by its name.
 
 `subwave_queue_album` called with only an artist is a READ, and it used to
 answer it by grouping one search's rows by album. That sees what one search
@@ -13,6 +14,11 @@ asked first. A station without those routes, or one whose catalogue has no
 artist by that name, gets the search-and-group answer it always got, so
 nothing here is new failure surface — and a failed catalogue READ falls back
 too, because the search might still answer where the catalogue timed out.
+
+The same catalogue finds an album BY NAME (`/library/albums?q=`), where the
+search walk had to guess spellings until a page of tracks happened to carry
+it, and reads its tracks in the order the block airs them. A miss, an older
+station or a failed read hands back to the walk.
 
 Lives apart from albums.py for the reason blocks.py does: it is its own
 read, and albums.py was at the size ceiling.
@@ -50,6 +56,45 @@ def _catalogue_answer(page: dict, asked: str, shelf_max: int) -> str:
     return (f"Albums on the shelf for {who} (a look only — NOTHING has been "
             "queued):\n" + "\n".join(lines) + more +
             "\nTo play one through, call this again with the album name.")
+
+
+def _album_matches(rows: list, album: str, artist: str) -> list[dict]:
+    """The catalogue rows that ARE the album asked for. Exact names win
+    outright ("Rumours" is not "Rumours (Deluxe)" when both are filed); a
+    name that only contains the words counts when nothing is exact. The
+    artist, when given, narrows either way."""
+    want = _squash(album)
+    who = _squash(artist)
+    rows = [r for r in rows if isinstance(r, dict) and r.get("id")
+            and (not who or who in _squash(r.get("artist")))]
+    exact = [r for r in rows if _squash(r.get("name")) == want]
+    return exact or [r for r in rows if want and want in _squash(r.get("name"))]
+
+
+async def catalogue_album(station: StationClient, album: str,
+                          artist: str = "") -> dict | str | None:
+    """The album by name, from the catalogue, as the group queue_album
+    builds from a search: {"name", "rows"} with the rows in running order.
+
+    A string when more than one album answers (the DJ's question to ask);
+    None whenever the search walk should run instead — an older station,
+    nothing by that name, or a read that failed. Never a dead end of its own:
+    the walk found these records before the catalogue existed."""
+    found = await station.find_albums(album)
+    if not isinstance(found, dict) or found.get("unsupported"):
+        return None
+    cands = _album_matches(found.get("rows") or [], album, artist)
+    if len(cands) > 1:
+        lines = [_catalogue_line(a, str(a.get("artist") or "")) for a in cands[:6]]
+        return ("More than one album answers to that — NOTHING queued yet:\n"
+                + "\n".join(lines) + "\nAsk the caller which one, then call "
+                "again with the exact name and artist.")
+    if not cands:
+        return None
+    tracks = await station.album_tracks(str(cands[0]["id"]))
+    if not tracks:
+        return None
+    return {"name": str(cands[0].get("name") or album), "rows": tracks}
 
 
 async def artist_shelf(station: StationClient, artist: str) -> str:

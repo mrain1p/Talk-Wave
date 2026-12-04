@@ -2964,6 +2964,17 @@ class TestTheLibraryCatalogueReads(unittest.TestCase):
         got, _ = self._read("mixes_after", {}, track_id="t1")
         self.assertEqual({"unsupported": True}, got)
 
+    def test_the_controllers_catch_all_404_is_a_missing_route(self):
+        # The live 1.35 station, 2026-12-04: an unknown /api route answers
+        # {"error": "Not found"}, not a page, and the first cut of this read
+        # took it for a track the library lacked.
+        missing = {"/library/mixes": (404, {"error": "Not found"}),
+                   "/library/artists": (404, {"error": "Not found"})}
+        got, _ = self._read("mixes_after", missing, track_id="t1")
+        self.assertEqual({"unsupported": True}, got)
+        got, _ = self._read("artist_page", missing, name="Fleetwood Mac")
+        self.assertEqual({"unsupported": True}, got)
+
     def test_a_track_the_library_lacks_is_not_an_old_station(self):
         got, _ = self._read("mixes_after", {"/library/mixes": (
             404, {"error": "this track is not in the library"})}, track_id="t1")
@@ -3003,6 +3014,22 @@ class TestTheLibraryCatalogueReads(unittest.TestCase):
         }
         got, _ = self._read("artist_page", routes, name="Bowie")
         self.assertEqual("Low", got["albums"][0]["name"])
+
+    def test_albums_are_found_by_name_and_read_in_running_order(self):
+        routes = {
+            "/library/albums": (200, {"total": 1, "rows": [
+                {"id": "al1", "name": "Rumours", "artist": "Fleetwood Mac"}]}),
+            "/library/albums/al1": (200, {"album": {"id": "al1"}, "tracks": [
+                {"id": "t2", "trackNumber": 1}, {"id": "t1", "trackNumber": 2},
+                {"title": "no id, not queueable"}]}),
+        }
+        found, asked = self._read("find_albums", routes, name="Rumours")
+        self.assertEqual("Rumours", asked[0][1]["q"])
+        self.assertEqual("al1", found["rows"][0]["id"])
+        tracks, _ = self._read("album_tracks", routes, album_id="al1")
+        self.assertEqual(["t2", "t1"], [t["id"] for t in tracks])
+        old, _ = self._read("find_albums", {}, name="Rumours")
+        self.assertEqual({"unsupported": True}, old)
 
     def test_nobody_by_that_name_and_no_route_are_different_answers(self):
         none, _ = self._read("artist_page", {"/library/artists": (
