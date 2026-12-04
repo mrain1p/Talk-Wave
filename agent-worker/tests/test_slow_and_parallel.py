@@ -1,10 +1,12 @@
-"""A call's ledger against a station that is slow or a model that fans out.
+"""What happens during an await: a station that is slow, a model that fans
+out, a public endpoint asked a thousand questions.
 
 The action limit, the duplicate guard and the receipts are all written after
-a station await, so they are only as good as what happens DURING one: a
-parallel tool group lands in that window, and so does a station that never
-answers. Started from the 11-28 quality review (E3, E4); test_music_tools.py
-was at its ceiling and this is its own subject.
+a station await, so they are only as good as what happens DURING one; the
+card's /live build and the key check behind it run on the one event loop,
+so a slow read or an expensive hash there is every phone's wait. Started
+from the 11-28 quality review (E3, E4, H1, H4) — the modules these would
+otherwise join were each at their ceiling, and this is its own subject.
 """
 
 from __future__ import annotations
@@ -117,3 +119,96 @@ class TestAFrozenStationIsNotAQueuedRequest(unittest.TestCase):
         import station
         self.assertLess(station.REQUEST_TIMEOUT, station.ACTION_TIMEOUT)
         self.assertLessEqual(station.REQUEST_TIMEOUT, 10.0)
+
+
+class TestJunkKeysCannotHoldTheServerStill(unittest.TestCase):
+    """/live is public and reads the tier of whatever X-Call-Key arrives. The
+    11-15 verdict cache made a REPEATED junk key free, but a new random key
+    was a fresh PBKDF2 per slot on the loop — up to four per request with
+    both headers — and nothing paced them (review, 2026-11-28, H1).
+    """
+
+    def setUp(self):
+        import os
+        import tempfile
+        from pathlib import Path
+        from unittest import mock
+
+        import admin_auth
+        from api import auth
+
+        d = tempfile.mkdtemp()
+        p = mock.patch.object(admin_auth, "AUTH_PATH", Path(os.path.join(d, "a.json")))
+        p.start()
+        self.addCleanup(p.stop)
+        self.admin_auth, self.auth = admin_auth, auth
+        admin_auth.set_password("the-real-password")
+        admin_auth.forget_verified()
+        auth._tier_hashes.clear()
+        self.addCleanup(auth._tier_hashes.clear)
+        d = mock.patch.object(admin_auth, "_derive", wraps=admin_auth._derive)
+        self.derive = d.start()
+        self.addCleanup(d.stop)
+
+    class _Req:
+        def __init__(self, ip, **headers):
+            self.headers = headers
+            self.remote = ip
+
+    def test_a_stream_of_new_keys_from_one_address_is_paced(self):
+        for i in range(40):
+            self.auth.caller_tier(self._Req("203.0.113.9", **{
+                "X-Call-Key": f"junk-{i}", "X-Admin-Key": f"junk-{i}"}))
+        per = self.auth._TIER_HASHES_PER_IP
+        # One question per key (the two headers carried the same one), and
+        # at most `per` new questions; each asks the admin slot once.
+        self.assertLessEqual(self.derive.call_count, per)
+
+    def test_a_signed_in_key_is_still_answered_while_the_pace_is_spent(self):
+        self.assertTrue(self.admin_auth.verify("the-real-password"))
+        for i in range(40):
+            self.auth.caller_tier(self._Req("203.0.113.9",
+                                            **{"X-Call-Key": f"junk-{i}"}))
+        tier = self.auth.caller_tier(self._Req(
+            "203.0.113.9", **{"X-Admin-Key": "the-real-password"}))
+        self.assertEqual(tier, "admin", "a cached verdict was throttled")
+
+    def test_one_address_does_not_spend_another_s_pace(self):
+        for i in range(10):
+            self.auth.caller_tier(self._Req("203.0.113.9",
+                                            **{"X-Call-Key": f"junk-{i}"}))
+        tier = self.auth.caller_tier(self._Req(
+            "198.51.100.4", **{"X-Admin-Key": "the-real-password"}))
+        self.assertEqual(tier, "admin")
+
+
+class TestASlowStationIsNotTheSumOfItsReads(unittest.TestCase):
+    """The /live build read the station one call after another under the
+    build lock, so a station slow at each read made every card wait for the
+    sum; and the 3s quick window rebuilt hardest exactly when the station
+    was down (review, 2026-11-28, H4)."""
+
+    def test_the_card_reads_go_out_together(self):
+        import inspect
+
+        from api import live
+        src = inspect.getsource(live._build_live)
+        self.assertIn("asyncio.gather(", src)
+        head = src[:src.index("asyncio.gather(")]
+        for read in ("station.health()", "station.now_playing()",
+                     "station.state()", "station.session_feed()"):
+            self.assertNotIn(f"await {read}", head + src, read)
+
+    def test_the_quick_window_closes_while_the_station_is_down(self):
+        from api import live_cache as lc
+
+        saved = dict(lc._live_cache)
+        self.addCleanup(lambda: (lc._live_cache.clear(),
+                                 lc._live_cache.update(saved)))
+        lc._live_cache.update({"at": 100.0, "quick_until": 200.0,
+                               "data": {"reachable": True}})
+        self.assertEqual(lc.live_ttl(150.0), lc._LIVE_QUICK_TTL)
+        lc._live_cache["data"] = {"reachable": False}
+        self.assertEqual(lc.live_ttl(150.0), lc._LIVE_TTL)
+        lc._live_cache["quick_until"] = 0.0
+        self.assertEqual(lc.live_ttl(150.0), lc._LIVE_TTL)

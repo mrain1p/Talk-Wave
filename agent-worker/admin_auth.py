@@ -236,6 +236,28 @@ def guest_is_set() -> bool:
     return bool(_slot(_read(), "guest").get("hash"))
 
 
+def costs_a_hash(password: str) -> bool:
+    """Whether checking this password against the store would run PBKDF2 —
+    i.e. some slot it would be tried against has no remembered verdict. Lets
+    a public path throttle the expensive half and leave cached answers alone
+    (review, 2026-11-28, H1)."""
+    if not password:
+        return False
+    data = _read()
+    now = time.monotonic()
+    for slot in ("admin", "guest"):
+        record = _slot(data, slot)
+        if not (record.get("hash") and record.get("salt")):
+            continue
+        try:
+            key = _cache_key(record, password)
+        except (ValueError, TypeError):
+            continue
+        if _verified.get(key, 0.0) <= now and _refuted.get(key, 0.0) <= now:
+            return True
+    return False
+
+
 def verify(password: str) -> bool:
     return _check(_slot(_read(), "admin"), password)
 
