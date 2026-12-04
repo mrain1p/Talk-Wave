@@ -541,6 +541,23 @@ def build_library_tools(cfg: dict, station: StationClient, actions: CallActions,
             crossfade."""
             if actions.at_limit():
                 return actions.refusal()
+            # The slot and the id are held across the station awaits below:
+            # a parallel group checked both before any member landed (E3).
+            if str(id) in actions.queueing_ids:
+                return (
+                    f"\"{title}\" is going into the queue right now from "
+                    "another of your calls — nothing further has been added. "
+                    "Don't queue it again."
+                )
+            actions.queueing_ids.add(str(id))
+            try:
+                with actions.claim():
+                    return await _queue_exact(id, title, artist, seconds)
+            finally:
+                actions.queueing_ids.discard(str(id))
+
+        async def _queue_exact(id: str, title: str, artist: str,
+                               seconds: int) -> str:
             # SHORTER THAN THE FADE IS NEVER HEARD. The station mixes the next
             # record in over the tail; anything under that window goes in,
             # comes out, and is gone — it booth-logs the fact for a listener
@@ -656,6 +673,10 @@ def build_library_tools(cfg: dict, station: StationClient, actions: CallActions,
             stand in for those."""
             if actions.at_limit():
                 return actions.refusal()
+            with actions.claim():      # held across the awaits (E3)
+                return await _request(request, requester)
+
+        async def _request(request: str, requester: str) -> str:
             text = request
             if cfg.get("allow_library_search"):
                 text = await _preflight(station, request)
@@ -720,6 +741,20 @@ def build_library_tools(cfg: dict, station: StationClient, actions: CallActions,
                         "already public — relay it, don't rewrite it, and "
                         "don't promise this track is coming.")
 
+            # SENT, NOT ANSWERED. The station took the slip and never said so
+            # inside the timeout; with no id there is no way to ask what
+            # became of it. This used to fall through to "Request is in" and
+            # spend an action (review, 2026-11-28, E4) — neither is known.
+            if res.get("unconfirmed") and not (res.get("requestId")
+                                               or res.get("id")):
+                return (
+                    "The station did not answer in time, so it is NOT known "
+                    f"whether \"{request}\" went in — it may have, it may "
+                    "not. Do not tell the caller it is queued or coming, and "
+                    "do not send it again straight away: a second copy could "
+                    "land beside the first. Say the station is slow to answer "
+                    "and that they will hear it if it went through."
+                )
             # Every success path below says QUEUED, never playing. Observed on
             # a real call: the DJ took a request and immediately introduced the
             # track on air as though it were spinning, minutes before it was.
