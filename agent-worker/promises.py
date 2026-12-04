@@ -117,6 +117,101 @@ CLAIMS_DONE = re.compile(
     rf"\b{_UNDONE}\b",
     re.IGNORECASE)
 
+# A RECORD taken back out of the queue, said as done. _UNDONE above needs "I've"
+# and "back/off/out" and was written for a steer; a removal from the queue
+# wears its own words and none of them reached the guard. The drill against
+# the deployed 1.0.5 (2026-11-28) had the DJ, with no removal run, tell a caller
+# "Pulling Dreams and Africa out of the queue right now. Consider them gone.",
+# and, after the removal had been REFUSED, "Done. Consider it wiped from the
+# books." Each shape is anchored to the queue or to a finished removal verb, so
+# "that one's gone, it played an hour ago" and "it's out of my hands" stay talk.
+REMOVED = re.compile(
+    r"\b(?:pull(?:ed|ing)|took|taken|taking|yank(?:ed|ing)|scrapp(?:ed|ing)|"
+    r"dump(?:ed|ing)|cancell?(?:ed|ing)|remov(?:ed|ing)|dropp(?:ed|ing)|"
+    r"clear(?:ed|ing)|knock(?:ed|ing))\b[^.!?\n]{0,40}?"
+    r"\b(?:out of|off|from) (?:the |your |my )?(?:queue|line-?up|rotation)\b|"
+    r"\bconsider (?:it|them|that|those|both)(?:\s+\w+)?\s+(?:gone|wiped|"
+    r"cancell?ed|scrapped|pulled|dropped|binned)\b|"
+    r"\b(?:it'?s|it is|that'?s|that one'?s|that one is|they'?re|they are|"
+    r"(?:both|all) (?:of )?(?:them|yours|those|your picks)(?: are| is)?|"
+    # ...and with the record NAMED: "Africa is out of the queue".
+    r"\w+ (?:is|are|'s|'re))"
+    r"\s+(?:now\s+)?(?:cancell?ed|scrapped|wiped|pulled|out of the queue|"
+    r"off the queue)\b|"
+    r"\b(?:took|yanked|scrapped|dumped|binned) (?:it|that|them|those|both)"
+    r"(?:\s+\w+)? (?:off|out)\b",
+    re.IGNORECASE)
+# "I can't pull it from the queue" is the honest refusal, not the claim.
+_NEGATED = re.compile(
+    r"\b(?:can'?t|cannot|couldn'?t|won'?t|wouldn'?t|wasn'?t|isn'?t|aren'?t|"
+    r"didn'?t|don'?t|not|unable|never|no way)\b", re.IGNORECASE)
+
+
+# "Consider that order wiped clean. I hadn't managed to shove them into the
+# queue yet" is the honest answer to a cancel of something that never went in
+# (drill, 2026-11-28): there was nothing to remove, and the line says so.
+_NEVER_QUEUED = re.compile(
+    r"\b(?:hadn'?t|haven'?t|never|didn'?t|wasn'?t|weren'?t|not)\b"
+    r"[^.!?\n]{0,50}\b(?:queued|queue|line-?up)\b", re.IGNORECASE)
+
+
+def claims_removed(text: str) -> bool:
+    """Does any un-negated sentence here say a record left the queue?"""
+    text = _straight(text)
+    if _NEVER_QUEUED.search(text):
+        return False
+    for seg in _CLAUSE_BREAK.split(text):
+        if seg and REMOVED.search(seg) and not _NEGATED.search(seg):
+            return True
+    return False
+
+
+# WHICH PART OF A LINE IS A QUESTION. The guard used to look at the line's last
+# character: anything ending in "?" cleared every promise in it, because that
+# is confirm mode's consent shape. But the drill (2026-11-28) found the DJ
+# promising a queue and then asking something else entirely — "That one's in
+# the racks — putting it in the queue for you now. That's lined up, it'll be on
+# in a few… Anything else I can grab for you?" — with nothing queued, and the
+# trailing "Anything else?" waved the whole line through. So the line is read
+# clause by clause: a clause that ASKS (an interrogative opener, or a consent
+# tag) is set aside, the rest is what the DJ asserted, and only a question that
+# asks permission for the promised thing still clears it. The other direction
+# was wrong too: "I've got two versions — should I put the live one in the
+# queue?" was graded a false CLAIM across the dash, and the nudge for that
+# makes the DJ answer its own question (2026-08-22).
+# Sentence ends only. Splitting at dashes as well broke "Consider it done —
+# Africa is out of the queue" and every "Got it — that's queued", whose two
+# halves the claim pattern has always read across.
+_CLAUSE_BREAK = re.compile(r"(?<=[.!?…])\s+|\n+")
+_ASKS = re.compile(
+    r"^\W*(?:(?:so|and|or|but|then|now)\s+)?(?:should|shall|can|could|would|"
+    r"will|do|does|did|is|are|was|were|want|wanna|how|what|which|who|where|"
+    r"when|why|any|fancy|you want|you wanna)\b", re.IGNORECASE)
+_CONSENT = re.compile(
+    r"\b(?:want me to|shall i|should i|would you like(?: me to| it| that| those)?|"
+    r"do you want(?: me to| it| that| those| the| this)?|you want (?:me to|it|"
+    r"that|those|them)|good to go)\b|"
+    r"\b(?:sound good|okay|ok|alright|all right|good with you|that work|"
+    r"work for you|yeah)\s*\?\s*$", re.IGNORECASE)
+
+
+def _asserted(text: str) -> tuple[str, list[str]]:
+    """Split a DJ line into what it ASSERTED and the clauses that ask.
+
+    The asserted part is joined by newlines, which every pattern here refuses
+    to span, so a match cannot run from a statement into a question.
+    """
+    segs = [s.strip() for s in _CLAUSE_BREAK.split(text) if s and s.strip()]
+    questions = [s for s in segs if s.endswith("?")]
+    asking = [s for s in questions if _ASKS.search(s) or _CONSENT.search(s)]
+    said = "\n".join(s for s in segs if s not in asking)
+    # Only the LAST sentence can ask permission for what the line promised:
+    # consent follows the offer. "You want it back in? … I'll pull the block
+    # off" opens by echoing the caller and then promises; that echo consents
+    # to nothing.
+    last = segs[-1] if segs else ""
+    return said, ([last] if last in questions else [])
+
 # The DELIVERABLE half of the promise vocabulary — _ACT plus the progressive
 # forms a promise naturally wears ("I'm queueing them both now"), which the
 # past-tense _ACT words can't reach across a word boundary. A promise that
@@ -243,8 +338,10 @@ def unbacked(text: str, *, tools_ran: bool = False, acted: bool = False,
     if refused and not acted and (
             _ASSURED_OUTCOME.search(text)
             or CLAIMS_DONE.search(text)
+            or claims_removed(text)
             or PROMISES_ACTION.search(text)):
         return "refused"
+    said, questions = _asserted(text)
     if PROMISES_ACTION.search(text):
         if tools_ran:
             # A promise is about dead air, and any tool settles THAT half —
@@ -253,14 +350,23 @@ def unbacked(text: str, *, tools_ran: bool = False, acted: bool = False,
             # said "I'm queueing them both for you right now", no queue ever
             # fired, and the caller hung up believing it had. A promise that
             # names the DELIVERABLE is fulfilled only by the action, so reads
-            # alone leave it standing while the caller's ask is open. A line
-            # that ENDS as a question stays cleared either way: that is
-            # confirm mode's own consent shape, and the 2026-08-22 lesson is
-            # that nudging a question makes the DJ answer itself.
-            if (owed and not acted and not text.rstrip().endswith("?")
-                    and PROMISES_DELIVERABLE.search(text)):
-                return "promise"
-            return ""
+            # alone leave it standing while the caller's ask is open.
+            #
+            # Only what the DJ ASSERTED counts (see `_asserted`): a promise
+            # that lives inside a question is a question, and a question
+            # asking PERMISSION for the promised thing clears the line —
+            # confirm mode's consent shape, and the 2026-08-22 lesson that
+            # nudging a question makes the DJ answer itself. "Anything else?"
+            # asks for nothing of the kind, so it no longer clears a queue
+            # promised in the sentence before it (drill, 2026-11-28).
+            consent = any(_CONSENT.search(q) for q in questions)
+            if PROMISES_ACTION.search(said):
+                if (owed and not acted and not consent
+                        and PROMISES_DELIVERABLE.search(said)):
+                    return "promise"
+                return ""
+            # The only promise words were inside a question ("anything else
+            # you're LOOKING for?"): judge the rest of the line as a claim.
         # AN OBLIGATION IS CREATED BY THE CALLER ASKING, NOT BY THE DJ'S
         # VOCABULARY. This pattern reads WORDS to infer a speech act, and
         # words cannot carry that reliably: on 2026-08-22 it fired on
@@ -280,8 +386,9 @@ def unbacked(text: str, *, tools_ran: bool = False, acted: bool = False,
         #
         # Only the PROMISE verdict is gated. A false "that's done" is a lie
         # whether or not anybody asked, and `refused` is structural already.
-        return "promise" if owed else ""
-    if CLAIMS_DONE.search(text):
+        if not tools_ran:
+            return "promise" if owed else ""
+    if CLAIMS_DONE.search(said) or claims_removed(said):
         return "" if acted else "claim"
     return ""
 
