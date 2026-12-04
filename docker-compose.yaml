@@ -61,6 +61,12 @@ services:
       - ./data:/data                                                      # keep IDENTICAL to the web half's mount below
       - ./livekit.yaml:/etc/livekit.yaml:ro                               # the keypair is read from here when .env doesn't set one
       - talkwave-cache:/home/app/.cache                                   # keep — holds the ~141MB STT model so recreates don't re-download it
+    healthcheck:                                                          # LiveKit's own worker health page (:8081 in `start` mode): 503 when it lost LiveKit
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8081/', timeout=5)"]
+      interval: 60s
+      timeout: 10s
+      retries: 3
+      start_period: 3m                                                    # the first start can download the STT model before it is ready
 
   talkwave-web:
     image: ghcr.io/mrain1p/talk-wave:latest
@@ -82,6 +88,12 @@ services:
       - ./livekit.yaml:/etc/livekit.yaml:ro                               # the keypair is read from here when .env doesn't set one
     ports:
       - "8100:8100"                                                       # widget + API, plain http — keep it behind the TLS door or your proxy
+    healthcheck:                                                          # the web half's /health — no station read, so a slow station never marks it unhealthy
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8100/health', timeout=5)"]
+      interval: 60s
+      timeout: 10s
+      retries: 3
+      start_period: 30s
 
   # CADDY IS OPTIONAL — delete this whole service if your own reverse proxy terminates TLS (see NOTES)
   caddy:
