@@ -53,7 +53,10 @@ jobs:
         with:
           python-version: "3.12"
           cache: pip
-      - run: pip install -r agent-worker/requirements.txt
+      # -c constraints.txt: the same transitive versions the image installs
+      # (agent-worker/Dockerfile). Without it CI tested whatever resolved
+      # that day, which is not what shipped (review, 2026-11-28, H8).
+      - run: pip install -r agent-worker/requirements.txt -c agent-worker/constraints.txt
       # Lint before the suite so a shadowed name or undefined reference fails in
       # a second rather than after the full run. Gates only the bug-classes
       # (see agent-worker/ruff.toml); pinned so a ruff release can't add a rule
@@ -97,7 +100,7 @@ jobs:
         with:
           python-version: "3.12"
           cache: pip
-      - run: pip install -r agent-worker/requirements.txt playwright
+      - run: pip install -r agent-worker/requirements.txt -c agent-worker/constraints.txt playwright
       - run: python -m playwright install --with-deps chromium
       - name: Widget check (headless browser)
         env:
