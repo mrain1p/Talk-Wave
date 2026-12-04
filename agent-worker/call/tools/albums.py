@@ -381,6 +381,7 @@ def build_album_tools(station: StationClient, actions: CallActions) -> list:
     # vocabulary this module owns (_batch_report and friends), so a load-time
     # import each way would be a cycle. Once per call, like the SDK import.
     from .blocks import queue_artist_run, queue_as_block
+    from .shelf import artist_shelf
 
     @lk_llm.function_tool(name="subwave_queue_album")
     async def queue_album(album: str = "", artist: str = "") -> str:
@@ -401,25 +402,8 @@ def build_album_tools(station: StationClient, actions: CallActions) -> list:
 
         if not album:
             # The shelf: a read, so it costs no action and ignores the cap.
-            rows = await _rows_for_query(station, artist)
-            if rows is None:
-                return _READ_FAILED
-            aw = _squash(artist)
-            groups = [g for g in _group_by_album(rows)
-                      if aw in _squash(_main_artist(g["rows"]))
-                      or any(aw in _squash(r.get("artist"))
-                             for r in g["rows"])]
-            if not groups:
-                return (f"Nothing on the shelf under \"{artist}\" — no albums "
-                        "to list. Tell the caller plainly; a single-track "
-                        "search may still find loose recordings.")
-            groups.sort(key=lambda g: len(g["rows"]), reverse=True)
-            lines = [_shelf_line(g) for g in groups[:_SHELF_MAX]]
-            more = ("" if len(groups) <= _SHELF_MAX
-                    else f"\n…and {len(groups) - _SHELF_MAX} more")
-            return (f"Albums on the shelf for {artist} (a look only — NOTHING "
-                    "has been queued):\n" + "\n".join(lines) + more +
-                    "\nTo play one through, call this again with the album name.")
+            # The catalogue answers it whole where the station has one.
+            return await artist_shelf(station, artist)
 
         if actions.at_limit():
             return actions.refusal()
