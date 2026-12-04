@@ -189,6 +189,11 @@ def said_by_us(text: str) -> bool:
 # work" while the segment was audibly going out on air.
 ACTION_TIMEOUT = 45.0
 
+# /request is not one of those: it files the slip and answers with an id, and
+# the matching happens afterwards (request_status). 45s of a frozen station
+# was 45s of a caller in silence before "it's in" (review, 2026-11-28, E4).
+REQUEST_TIMEOUT = 10.0
+
 # The library reads are the third case: not an action, but not quick either.
 # Measured against the operator's live station (381,023 tracks) a filtered
 # /library/browse takes ~4.1s — the default read timeout is 4.5s, so it sat a
@@ -1516,7 +1521,7 @@ class StationClient:
                 await asyncio.sleep(4.0)
             try:
                 r = await self._client.post(
-                    "/request", json=payload, timeout=ACTION_TIMEOUT
+                    "/request", json=payload, timeout=REQUEST_TIMEOUT
                 )
                 r.raise_for_status()
                 return _body(r)

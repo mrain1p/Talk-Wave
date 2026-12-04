@@ -6,6 +6,7 @@ that stales it reaches. This one builds it.
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import time
 
@@ -347,6 +348,24 @@ async def handle_live(request: web.Request) -> web.Response:
         return await _build_live(request)
 
 
+async def _palette(station: StationClient):
+    """The station's palette, or None. Resolved whenever the station will say,
+    not only when the operator chose station colours: the card's theme cycle
+    offers it as a VIEWER choice, and a cycle entry that only exists on some
+    deployments has to know which ones. A station that will not say what
+    colour it is gets the neutral base — the card still has to paint."""
+    try:
+        return station_palette(await station.themes())
+    except Exception as e:                                  # noqa: BLE001
+        log.info("station palette unavailable (%s)", describe(e))
+        return None
+
+
+async def _when(wanted, read) -> dict:
+    """`read()` when wanted, else the empty answer it would give."""
+    return await read() if wanted else {}
+
+
 async def _build_live(request: web.Request) -> web.Response:
     """The cache-miss path: read the station and shape the card.
 
@@ -357,44 +376,36 @@ async def _build_live(request: web.Request) -> web.Response:
 
     station = StationClient()
     try:
-        health = await station.health()
-        persona = await station.resolve_live_persona()
-        now = await station.now_playing()
+        cfg = settings_store.load()
+        # THE READS GO OUT TOGETHER. They ran one after another under the
+        # build lock, so a station slow to answer each made every card on
+        # every phone wait for the sum — eight reads at a 4.5s timeout
+        # (review, 2026-11-28, H4). None of them needs another's answer
+        # except the show, which needs now-playing.
+        health, persona, now, palette, tuned, snap, feed = await asyncio.gather(
+            station.health(), station.resolve_live_persona(),
+            station.now_playing(), _palette(station),
+            # Cached inside tune_in, so a station that publishes a mount
+            # list is asked for it every few minutes, not on every /live.
+            tune_in.resolve(cfg, settings_store.station_base_url()),
+            # The player's UP NEXT panel and booth line: read only when the
+            # player is switched on — the phone card shows none of it, and
+            # a /state read per rebuild is not free on a rate-limited
+            # station.
+            _when(cfg.get("swipe_player"), station.state),
+            _when(cfg.get("swipe_player"), station.session_feed),
+        )
         show = await station.active_show(now)
         track = now.get("nowPlaying") or {}
 
         reachable, on_air = _reachability(health, persona, now)
 
-        cfg = settings_store.load()
         sound_pack = cfg.get("sound_pack") or "classic"
-        # Resolved whenever the station will say, not only when the operator
-        # chose station colours: the card's theme cycle offers the palette as
-        # a VIEWER choice now, and a cycle entry that only exists on some
-        # deployments has to know which ones. (It used to be gated on the
-        # operator's colour setting to save a station read; the cycle is why
-        # it no longer can be.)
-        palette = None
-        try:
-            palette = station_palette(await station.themes())
-        except Exception as e:
-            # The card still has to paint. Falling back to the neutral
-            # base is the honest answer for a station that will not say
-            # what colour it is.
-            log.info("station palette unavailable (%s)", describe(e))
-        # Cached inside tune_in, so a station that publishes a mount list is
-        # only asked for it every few minutes rather than on every /live.
-        stream_url, stream_alternates = await tune_in.resolve(
-            cfg, settings_store.station_base_url()
-        )
-        # The player's UP NEXT panel: the station's own queue snapshot, read
-        # only when the player is switched on — the phone card shows none of
-        # it, and a /state read per rebuild is not free on a rate-limited
-        # station.
+        stream_url, stream_alternates = tuned
         up_next = []
         just_played = []
         booth_line = None
         if cfg.get("swipe_player"):
-            snap = await station.state()
             for item in (snap.get("upcoming") or [])[:6]:
                 if item.get("title"):
                     up_next.append({
@@ -411,7 +422,6 @@ async def _build_live(request: web.Request) -> web.Response:
             # against their live station's own /session: the last-anything
             # rule was surfacing request banter instead). The newest dj turn
             # of any kind stands in when no pick has words yet.
-            feed = await station.session_feed()
             msgs = feed.get("messages") or []
 
             def _booth(m):

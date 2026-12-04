@@ -363,3 +363,37 @@ class TestLiftingABanTakesTheRecordNotItsName(unittest.TestCase):
             id="Xylophone Song"))
         self.assertEqual([a for a in station.asked if a[0] == "unblock"], [])
         self.assertIn("NOTHING was lifted", out)
+
+
+class TestOneWordIsATitleAndABanOutlivesAMessage(unittest.TestCase):
+    """Two ways the lift still sent words to the station as an id (review,
+    2026-11-28, E7): a ONE-word title slipped the several-words check, and on
+    the text line the list of records banned "on this call" lived in the
+    tool builder, which the chat rebuilds every message — so "Dreams", banned
+    one message earlier, was a stranger by the time the caller relented."""
+
+    ON = {"allow_never_play": True}
+
+    def test_a_one_word_title_is_not_sent_as_an_id(self):
+        station = _Station()
+        out = asyncio.run(_build(self.ON, station)["subwave_allow_track_again"](
+            id="Africa"))
+        self.assertEqual([a for a in station.asked if a[0] == "unblock"], [])
+        self.assertIn("NOTHING was lifted", out)
+
+    def test_ids_this_station_uses_still_pass(self):
+        for rid in ("3OwmOAWVrnDKqvvGXai8ya", "a1b2c3", "1999",
+                    "0f343b0931126a20f133d67c2b018a3b"):
+            station = _Station()
+            asyncio.run(_build(self.ON, station)["subwave_allow_track_again"](
+                id=rid))
+            self.assertIn(("unblock", rid), station.asked, rid)
+
+    def test_a_ban_one_message_back_is_still_found_by_name(self):
+        station = _Library(found=[FLEETWOOD])
+        actions = CallActions(5)
+        first = _build(self.ON, station, actions)       # one message
+        asyncio.run(first["subwave_never_play_track"](title="Dreams"))
+        second = _build(self.ON, station, actions)      # the next
+        asyncio.run(second["subwave_allow_track_again"](id="Dreams"))
+        self.assertIn(("unblock", "fm1"), station.asked)

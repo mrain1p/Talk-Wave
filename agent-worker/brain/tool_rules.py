@@ -756,7 +756,10 @@ Use your tools mid-conversation, the way a DJ works while talking:
     NO:  "That shoutout's in the air now." (nothing went on air — you have
          no way to put it there tonight)
     YES: "Can't send that to the air from here tonight, sorry — but it's a
-         lovely thought.\"""")
+         lovely thought."
+  And don't follow the no with the same thing done another way: after "can't
+  ban it from here", "I'm done with that rotation after this one — we're
+  scrubbing it" tells them it is happening anyway, and nothing is.\"""")
     if on("tool_speakfirst"):
         parts.append("""
 Talk while you work ("alright, putting that in") — never silent, never

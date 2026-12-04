@@ -156,6 +156,7 @@ from tests.test_widget import (
     TestTheCardIsOneHeightAndStaysThere,
     TestThePreviewCannotDisagreeWithTheCard,
     TestTheServiceWorkerStaysOutOfTheWay,
+    TestThePlayerTabsAreATablist,
     TestTheStationsOwnColoursReachTheCard,
     TestTheStubAnswersWhatTheWidgetAsksFor,
     TestTheWidgetActuallyParses,
@@ -468,6 +469,7 @@ from tests.test_curation import (  # noqa: F401
     TestACallerCanNameTheRecordToBan,
     TestLiftingABanTakesTheRecordNotItsName,
     TestLikingTheTrackOnAir,
+    TestOneWordIsATitleAndABanOutlivesAMessage,
 )
 from tests.test_takeover import (  # noqa: F401
     TestTheGenreLockIsRetired,
@@ -718,4 +720,12 @@ from tests.test_tools_logic import (  # noqa: F401
 from tests.test_brain import (  # noqa: F401
     TestTheDJIsToldWhenTheShowPausesForTalk,
     TestThePreviewShowsTheSamePromptTheCallGets,
+)
+from tests.test_slow_and_parallel import (  # noqa: F401
+    TestAParallelGroupCannotOutrunTheLimit,
+    TestAFrozenStationIsNotAQueuedRequest,
+    TestJunkKeysCannotHoldTheServerStill,
+    TestASlowStationIsNotTheSumOfItsReads,
+    TestLyricsAnswerForTheRecordTheyAreFor,
+    TestATextMessageReadsTheStationsConfigOnce,
 )

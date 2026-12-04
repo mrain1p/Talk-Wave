@@ -293,6 +293,18 @@ class TestActionBulletsRideTheirOwnSwitch(unittest.TestCase):
             everything = rules({g: True for g, _ in OFF_LIST})
             self.assertNotIn("Not on this line tonight", everything)
 
+    def test_a_no_is_not_followed_by_the_same_thing_done_another_way(self):
+        # Drill against the deployed 1.0.5 (2026-11-28, SCENARIO=never):
+        # "Can't ban it from the station from here" and then "I'm done with
+        # the pop-garbage rotation after this one. We're scrubbing the
+        # label-approved nonsense…" — the no, then the ban acted out anyway.
+        from brain import conduct, conduct_chat
+
+        for rules in (conduct.rules, conduct_chat.rules):
+            bare = rules({})
+            self.assertIn("same thing done another way", bare)
+            self.assertIn("can't\n  ban it from here", bare)
+
     def test_nothing_askable_goes_unsaid(self):
         """A gate with a tool is named when it is off, or exempt with a reason.
 

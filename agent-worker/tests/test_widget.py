@@ -1264,6 +1264,38 @@ class TestTheCardIsOneHeightAndStaysThere(unittest.TestCase):
                 self.assertNotIn(gone, self.css)
 
 
+class TestThePlayerTabsAreATablist(unittest.TestCase):
+    """Left/Right on a focused player tab fell through to the card's swipe
+    and flipped the whole face, and the bodies had no tabpanel role, so a
+    screen reader heard four tabs controlling nothing (review, 2026-11-28,
+    B12)."""
+
+    def setUp(self):
+        self.html = (REPO / "web-widget" / "index.html").read_text(encoding="utf-8")
+        self.js = (REPO / "web-widget" / "call.js").read_text(encoding="utf-8")
+
+    def test_every_tab_names_its_panel_and_every_panel_its_tab(self):
+        for tab, body in (("plTabNext", "plNextBody"), ("plTabPast", "plPastBody"),
+                          ("plTabBooth", "plBoothLogBody"),
+                          ("plTabLyrics", "plLyricsBody")):
+            t = self.html.split(f'id="{tab}"')[1][:200]
+            self.assertIn(f'aria-controls="{body}"', t, tab)
+            b = self.html.split(f'id="{body}"')[1][:200]
+            self.assertIn('role="tabpanel"', b, body)
+            self.assertIn(f'aria-labelledby="{tab}"', b, body)
+
+    def test_the_tablist_keeps_its_arrows_from_the_swipe(self):
+        keys = self.js.split(".pltabs[role=\"tablist\"]")[1][:900]
+        self.assertIn("e.stopPropagation()", keys)
+        self.assertIn("'Home'", keys)
+        swipe = self.js.split("The keyboard's swipe")[1][:600]
+        self.assertIn("t.closest('[role=\"tablist\"]')", swipe)
+
+    def test_only_the_picked_tab_is_in_the_tab_order(self):
+        paint = self.js.split("function paintQueueTabs")[1][:3000]
+        self.assertIn("btn.tabIndex = face === name ? 0 : -1", paint)
+
+
 class TestTheServiceWorkerStaysOutOfTheWay(unittest.TestCase):
     """A phone-in answered from a cache is not a phone-in.
 
@@ -1314,9 +1346,20 @@ class TestTheServiceWorkerStaysOutOfTheWay(unittest.TestCase):
         # Changing WHAT is cached without changing the cache name leaves
         # every installed copy answering out of the old entries — here, the
         # wrong page still sitting under '/'.
-        self.assertIn("const CACHE = 'talkwave-v4';", self.sw,
+        # v5 (review, 2026-11-28, B13): the trim below, and the bump that
+        # throws away the tagged copies built up before it.
+        self.assertIn("const CACHE = 'talkwave-v5';", self.sw,
                       "the offline-shell rule changed and the cache name "
                       "did not, so an installed app keeps the old '/'")
+
+    def test_a_new_tag_lets_the_old_one_go(self):
+        # Every release's call.js?v=… sat beside the last, under one cache
+        # name, for the life of the install (review, 2026-11-28, B13).
+        tagged = self.sw.split("url.searchParams.has('v')) {")[1][:500]
+        self.assertIn("trimOlder(c, url)", tagged)
+        trim = self.sw.split("async function trimOlder")[1][:400]
+        self.assertIn("ku.pathname === url.pathname", trim)
+        self.assertIn("ku.search !== url.search", trim)
 
     def test_the_worker_only_installs_on_the_real_page(self):
         # An embed on somebody else's site installing a worker for this origin

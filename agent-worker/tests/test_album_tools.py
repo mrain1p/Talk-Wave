@@ -1165,6 +1165,23 @@ class TestARunByOneArtistIsOnePress(unittest.TestCase):
         st, _, _, _ = self._run(dict(self.BLOCK), artist="Eminem", count=1)
         self.assertEqual(st.blocks_asked[0]["limit"], 2)
 
+    def test_a_run_that_queued_nothing_is_a_refusal(self):
+        # Drill against the deployed 1.0.5 (2026-11-28): "Queued 0 track(s)
+        # by Eminem… first is number 2", and the DJ told the caller "five
+        # tracks of Eminem". An ok with nothing in it is a refusal.
+        empty = dict(self.BLOCK, queued=0, blockId=None,
+                     skipped=[{"title": "x", "reason": "blocked"}] * 3)
+        _, actions, _, out = self._run(empty, artist="Eminem")
+        self.assertIn("Nothing by Eminem made it into the queue", out)
+        self.assertIn("never-play list", out)
+        self.assertNotIn("Queued 0", out)
+        self.assertEqual(actions.count, 0, "nothing went in, nothing spent")
+        self.assertFalse(actions.blocks, "no handle for a run that isn't there")
+        # A slow station's unconfirmed press is still taken as gone through.
+        slow = dict(self.BLOCK, queued=0, unconfirmed=True)
+        _, _, _, out = self._run(slow, artist="Eminem", count=5)
+        self.assertIn("Queued 5 track(s) by Eminem", out)
+
     def test_a_station_without_the_route_sends_the_dj_back_to_picks(self):
         st, actions, _, out = self._run(None, artist="Eminem")
         self.assertIn("cannot line up a run by Eminem in one press", out)

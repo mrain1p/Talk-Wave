@@ -350,7 +350,9 @@ def _note_if_queued_ids_came_from_nowhere(call) -> None:
                     ids = [ln.strip().split(" ", 1)[0]
                            for ln in lines if ln.strip()]
             flagged.extend(i for i in ids if i and i not in seen)
-        seen += result
+        # The ids a result showed past the record's 400-character cut are
+        # kept beside it (record.tool), so a long list still counts as seen.
+        seen += result + " " + " ".join(entry.get("ids") or [])
     if not flagged:
         return
     call.record.problem(

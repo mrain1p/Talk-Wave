@@ -50,7 +50,17 @@ from spoken_rules import straight as _straight
 PROMISES_ACTION = re.compile(
     r"\b(let me|lemme|i'?ll\b|i am going to|i'?m going to|i'?m gonna|"
     r"hold on|hang on|one sec|one moment|give me a|on it\b|"
-    r"checking|looking|digging|sending|queueing|queuing|getting that|"
+    # "looking" but not the estimate idiom: "You're looking at about six to
+    # eight minutes" answered "how long till they come on?" and was graded a
+    # promise, so the nudge made the DJ queue all three records a second time
+    # (drill against the deployed 1.0.5, 2026-11-28). The CALLER is the one
+    # looking at something there, and "looking at about / six / a few" is a
+    # wait, not a search.
+    r"checking|"
+    r"(?<!you're )(?<!you are )(?<!we're )(?<!they're )looking"
+    r"(?! at (?:about|around|roughly|maybe|some|a few|a couple|an? |under|over|"
+    r"less|more|just|\d))|"
+    r"digging|sending|queueing|queuing|getting that|"
     r"pulling up|have a look|dig out|dig through|"
     # The present participle of an action already under way, which reads to a
     # caller exactly like the finished tense and owes the same receipt.
@@ -69,6 +79,10 @@ PROMISES_ACTION = re.compile(
     # window with the caller believing it lifted. See _UNDONE for the count.
     r"(?:shifting|switching|rolling|turning|setting|lifting|clearing) "
     r"(?:it|that|them|those|things) (?:off|out|back|on|in|up)|"
+    # ...and a steer announced as under way: "You got it — switching gears
+    # to nothing but soul for the next hour" with no steer run (drill,
+    # 2026-11-28; it had only been caught by a stray "looking").
+    r"switching gears to|"
     # ...and with the thing NAMED, which needs no "back": "I'm lifting that
     # steer now" (same drill, the patched round). The noun is required and
     # is one of ours, so "lifting the mood" and "clearing the air" are talk.
@@ -83,6 +97,10 @@ PROMISES_ACTION = re.compile(
 # receipt. Measured against all 155 DJ lines in the live archive on 2026-08-14: three lines
 # match, two of them had genuinely run a tool, and the one that had not is the Duke call
 # above. No other line in the corpus fires.
+# Not "got those / got them": that is also how the DJ recaps records queued on
+# an EARLIER turn ("Got those two lined up for you, about six minutes out" in
+# answer to "how long?"), and this guard cannot see earlier turns' actions, so
+# the nudge would re-queue them — drill item A4 by another door (2026-12-04).
 _DONE = (r"(?:i'?ve (?:got|just)|i have got|got it|that'?s (?:done|sorted|set)|"
          r"all set|sorted|done|just (?:pinned|queued|sent|put|switched|handed)|"
          r"is made|is set|consider it|you'?re all set|i'?ve gone ahead)")
@@ -90,7 +108,10 @@ _ACT = (r"(?:queued|queue|lined up|line-?up|pinned|on its way|on the way|"
         r"taking over|take over|takes over|coming up next|switch(?:ed)?|"
         r"handed over|handing (?:it |the )?over|added|sent (?:down|it|that)|"
         r"put (?:it |that |them )?on|set up|cued|on air|on the air|"
-        r"in the queue|to the booth)")
+        r"in the queue|to the booth|"
+        # "You got it — that's rolling out right now" about a station ID
+        # that was never sent (drill, 2026-11-28).
+        r"rolling out)")
 # The UN-doing, finished tense. _DONE + _ACT is the vocabulary of putting a
 # thing in; taking one back out wears different words, and none of them were
 # here: "No problem, I've pulled that back for you — the station is back to
@@ -130,6 +151,8 @@ REMOVED = re.compile(
     r"dump(?:ed|ing)|cancell?(?:ed|ing)|remov(?:ed|ing)|dropp(?:ed|ing)|"
     r"clear(?:ed|ing)|knock(?:ed|ing))\b[^.!?\n]{0,40}?"
     r"\b(?:out of|off|from) (?:the |your |my )?(?:queue|line-?up|rotation)\b|"
+    # A ban said as done: "Dreams by Fleetwood Mac is gone for good."
+    r"\b(?:is|are|'s|'re) (?:now )?gone for good\b|"
     r"\bconsider (?:it|them|that|those|both)(?:\s+\w+)?\s+(?:gone|wiped|"
     r"cancell?ed|scrapped|pulled|dropped|binned)\b|"
     r"\b(?:it'?s|it is|that'?s|that one'?s|that one is|they'?re|they are|"
@@ -161,7 +184,11 @@ def claims_removed(text: str) -> bool:
     if _NEVER_QUEUED.search(text):
         return False
     for seg in _CLAUSE_BREAK.split(text):
-        if seg and REMOVED.search(seg) and not _NEGATED.search(seg):
+        m = REMOVED.search(seg) if seg else None
+        # The negation has to come BEFORE the removal to undo it: "I can't
+        # pull it from the queue". "They're cleared out of the queue, so they
+        # won't be coming up" is the claim and its consequence.
+        if m and not _NEGATED.search(seg[:m.start()]):
             return True
     return False
 

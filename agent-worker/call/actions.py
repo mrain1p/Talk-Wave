@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import json
 import logging
 import time
@@ -107,6 +108,21 @@ class CallActions:
         self.tier = str(tier or "")
         self.limit = max(0, int(limit or 0))
         self.count = 0
+        # Actions in flight: claimed before the station await, released when
+        # the tool returns. A parallel group used to read count before any of
+        # its members had landed, so three requests on a two-action line all
+        # passed the check (review, 2026-11-28, E3).
+        self.pending = 0
+        # Ids a queue_track is sending right now, for the same reason: the
+        # duplicate guard read queued_ids before the first copy had landed.
+        self.queueing_ids: set[str] = set()
+        # (title, id) of every record banned on this call or chat, so a lift
+        # can find one again from the words used for it (call/tools/
+        # curation._id_to_lift). Here rather than in the tool builder: the
+        # text line rebuilds its tools every message and keeps this object,
+        # so a list held by the builder forgot the ban one message later
+        # (review, 2026-11-28, E7).
+        self.banned: list[tuple[str, str]] = []
         self._room = room
         # The action_cards setting, for the room-publish path only: "before"
         # publishes the instant a tool lands, "after" holds the card until the
@@ -212,7 +228,17 @@ class CallActions:
         return time.time() < self.working_until
 
     def at_limit(self) -> bool:
-        return self.limit > 0 and self.count >= self.limit
+        return self.limit > 0 and self.count + self.pending >= self.limit
+
+    @contextlib.contextmanager
+    def claim(self):
+        """Hold one action's slot while the station is asked; check, then claim,
+        with no await between them."""
+        self.pending += 1
+        try:
+            yield
+        finally:
+            self.pending -= 1
 
     def refusal(self) -> str:
         """In-world, and explicit that this is the line's rule rather than the

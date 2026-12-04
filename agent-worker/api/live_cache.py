@@ -49,7 +49,15 @@ _lyrics_cache: dict = {"at": 0.0, "data": None}
 def live_ttl(now: float) -> float:
     """How long a /live answer is fresh at `now`: seconds inside a quick
     window, the ordinary 30 outside one."""
-    return _LIVE_QUICK_TTL if now < _live_cache.get("quick_until", 0.0) else _LIVE_TTL
+    if now >= _live_cache.get("quick_until", 0.0):
+        return _LIVE_TTL
+    # Not while the station is down. The quick window rebuilds every 3s, and
+    # a rebuild against a station that is not answering is the slowest one
+    # there is — the window opened hardest exactly when it stalled (review,
+    # 2026-11-28, H4). A card that says "unreachable" is held the full 30.
+    if (_live_cache.get("data") or {}).get("reachable") is False:
+        return _LIVE_TTL
+    return _LIVE_QUICK_TTL
 
 
 def expect_queue_change(now: float, secs: float = _LIVE_QUICK_SECS) -> None:
