@@ -4,6 +4,18 @@ Release notes for operators. One entry per release to `main`; work in flight on
 `dev` sits under Unreleased until then, and the version bumps once at release
 (the full commit-by-commit detail is in git history).
 
+## 1.0.7
+
+More honest on the phone, steadier under load, and three skins that finally read well.
+
+- **A wait time isn't a promise, and nothing queued isn't "queued".** The DJ no longer turns "about six to eight minutes" into a booking, says "queued" when the station queued nothing, or acts out a no as if it were done.
+- **The call's limits hold when the DJ does several things at once.** A burst of actions can't slip past the per-call limit or the duplicate guard, and a request the station never answered isn't told as "it's in".
+- **Lyrics follow the record on air.** The words are fetched once, held for the song they belong to, and dropped when the track changes, instead of a late answer painting the previous song's lyrics.
+- **Texts are quicker and stricter.** A text reads the station's settings once instead of three times, a one-word title is no longer mistaken for a track id, and a ban made in a text sticks.
+- **A slow station costs the card less.** The card waits for its slowest station read instead of all of them added up, and junk sign-in codes can't be used to tie up the server.
+- **Shortwave, Glass and Win95 are readable.** Their coral text and selected tabs now pass contrast, and the light skins keep their own selected colour whatever the phone's light/dark setting.
+- **Small things.** The player's tabs answer their arrow keys, the installed app keeps one copy of each file instead of one per release, and both containers report their health to Docker.
+
 ## 1.0.6
 
 Caught up with SUB/WAVE 1.35 and what's coming after it, plus the fixes from the 1.0.5 review and drill.
