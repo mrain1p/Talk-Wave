@@ -183,6 +183,11 @@
 /* Shortwave — wood and cream, and a lit dial with the needle on a band. */
 :root[data-skin="shortwave"] {
   --pine: #e6d8b8; --granite: #f7eed9; --granite-hi: #e6d7b6;
+  /* Its own selected ground, not the theme's: the shared --pick-live is 13%
+     or 8% depending on the PHONE's light/dark setting, which a skin is
+     meant to override, and 13% of this coral on this page is under 4.5:1
+     for the lit tab's label (standards review, 2026-11-28). */
+  --pick-live: color-mix(in srgb, var(--coral) 8%, var(--pine));
   --alpenglow: #2b2016; --sage: #6b5a42; --sage-dim: #8d7c62;
   --coral: #a8442a; --amber: #7a5410;
   --hairline: #cbb994; --edge: #a98f63;
@@ -516,6 +521,11 @@
 /* Glass — frosted and light, everything floating a little off the surface. */
 :root[data-skin="glass"] {
   --pine: #ccd5e3; --granite: #eef2f8; --granite-hi: #e2e8f2;
+  /* Its own selected ground, not the theme's: the shared --pick-live is 13%
+     or 8% depending on the PHONE's light/dark setting, which a skin is
+     meant to override, and 13% of this coral on this page is under 4.5:1
+     for the lit tab's label (standards review, 2026-11-28). */
+  --pick-live: color-mix(in srgb, var(--coral) 8%, var(--pine));
   --alpenglow: #16202c; --sage: #4a5a6c; --sage-dim: #74839a;
   /* warm but clean — the old #8a5100 progress line read as mud on the pale
      track */
@@ -580,6 +590,11 @@
 /* Paper — a note left on the desk, with the ring a cup left on it. */
 :root[data-skin="paper"] {
   --pine: #e7e0cf; --granite: #fbf7ee; --granite-hi: #f2ecdd;
+  /* Its own selected ground, not the theme's: the shared --pick-live is 13%
+     or 8% depending on the PHONE's light/dark setting, which a skin is
+     meant to override, and 13% of this coral on this page is under 4.5:1
+     for the lit tab's label (standards review, 2026-11-28). */
+  --pick-live: color-mix(in srgb, var(--coral) 8%, var(--pine));
   --alpenglow: #211d17; --sage: #5d574c; --sage-dim: #857e70;
   --coral: #9c3b23; --amber: #7a5a12;
   --hairline: #ded5c2; --edge: #c9bfa8;
@@ -650,6 +665,11 @@
 /* E-ink — greyscale, no glow, nothing moving. The legible one. */
 :root[data-skin="eink"] {
   --pine: #dcdcd8; --granite: #f7f7f5; --granite-hi: #e2e2df;
+  /* Its own selected ground, not the theme's: the shared --pick-live is 13%
+     or 8% depending on the PHONE's light/dark setting, which a skin is
+     meant to override, and 13% of this coral on this page is under 4.5:1
+     for the lit tab's label (standards review, 2026-11-28). */
+  --pick-live: color-mix(in srgb, var(--coral) 8%, var(--pine));
   --alpenglow: #14140f; --sage: #4a4a45; --sage-dim: #6e6e68;
   --coral: #14140f; --amber: #3a3a34;
   --hairline: #c4c4bf; --edge: #9a9a94;
