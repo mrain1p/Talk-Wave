@@ -366,8 +366,15 @@ async def handle_vm_draft_create(request: web.Request) -> web.Response:
             # ask): one setting says how caller voices are dressed for the
             # air, wherever they came from. The review card then previews
             # the sound that would actually go out.
-            stats = vm_master.master(
-                raw, mastered, ceiling,
+            #
+            # OFF THE LOOP: master() is per-sample Python DSP, and run inline
+            # it froze /token, every card's /live poll and the text line for
+            # the length of the upload (review, 2026-11-28). The call's tee
+            # already runs the same function this way (call/tee.py).
+            import asyncio
+
+            stats = await asyncio.to_thread(
+                vm_master.master, raw, mastered, ceiling,
                 str(cfg.get("on_air_caller_sound") or "clean"))
         except ValueError as e:
             return _cors(request, web.json_response(

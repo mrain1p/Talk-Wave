@@ -27,7 +27,7 @@
    The sections below are the map.
 
      tokens and theme          the colour contract above, as custom properties
-     base and typography       body, .micro
+     base and typography       body
      the call card             identity, on-air state, the track
      buttons                   including every #callBtn state
      on-call chrome            the rig, pills, timer, agent-state chip
@@ -75,7 +75,7 @@
     --control-h: 38px; --chip-h: 26px; --band-gap: 12px;
 
     /* THE ONE FILLED BUTTON'S FILL. White on --coral measured 3.84:1 in dark
-       (design system, 2026-11-28); a step darker is 4.9:1 and still reads as
+       (design system, 2026-11-28); a step darker is 4.8:1 and still reads as
        the same coral. Derived, not a literal, so a station's own accent moves
        it too. Light's coral already carries white at 5.7:1, so light leaves
        it alone. */
@@ -255,10 +255,6 @@
   /* Micro-type: every label, button, chip and timer in the card. One spec,
      used by name, so they cannot drift apart again. */
   /* --- base and typography ----------------------------------------------- */
-  .micro {
-    font-family: var(--font-mono); font-size: 11px; font-weight: 700;
-    letter-spacing: .16em; text-transform: var(--skin-label-case);
-  }
   * { box-sizing: border-box; }
   /* The insets belong HERE, not only in the installed-app block below.
      index.html sets `viewport-fit=cover` unconditionally, so the page owns
@@ -691,12 +687,12 @@
      The fix is the BOX, never the ink: an unpainted ::after grows what a
      thumb can hit while the glyph, the row heights and the card's fixed
      height stay exactly as they are. */
-  .card .gear, .card .plheart, .card button.plnote,
+  .card .gear, .card .plheart,
   .card .pltabs .pltab, .card .facebar .face, .card .gdtop,
   .card .gdherofold, .card .gdshelfcap, .card .gdtake, .card #npHeart {
     position: relative;
   }
-  .card .gear::after, .card .plheart::after, .card button.plnote::after,
+  .card .gear::after, .card .plheart::after,
   .card .pltabs .pltab::after, .card .facebar .face::after,
   .card .gdherofold::after, .card .gdtake::after, .card #npHeart::after {
     content: ""; position: absolute; inset: -7px -4px;
@@ -1059,7 +1055,6 @@
     display: block; cursor: pointer;
   }
   .card .gdrow.open { border-color: var(--edge); background: var(--granite); }
-  .gdavs { display: flex; flex: none; align-items: center; }
   .gdav {
     width: 26px; height: 26px; border-radius: 50%; object-fit: cover;
     border: 1px solid var(--edge); background: var(--granite);
@@ -1070,10 +1065,6 @@
     display: inline-flex; align-items: center; justify-content: center;
     font: 700 10px/1 var(--font-mono); color: var(--coral);
   }
-  .gdchev {
-    flex: none; width: 10px; height: 10px; color: var(--sage-dim);
-    transition: transform .2s ease;
-  }
   .card .gdrow.open .gdchev { transform: rotate(90deg); color: var(--coral); }
   .gdbody { display: none; margin-top: 10px; }
   .card .gdrow.open .gdbody { display: block; }
@@ -1082,10 +1073,10 @@
     white-space: normal;
   }
   .gdline b { font-weight: 700; color: var(--coral); }
-  .gdtimes, .gdmoods {
+  .gdmoods {
     display: flex; flex-wrap: wrap; gap: 4px; margin: 6px 0 0;
   }
-  .gdmoods span, .gdtimes span {
+  .gdmoods span {
     font: 10px/1 var(--font-mono); letter-spacing: .08em;
     text-transform: var(--skin-label-case); color: var(--amber);
     border: 1px solid var(--edge); border-radius: max(4px, var(--skin-radius-ctl));
@@ -1127,20 +1118,8 @@
     border: 1px solid var(--coral); border-radius: max(4px, var(--skin-radius-ctl));
     padding: 3px 5px;
   }
-  /* The show ON AIR, open, under the strip: the card's first answer. */
-  .gdherobox {
-    border: 1px solid var(--coral); border-radius: max(8px, var(--skin-radius-ctl));
-    background: var(--granite); padding: 12px 14px 14px; margin-top: 12px;
-  }
-  .gdherotop { display: flex; align-items: center; gap: 7px; }
-  .gdherolab {
-    font: 700 10px/1 var(--font-mono); letter-spacing: .16em;
-    text-transform: var(--skin-label-case); color: var(--coral);
-  }
-  .gdheronext {
-    margin-left: auto; font: 10px/1 var(--font-mono); letter-spacing: .06em;
-    color: var(--sage-dim);
-  }
+  /* The show ON AIR under the strip is drawn by the `.card .gdhero*` rules
+     further down; only the flag and the fold's turn live here. */
   /* The station is running this outside its slot — a takeover, or an
      override the schedule does not hold. Said plainly, because a show
      listed for a different time shown as current is confusing. */
@@ -1152,20 +1131,6 @@
     padding: 3px 6px;
   }
   .gdheroflag + .gdheronext { margin-left: 8px; }
-  .gdheroname {
-    font: 700 17px/1.2 var(--font-mono); letter-spacing: .03em;
-    text-transform: var(--skin-label-case); color: var(--alpenglow);
-    margin-top: 8px;
-  }
-  .gdherotag {
-    font: 12px/1.35 var(--font-body); color: var(--amber); margin-top: 3px;
-  }
-  .gdherobody { display: block; margin-top: 10px; }
-  /* Folded: the band, the name and its line — enough to know what is on,
-     and out of the week's way. */
-  .gdherobox.min .gdherobody,
-  .gdherobox.min .gdmoods { display: none; }
-  .gdherobox.min .gdheroname { font-size: 15px; }
   .card .gdherofold {
     flex: none; margin-left: 8px; width: 22px; height: 22px; padding: 0;
     min-height: 0; background: transparent; border: 0; cursor: pointer;
@@ -1614,20 +1579,8 @@
   }
   .plsegsay:empty { display: none; }
 
-  /* The clock never ellipsizes now (operator, 2026-09-01: "4:4…" is not a
-     time). It is the row's least important member, so on a card too
-     narrow to hold everything it LEAVES rather than half-renders — the
-     rule below — and where it stays, it stays whole. */
-  .plheadmeta { margin-left: auto; color: var(--sage-dim);
-                font: 400 10px/1 var(--font-mono); letter-spacing: .06em;
-                text-transform: none; flex: none; white-space: nowrap; }
-  /* The row tightens before anything is dropped: at 28px icons and a 6px
-     gap the clock fits a 360px card whole, which is the point. */
+  /* The row tightens on a narrow card: 28px icons and a 6px gap. */
   @container card (max-width: 419px) { .plhead { gap: 6px; } }
-  @container card (max-width: 329px) {
-    /* Genuinely out of room — the clock leaves rather than half-render. */
-    .plhead .plheadmeta { display: none; }
-  }
   /* The middle FITS rather than scrolls: the operator's ask, off the web
      player's screenshot (2026-08-19) — "shouldn't have to scroll on the
      player; a side bar for the upcoming tracks is fine". The art shrinks
@@ -1646,11 +1599,6 @@
      art; initials after that.
      Width-driven with the aspect ratio deriving height — the height-driven
      direction does not reliably transfer in Chromium. */
-  .plartwrap { position: relative;
-               /* 200, down from 240 (operator's phone, 2026-08-31): the
-                  sleeve was crowding the three panels out of the stack. */
-               width: min(200px, 54cqw);
-               aspect-ratio: 1; flex: none; }
   .plglow {
     position: absolute; left: -10px; top: -6px;
     width: calc(100% + 20px); height: calc(100% + 12px);
@@ -1690,25 +1638,6 @@
     white-space: nowrap; overflow: hidden;
   }
   .plart img[hidden], .plmono[hidden], .plglow[hidden] { display: none; }
-  .pltrack {
-    margin-top: 12px;
-    /* A step down from the 30px mockup size — the title's room belongs to
-       the panels now (same operator note as the smaller sleeve). */
-    font: 800 clamp(19px, 6.5cqw, 25px)/1.1 var(--font-body);
-    letter-spacing: .05em; text-transform: uppercase;
-  }
-  .plalbum { font-size: 13px; color: var(--sage); margin-top: 4px; }
-  .plalbum:empty { display: none; }
-  /* The analysis strip: genre · BPM · key · mood. Amber, like the playhead —
-     the mockup's reading of "metadata is playback-coloured". */
-  .pltags { display: flex; flex-wrap: wrap; justify-content: center; gap: 5px;
-            margin-top: 12px; }
-  .pltags:empty { display: none; }
-  /* Packed so a real tag set fits TWO rows on a phone, not three
-     (operator's screenshot, 2026-08-17). */
-  .pltags .pill { color: var(--amber); border-color: var(--edge);
-                  font-size: 10px; letter-spacing: .08em; height: auto;
-                  padding: 5px 6px; }
   .plprog[hidden] { display: none; }
   .plprog { display: flex; align-items: center; gap: 10px; width: 100%;
             margin-top: 16px; }
@@ -1812,16 +1741,9 @@
      later re-nesting of that panel can bring the fault back. */
   .plpanelbody[hidden] { display: none !important; }
   .plscroll .plpanel:first-of-type { margin-top: 14px; }
-  .plpanelhead {
-    display: flex; align-items: center; gap: 7px;
-    font: 700 10px/1 var(--font-mono); letter-spacing: .16em;
-    text-transform: var(--skin-label-case); color: var(--coral);
-  }
   .ppip { width: 7px; height: 7px; background: var(--edge); border-radius: 0;
           display: block; }
   .ppip.live { background: var(--coral); }
-  .plpanelmeta { margin-left: auto; color: var(--sage); font-weight: 400;
-                 letter-spacing: .08em; text-transform: none; }
   /* The body SCROLLS past its window instead of clamping (operator's ask:
      the whole queue, the whole booth line, reachable by thumb) — the cap
      only stops one long panel from pushing the dock off a short phone. */
@@ -1910,29 +1832,9 @@
              font-variant-numeric: tabular-nums; flex: none;
              margin-left: -4px; }
   .pllikes[hidden] { display: none; }
-  /* The mute is a real button now but keeps the note's quiet footprint —
-     no border, the same dim ink, lit coral only while it is actually
-     holding the player silent. */
-  .card button.plnote {
-    /* 30, was 22: the heart beside it is a 30px square, and two grey
-       icons in one row on two different grids read as unrelated pieces
-       (dock polish, 2026-09-01). Same box, still borderless — the note's
-       quiet-footprint ruling stands; the strip's height was already the
-       heart's, so nothing moves. */
-    border: 0; background: transparent; padding: 0; width: 30px; height: 30px;
-    display: flex; align-items: center; justify-content: center;
-    cursor: pointer; min-height: 0;
-  }
-  .plnote { color: var(--sage-dim); font-size: 13px; flex: none; }
-  .plnote .plspkoff { display: none; }
-  .plnote.muted { color: var(--coral); }
-  .plnote.muted .plspk { display: none; }
-  .plnote.muted .plspkoff { display: block; }
-  .plnote:hover { color: var(--alpenglow); }
-  /* The same drawn fader as the card's — a browser-native accent-color
-     slider is a different height on every platform, which is the exact
-     thing TestTheCardIsOneHeightAndStaysThere exists to stop. */
-  #plVol { flex: 1 1 auto; }
+  /* #plVol is the same drawn fader as the card's (`.card .pldock #plVol`)
+     — a browser-native slider is a different height on every platform,
+     which TestTheCardIsOneHeightAndStaysThere exists to stop. */
   /* The VU meter: eleven bars breathing while the stream plays, frozen the
      moment it pauses — animation-play-state, driven by .player.playing. */
   .plvu { display: flex; align-items: flex-end; gap: 3px; height: 10px;
@@ -1950,10 +1852,10 @@
      filled control on the sheet, same as the card's own primary. */
   #plPlayBtn {
     width: 100%; height: 48px; border: 1px solid var(--coral);
-    /* #fff, not alpenglow: the light theme resolves alpenglow near-black,
-       which put dark ink on the coral fill. White-on-coral is the card
-       primary's own documented exception (#callBtn wears the same
-       literal), so the two faces' filled controls now say it identically.
+    /* --on-accent (white), not alpenglow: the light theme resolves alpenglow
+       near-black, which put dark ink on the coral fill. #callBtn wears the
+       same --coral-fill / --on-accent pair, so the two faces' filled
+       controls say it identically.
        The radius rides the skin token like every call-face control. */
     background: var(--coral-fill); color: var(--on-accent);
     font: 700 12px/1 var(--font-mono); letter-spacing: .14em;
@@ -2091,26 +1993,12 @@
     .plprog, .plqgroup, .plscroll .plpanel { align-self: start; }
     .plpanel { grid-column: 1 / -1; margin-top: 10px; padding: 7px 10px; }
     .plscroll .plpanel:first-of-type { margin-top: 8px; }
-    /* A shorter window on the short card; the body scrolls past it.
-       100px = two entries and change, one line up from the 82 the queue
-       head row used to spend (operator, 2026-08-31). */
-    .plpanelbody { max-height: 100px; }
-    /* The short fixed card keeps the tighter budget: three rows, the
-       booth content-sized — the phone's extra line lives on the phone. */
-    .plqueue .plpanelbody { height: 64px; }
-    .plscroll .plpanel:not(.plqueue) .plpanelbody { max-height: 137px;
-                                                    min-height: 0; }
     .plqgroup { grid-column: 1 / -1; margin-top: 12px; }
-    .pldock { padding: 8px 16px 6px; gap: 7px; }
     /* (The fader was capped at 320px here, with the level pushed to the far
        edge. At desktop width that left a fader-sized gap between them, and
        the strip lined up with nothing under it (operator's web view,
        2026-10-02). It follows the 2026-09-08 grid rule at every width now —
        see the level's margin beside `.card .pldock .plvu`.) */
-    .card .plheart, .plreq input, #plReqSend { height: 38px; }
-    .card .plheart, .card button.plnote { width: 38px; }
-    .card button.plnote { height: 38px; }
-    #plPlayBtn { height: 38px; }
   }
 
   /* The door into the player is a chip that is pressed, not read — the one
@@ -2764,10 +2652,6 @@
      the log viewer it governs — and being an id it silently outranked every
      later attempt to change it. The height lives with the viewer now. */
 
-  /* Version footer in the settings panel — which build am I looking at,
-     for tracking changes and troubleshooting over time. */
-  .versionline { margin-top: 16px; font-size: 10px; color: var(--dimmer);
-                 text-align: right; }
 
   /* In-place guidance when the page can't capture the mic (plain http on a
      LAN address). The whole point is a clickable way out, so it is a bordered
@@ -2967,7 +2851,7 @@
     position: static; margin: 8px 0 0; pointer-events: auto;
   }
   /* The drawer toggle is a label on a closed drawer, not an action — it takes
-     the 9.5px micro-label the transcript's own speaker labels use. `.card
+     the 10px micro-label the transcript's own speaker labels use. `.card
      button` (0,1,1) outranks a bare class, hence the .card prefix. */
   /* min-width:0 and the ellipsis because this is a flex child on a strip that
      runs out of room first on a narrow card: "TRANSCRIPT · 15 LINES" was
@@ -3830,12 +3714,12 @@
     .avatar { width: 96px; height: 96px; }
     .who-row .dj { font-size: 22px; }
     /* Was 19px, which is two steps off the scale and the largest thing in the
-       widget by a distance. The scale is 9.5 / 11 / 12.5 / 15 and the name is
+       widget by a distance. The scale is 10 / 11 / 12.5 / 15 and the name is
        already the top of it — a narrow screen is a reason to spend the width
        differently, not to introduce a fifth size.
        Scoped, like every other rule that thought `.dj` meant the name: bare,
        it also set a DJ CAPTION to 15px against the caller's 13.5 and the
-       meter's label to 15 against YOU's 9.5. */
+       meter's label to 15 against YOU's 10. */
     .who-row .dj { font-size: 15px; }
     /* Idle, the call button IS the page's action — give it the full row.
        Height stays --control-h: the spec has no exceptions to that, and a
@@ -4012,7 +3896,7 @@
      (see the header rule and the phone block). `.dj` is the DJ's NAME here,
      but the same class names the DJ's METER LABEL and a DJ caption line, so
      the bare form rendered "DJ" beside the waveform at 14px against "YOU" at
-     9.5 — a label a size and a half bigger than the one it is paired with,
+     10 — a label a size and a half bigger than the one it is paired with,
      filling the instrument's box to its border. Operator-reported off an
      embed, which is the only surface this rule applies to. */
   body.compact .who-row .dj { font-size: 14px; display: block; margin: 0; }
@@ -4313,7 +4197,8 @@
        title over an 11px artist, plus its top rule — 51.67 at the
        phone's own type. Three of them is what the window holds. */
     --plrow-h: 52px;
-    --seg-h: 34px;           /* segmented cells: route switch, player tabs */
+    --seg-h: 34px;           /* segmented cells: route switch, and the player
+                                tabs here (the phone pins its tabs at 32) */
     --pill-h: 26px;          /* read more / remind me */
     --dock-gap: 12px;        /* between the dock's rows */
     --dock-pad: 10px;        /* the dock's own top and bottom */
@@ -4929,7 +4814,7 @@
     letter-spacing: .04em; padding: 0 2px; gap: 3px;
   }
   .card .pltabs .pltab.on {
-    background: var(--pick-live); border-bottom-color: var(--coral);
+    background: var(--pick-live);
     box-shadow: inset 0 -2px 0 var(--coral);
     color: var(--coral);
     /* The bookmark-tab shape left the SELECTED cell a pixel lower than its
@@ -5124,7 +5009,7 @@
   /* The seam between what is on and what is coming. Quiet — a rule with a
      word on it, not a band. */
   /* THE SAME TREATMENT AS THE OTHER SECTION HEADER. "ON AIR NOW" is coral
-     at 9.5/700 mono; PROGRAMMING was --sage-dim, a step quieter than the
+     at 10/700 mono; PROGRAMMING was --sage-dim, a step quieter than the
      schedule line under it, so the one word dividing the two halves of the
      guide was the faintest thing on the face (operator, 2026-09-06). They
      are peers and they read as peers now. */
@@ -5366,7 +5251,7 @@
   .card .gdherobody .gdline b { font-weight: 700; }
   .card .gdherobody .gdpname { color: var(--coral); }
   /* FOLDED IS CLAMPED, NOT GONE. The fold used to hide the body outright
-     (`.gdherobox.min .gdherobody { display: none }`, still above), which
+     (`.gdherobox.min .gdherobody { display: none }`, since removed), which
      answered "how do I get past this" rather than "what is on". What it
      hides now is everything except the show's own description, and that
      stays and takes five lines — the room was there and the operator asked
@@ -5618,7 +5503,7 @@
     /* ONE LINE AFTER ALL, and the label pays for it. Yesterday this wrapped
        the DJ onto a row of their own because at 11px the label and the name
        together overran a 334px box. The operator wants them on one line
-       (2026-09-06) — so the label drops to the 9.5px the rest of the card's
+       (2026-09-06) — so the label drops to the 10px the rest of the card's
        micro-labels use, which buys back about 30px, and the name keeps the
        ellipsis for the genuinely long ones. Two lines of chrome over a
        three-line quote was the wrong half to spend the room on. */
@@ -5802,8 +5687,8 @@
       flex: none; width: 100%; height: 64px; min-height: 0;
       flex-direction: column; justify-content: center; gap: 5px;
       border-left: 2px solid transparent; box-shadow: none;
-      /* 9.5, not the handoff's 9: the card has a type scale and the rail's
-         word is not exempt from it — 9.5 is the step every other micro-label
+      /* 10, not the handoff's 9: the card has a type scale and the rail's
+         word is not exempt from it — 10 is the floor every other micro-label
          on the card already uses. */
       font-size: 10px; letter-spacing: .14em;
     }
@@ -5874,7 +5759,7 @@
     body:not(.compact):not(.panelpage) .card.faces .rig > .nprail { grid-area: rail; }
     /* THE SWITCH IS THE CALL ROW'S TWIN. Side by side they are one band
        read across the card, and they were drawn as two: the switch at the
-       segmented-cell height in 9.5px type, sitting on the grid's floor, the
+       segmented-cell height in micro-label type, sitting on the grid's floor, the
        call row a control taller with its floor 14px higher (operator,
        2026-10-01: make the toggles "similar to size and composition to the
        call the booth row to its right"). Same height, same 11px label, and
@@ -6103,8 +5988,10 @@
        (operator, 2026-09-08). The spans hold the right edge; the header
        reserves their box so DAY|WEEK sits beside them, not beneath them.
        Named, because it is the spans' own rendered width: three cells of
-       9.5px mono at .12em, 10px of padding each side, sharing borders. */
-    body:not(.compact):not(.panelpage) .card.faces .gdscroll { --gdspans-w: 116px; }
+       10px mono at .12em, 10px of padding each side, sharing borders —
+       116.3px measured (2026-11-28), rounded up so the reserve never falls
+       short of the box. */
+    body:not(.compact):not(.panelpage) .card.faces .gdscroll { --gdspans-w: 117px; }
     body:not(.compact):not(.panelpage) .card.faces .gdscroll > .gdspans {
       grid-column: 2; grid-row: 1; justify-self: end; align-self: center;
       margin: 0 14px 0 0;

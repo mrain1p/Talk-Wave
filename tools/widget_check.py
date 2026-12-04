@@ -214,7 +214,7 @@ SHELL_URLS = re.findall(
     r"'(/[^']*)'",
     re.search(r"const SHELL = \[(.*?)\];",
               (REPO / "web-widget" / "sw.js").read_text(encoding="utf-8"),
-              re.S).group(1))
+              re.DOTALL).group(1))
 
 _RECT = ("(sel) => { const el = document.querySelector(sel);"
          " if (!el) return null; const r = el.getBoundingClientRect();"

@@ -473,6 +473,8 @@ async def handle_station_hook(request: web.Request) -> web.Response:
         body = await request.json()
     except Exception:
         body = {}
+    if not isinstance(body, dict):           # a JSON array or string was a 500
+        body = {}
     event = str(body.get("event") or body.get("type") or "?")[:80]
     # Summarised, not stored whole. This endpoint cannot be authenticated (the
     # station does not sign its hooks), so `body` is arbitrary and unbounded up
@@ -530,7 +532,8 @@ async def handle_station_hook(request: web.Request) -> web.Response:
     # A request is ACCEPTED, not yet queued: the station resolves it after
     # this fires. Open the quick window so the queue it is about to change
     # is re-read in seconds, not held for the old 30 (see live_cache). The
-    # cost stays bounded by _LIVE_QUICK_TTL however often this arrives.
+    # cost stays bounded by _LIVE_QUICK_TTL however often this arrives:
+    # expect_queue_change keeps that floor on the drop itself.
     if event == "request.received":
         expect_queue_change(time.time())
     return web.json_response({"ok": True})

@@ -4,6 +4,20 @@ Release notes for operators. One entry per release to `main`; work in flight on
 `dev` sits under Unreleased until then, and the version bumps once at release
 (the full commit-by-commit detail is in git history).
 
+## 1.0.6
+
+Caught up with SUB/WAVE 1.35 and what's coming after it, plus the fixes from the 1.0.5 review and drill.
+
+- **A closed request line is said in the station's words.** When SUB/WAVE has requests closed, the DJ was told "Server error 503" and had nothing to tell the caller. It now passes on the station's own sentence, such as "Requests are temporarily closed."
+- **"Keep this groove going" mixes on tempo and key.** Asked for something that flows out of the record on air, the DJ can use the station's tempo-and-key ranking and pick a track that blends rather than one that merely sounds similar. Stations before this feature answer by sound, as before.
+- **"What albums have you got by…" lists the whole shelf.** The DJ reads the station's own catalogue for an artist, so a big catalogue is listed in full with each album's year and track count, not just whichever albums one search happened to turn up. Older stations get the search answer they always did.
+- **"Play the whole of Rumours" finds the album by its name.** The DJ asks the station's catalogue for the album directly instead of guessing spellings through a track search, and queues it in running order. When two albums share the name it asks which, and the artist settles it. Older stations use the search as before.
+- **The phone card keeps up when things overlap.** Signing out also forgets the text line and the signed-in menu straight away, and a slow poll can no longer bring the menu back. A stalled station shows "Station unreachable" instead of hanging. A skip refreshes the card at once. A second Enter on a slow request no longer sends it twice. The Up next list no longer jumps to the top while you scroll it. Lyrics stay on the song when a poll comes back empty. The tab you picked comes back when Lyrics reappears. A text chat you ended and reopened no longer shows the old chat's messages.
+- **The DJ doesn't claim what it didn't do.** "Pulled it from the queue" now needs a real removal behind it, and ending a line with "anything else?" no longer excuses a promise that wasn't kept.
+- **Asks are read as meant.** "Cancel that one before it plays" cancels that one instead of clearing what's ahead, a garbled text-line command does nothing instead of acting on the record on air, and cancelling a takeover that isn't on says so.
+- **A shared phone stays private.** After an operator signs out, the next person can't pick up the signed-in text chat or its tools.
+- **Test access says how many tries are left.** The settings panel's station credential check now uses the station's sign-in check, so a wrong password reports how many tries remain before the station locks you out, and a lockout reports how long it has left.
+
 ## 1.0.5
 
 Two fixes from last night's call, and a cleaner, easier-to-read phone.

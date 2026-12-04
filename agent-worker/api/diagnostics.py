@@ -1348,12 +1348,37 @@ async def _station_starting(base: str, timeout: float = 4.0) -> bool:
         return False
 
 
+def _tries_left(r: httpx.Response) -> str:
+    """" — N tries left …" from X-Admin-Attempts-Remaining, or "". The station
+    only sends it once three or fewer remain, so its absence says nothing."""
+    try:
+        n = int(r.headers.get("X-Admin-Attempts-Remaining", ""))
+    except ValueError:
+        return ""
+    if n <= 0:
+        return (" — and that was the last try: the station has locked this "
+                "address out for 15 minutes")
+    return (f" — {n} {'try' if n == 1 else 'tries'} left before the station "
+            "locks this address out for 15 minutes")
+
+
+def _lock_wait(r: httpx.Response) -> str:
+    """How long the lock has left, from Retry-After; "15 minutes" without."""
+    try:
+        secs = int(r.headers.get("Retry-After", ""))
+    except ValueError:
+        return "15 minutes"
+    mins = max(1, -(-secs // 60))
+    return f"{mins} minute{'' if mins == 1 else 's'}"
+
+
 async def probe_station_admin(user: str, password: str,
                               timeout: float = 8.0) -> tuple[bool, str]:
     """Do these station credentials work? (ok, what to tell the operator).
 
-    /listeners is the probe because it is admin-gated, read-only and
-    side-effect free — proving the credentials without touching the station.
+    /admin-auth is the probe — the station's own sign-in check, side-effect
+    free, and the one route whose 401 counts the guesses left. /listeners
+    (admin-gated, read-only) stands in on a station too old to have it.
 
     ONE ladder, because there were two: the pipeline check and the panel's
     Test access button each walked 401 / 429 / raise_for_status with their
@@ -1369,14 +1394,23 @@ async def probe_station_admin(user: str, password: str,
     base = settings_store.station_base_url()
     try:
         async with httpx.AsyncClient(timeout=timeout) as c:
-            r = await c.get(f"{base}/listeners",
-                            auth=httpx.BasicAuth(user, password))
+            # /admin-auth (SUB/WAVE 1.17+) is the station's own sign-in check:
+            # 204 on a good password, and its wrong-password 401 says how many
+            # guesses are left once three or fewer remain (#2467). /listeners
+            # never carries that count, so it is only the fallback for an
+            # older station that 404s the sign-in route.
+            auth = httpx.BasicAuth(user, password)
+            r = await c.get(f"{base}/admin-auth", auth=auth)
+            if r.status_code == 404:
+                r = await c.get(f"{base}/listeners", auth=auth)
         if r.status_code == 401:
-            return False, "station rejected these credentials"
+            return False, ("station rejected these credentials"
+                           + _tries_left(r))
         if r.status_code == 429:
-            return False, ("station login rate limiter is active — wait 15 "
-                           "minutes (or restart the station) and try again; "
-                           "this does not mean the credentials are wrong")
+            return False, ("station login rate limiter is active — wait "
+                           + _lock_wait(r) + " (or restart the station) and "
+                           "try again; this does not mean the credentials "
+                           "are wrong")
         if r.status_code == 503:
             return False, STATION_STARTING
         r.raise_for_status()

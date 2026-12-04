@@ -204,13 +204,39 @@ def build_discovery_tools(cfg: dict, station: StationClient,
                 return rows, title, ""
             return await st.tracks_like(track_id), title, str(body.get("reason") or "")
 
+        async def _flow_from(st, track_id: str, reference: str):
+            """(answer, note): the tempo-and-key ranking (#2468) as the DJ's
+            answer, or no answer and a note saying why the sound neighbours
+            are coming instead. Older stations have no route; a track with no
+            tempo or key measured has nothing to rank against."""
+            body = await st.mixes_after(track_id)
+            if not isinstance(body, dict) or body.get("unsupported"):
+                return "", ("(This station can't rank by tempo and key yet, "
+                            "so these are by sound instead.) ")
+            rows, _ = _drop_blocked([r for r in body.get("rows") or []
+                                     if isinstance(r, dict)])
+            if not body.get("analysed", True) or not rows:
+                return "", ("(No tempo or key on file to mix from, so these "
+                            "are by sound instead.) ")
+            name = f"\"{reference}\"" if reference else "that one"
+            lines = [_fmt_track(t, with_id=True)
+                     + (f" — {t['why']}" if t.get("why") else "")
+                     for t in rows[:_PAGE]]
+            return (f"Tracks that MIX out of {name} — matched on tempo and "
+                    "key, best fit first:\n" + "\n".join(lines)
+                    + "\nSay it like a DJ (same tempo, a key that blends) — "
+                    "the numbers are for you, not to read out. "
+                    + queue_tail), ""
+
         @lk_llm.function_tool(name="subwave_more_like_this")
-        async def more_like_this(id: str = "") -> str:
+        async def more_like_this(id: str = "", flow: bool = False) -> str:
             """More tracks like a given one — the station's own judgement of
             what sits closest to it and mixes well after it. Use for "more
             like this", "something similar", "another one like that". With no
             id it uses the track on air, which is what "this" almost always
-            means on a call."""
+            means on a call. flow=true when they want the next one to BLEND
+            out of it — "keep this groove going", "something that flows out
+            of this" — ranked by tempo and key rather than by sound."""
             track_id = (id or "").strip()
             reference = ""
             # A TITLE is not an id, and the station cannot tell you so: it
@@ -255,6 +281,11 @@ def build_discovery_tools(cfg: dict, station: StationClient,
                     "id was given. Ask the caller to name a record they like, "
                     "search for it, then call this with its id."
                 )
+            flow_note = ""
+            if flow:
+                answer, flow_note = await _flow_from(station, track_id, reference)
+                if answer:
+                    return answer
             items, seed_title, why = await _neighbours_of(station, track_id)
             reference = reference or seed_title
             if not items:
@@ -276,7 +307,7 @@ def build_discovery_tools(cfg: dict, station: StationClient,
             head = (f"Tracks closest to \"{reference}\""
                     if reference else "Tracks closest to that one")
             return (
-                head + ", by how they actually sound:\n"
+                flow_note + head + ", by how they actually sound:\n"
                 + "\n".join(_fmt_track(t, with_id=True) for t in items[:_PAGE])
                 + "\n" + queue_tail
             )

@@ -1435,8 +1435,12 @@ class TestAPushOpensTheQuickWindowAndClearsTheLyrics(_StationWebhooks):
     def test_a_request_received_opens_the_window(self):
         import time
 
-        self.lc._live_cache.update(data={"stale": True}, quick_until=0.0,
-                                   at=time.time())
+        # Older than the quick window's floor: an answer younger than that
+        # stands (a flood of unauthenticated hooks cannot buy a sweep per
+        # poll), and the window re-reads it within the same few seconds.
+        self.lc._live_cache.update(
+            data={"stale": True}, quick_until=0.0,
+            at=time.time() - self.lc._LIVE_QUICK_TTL - 1)
         asyncio.run(self.hooks.handle_station_hook(
             _FakeHookRequest({"event": "request.received"})))
         self.assertIsNone(self.lc._live_cache["data"])

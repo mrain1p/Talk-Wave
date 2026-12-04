@@ -132,7 +132,7 @@ def report_ablations(cfg: dict) -> None:
     # proposed — it measured 30/30 on the deployed model.
     from brain import tool_rules
 
-    print(f"\n    within tool_rules")
+    print("\n    within tool_rules")
     for name in getattr(tool_rules, "SECTIONS", ()):
         saved = base - len(conduct.rules(cfg, drop={name}))
         print(f"      -{saved:6,}  ({100.0 * saved / base:4.1f}%)  {name}")
@@ -141,10 +141,9 @@ def report_ablations(cfg: dict) -> None:
 async def report_live() -> None:
     """The whole assembled prompt against the real station, so the identity
     and the facts — the half this script cannot compute — are priced too."""
+    import brain
     import secrets_store
     from station import StationClient
-
-    import brain
 
     secrets_store.apply_to_env()
     cfg = settings_store.permissions_for(settings_store.load(), "admin")

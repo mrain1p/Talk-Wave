@@ -78,7 +78,7 @@ MIN_ROUTES = 2
 ROUTE_FIELDS = frozenset((
     "named_track", "artist", "mood", "genre", "energy", "vocal",
     "year_from", "year_to", "sounds_like", "like_whats_on", "like_track_id",
-    "already_played", "earlier_call", "let_you_pick"))
+    "already_played", "earlier_call", "let_you_pick", "flow"))
 
 #: What the receipt says a route means, in words the DJ can reuse out loud.
 SHELF: dict[str, str] = {
@@ -97,7 +97,7 @@ def route_for(*, named_track: str = "", artist: str = "", mood: str = "",
               year_from: int = 0, year_to: int = 0, sounds_like: str = "",
               like_whats_on: bool = False, like_track_id: str = "",
               already_played: bool = False, earlier_call: bool = False,
-              let_you_pick: bool = False) -> str:
+              let_you_pick: bool = False, flow: bool = False) -> str:
     """Which shelf these words belong to, or "" when nothing fits.
 
     `finding_rule`'s table, in the order it states it. Kept as a free function
@@ -114,7 +114,7 @@ def route_for(*, named_track: str = "", artist: str = "", mood: str = "",
         return "booth"
     if already_played:
         return "history"
-    if like_track_id or like_whats_on:
+    if like_track_id or like_whats_on or flow:
         return "neighbours"
     if named_track or artist:
         return "name"
@@ -140,7 +140,11 @@ def _args_for(route: str, kw: dict) -> dict:
         return {"description": kw.get("sounds_like", "")}
     if route == "neighbours":
         # "" is meaningful here: the wrapper reads it as "whatever is on".
-        return {"id": kw.get("like_track_id", "") or ""}
+        args = {"id": kw.get("like_track_id", "") or ""}
+        if kw.get("flow"):
+            # Only when asked: the tempo-and-key ranking (#2468).
+            args["flow"] = True
+        return args
     if route == "browse":
         return {
             "moods": kw.get("mood", ""),
@@ -186,8 +190,8 @@ def build_finder_tools(cfg: dict, built: list, actions=None) -> list:
                          sounds_like: str = "", like_whats_on: bool = False,
                          like_track_id: str = "", already_played: bool = False,
                          earlier_call: bool = False,
-                         let_you_pick: bool = False, page: int = 1,
-                         prefer: str = "") -> str:
+                         let_you_pick: bool = False, flow: bool = False,
+                         page: int = 1, prefer: str = "") -> str:
         """Find music. Tell it WHAT THE CALLER SAID and it picks how to look.
 
         Fill in only what they actually gave you; leave the rest empty. You do
@@ -200,7 +204,9 @@ def build_finder_tools(cfg: dict, built: list, actions=None) -> list:
         - mood / genre / energy / vocal / year_from / year_to: a mood word, a
           genre, an era, vocal vs instrumental. energy is high, medium or low.
         - like_whats_on: they want more of what is playing. like_track_id: more
-          like one specific record you already have the id for.
+          like one specific record you already have the id for. flow: the
+          next one should BLEND out of it (tempo and key) — "keep this
+          groove going".
         - already_played: did this air earlier, what was that one before.
         - earlier_call: they ask what an EARLIER CALL on this line did —
           "did you cancel my queue?", "where's the song I asked for?". Your
@@ -221,7 +227,7 @@ def build_finder_tools(cfg: dict, built: list, actions=None) -> list:
             "like_whats_on": like_whats_on,
             "like_track_id": like_track_id.strip(),
             "already_played": already_played, "earlier_call": earlier_call,
-            "let_you_pick": let_you_pick,
+            "let_you_pick": let_you_pick, "flow": flow,
             "page": page,
         }
 

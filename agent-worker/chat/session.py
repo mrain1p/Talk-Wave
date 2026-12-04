@@ -637,10 +637,17 @@ class ChatSession:
         if tool is None:
             self._note_tool(call.name, "no such tool", failed=True)
             return f"no such tool: {call.name}", True
+        # Unreadable arguments run NOTHING: run bare, never-play fell back to
+        # the record on air and banned the wrong song (review, 2026-11-28).
         try:
             kwargs = json.loads(call.arguments or "{}")
         except Exception:                                      # noqa: BLE001
-            kwargs = {}
+            kwargs = None
+        if not isinstance(kwargs, dict):
+            self._note_tool(call.name, "unreadable arguments: "
+                            f"{(call.arguments or '')[:120]!r}", failed=True)
+            return ("your arguments for that tool weren't valid JSON, so "
+                    "nothing ran — call it again with proper arguments"), True
         try:
             out = await tool(**kwargs)
             log.info("chat %s tool: %s -> %.90s", self.id, call.name, out)
@@ -740,6 +747,14 @@ class ChatShelf:
 
     def __init__(self) -> None:
         self.chats: dict[str, ChatSession] = {}
+
+    def resumable(self, chat_id: str, tier: str) -> str:
+        """The id to resume, or "" for a fresh chat. A chat resumes only at
+        the tier it was opened at: an operator who signed out on a shared
+        phone left the admin chat's id behind, and the next person resumed
+        it with the admin's tools (review, 2026-11-28)."""
+        held = self.chats.get(chat_id)
+        return "" if held is not None and held.tier != tier else chat_id
 
     def get_or_open(self, chat_id: str | None, tier: str,
                     cfg: dict) -> ChatSession | None:

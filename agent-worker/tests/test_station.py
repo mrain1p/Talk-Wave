@@ -2724,6 +2724,16 @@ class TestAQueueChangeIsSeenInSeconds(unittest.TestCase):
             self.lc.live_ttl(1000.0 + self.lc._LIVE_QUICK_SECS + 1),
             self.lc._LIVE_TTL)
 
+    def test_a_flood_of_changes_cannot_drop_a_fresh_answer(self):
+        # request.received is unauthenticated while no hook secret is
+        # stored; a flood of them must not buy a station sweep per poll.
+        self.lc._live_cache.update(data={"fresh": True}, at=999.0,
+                                   quick_until=0.0)
+        self.lc.expect_queue_change(1000.0)
+        self.assertEqual(self.lc._live_cache["data"], {"fresh": True})
+        self.lc.expect_queue_change(999.0 + self.lc._LIVE_QUICK_TTL)
+        self.assertIsNone(self.lc._live_cache["data"])
+
     def test_a_second_change_never_shortens_an_open_window(self):
         self.lc._live_cache["quick_until"] = 0.0
         self.lc.expect_queue_change(1000.0, secs=60)
@@ -2862,3 +2872,223 @@ class TestThePlayersLyricsRead(unittest.TestCase):
         _, d = self._get(_Slow)
         self.assertEqual(d["lines"], [])
         self.assertTrue(d["pending"], "the widget would never ask again")
+
+
+class TestTheStationsOwnWordsSurviveA503(unittest.TestCase):
+    """POST /request answers 503 WITH a sentence when requests are closed —
+    station-wide, on autopilot, or (#2481) for one show. A 503 is a 5xx, so
+    the client retried and then handed the DJ "Server error '503 Service
+    Unavailable' for url …" instead of the reason (upstream pass 2026-12-03).
+    """
+
+    def _submit(self, status, body):
+        import httpx
+        from unittest import mock
+
+        import station as station_mod
+
+        asked = []
+
+        def handler(request):
+            asked.append(request.url.path)
+            if isinstance(body, str):
+                return httpx.Response(status, text=body)
+            return httpx.Response(status, json=body)
+
+        async def run():
+            client = station_mod.StationClient(base_url="http://station")
+            client._client = httpx.AsyncClient(
+                base_url="http://station", transport=httpx.MockTransport(handler))
+            try:
+                with mock.patch.object(station_mod.asyncio, "sleep",
+                                       mock.AsyncMock()):
+                    return await client.submit_request("play Firestone")
+            finally:
+                await client.aclose()
+
+        return asyncio.run(run()), asked
+
+    def test_requests_closed_reaches_the_dj_in_the_stations_words(self):
+        got, asked = self._submit(503, {
+            "success": False,
+            "message": "Requests are closed during Night Shift. They reopen "
+                       "when the show ends."})
+        self.assertEqual(["/request", "/request"], asked)   # still retried once
+        self.assertEqual("Requests are closed during Night Shift. They reopen "
+                         "when the show ends.", got["error"])
+
+    def test_a_500_is_still_a_fault_not_a_sentence(self):
+        got, _ = self._submit(500, {"error": "Cannot read properties of undefined"})
+        self.assertNotIn("Cannot read properties", got["error"])
+        self.assertIn("500", got["error"])
+
+    def test_a_proxy_page_is_not_read_out(self):
+        got, _ = self._submit(503, "<html><body>Bad gateway</body></html>")
+        self.assertNotIn("<html", got["error"])
+
+
+class TestTheLibraryCatalogueReads(unittest.TestCase):
+    """/library/mixes and /library/artists (upstream #2468/#2464, after 1.35).
+    A station without them answers Express's own 404 page; the routes' own
+    404s are JSON with an `error`, and the two must not be confused."""
+
+    def _read(self, method, routes, **kw):
+        import httpx
+        from unittest import mock
+
+        import station as station_mod
+
+        asked = []
+
+        def handler(request):
+            asked.append((request.url.path, dict(request.url.params)))
+            status, body = routes.get(request.url.path, (404, "Cannot GET"))
+            if isinstance(body, str):
+                return httpx.Response(status, text=body)
+            return httpx.Response(status, json=body)
+
+        async def run():
+            client = station_mod.StationClient(base_url="http://station")
+            client._client = httpx.AsyncClient(
+                base_url="http://station", transport=httpx.MockTransport(handler))
+            try:
+                with mock.patch("station_config.admin_credentials",
+                                return_value=("admin", "pw")):
+                    return await getattr(client, method)(**kw)
+            finally:
+                await client.aclose()
+
+        return asyncio.run(run()), asked
+
+    def test_no_mixes_route_is_unsupported(self):
+        got, _ = self._read("mixes_after", {}, track_id="t1")
+        self.assertEqual({"unsupported": True}, got)
+
+    def test_the_controllers_catch_all_404_is_a_missing_route(self):
+        # The live 1.35 station, 2026-12-04: an unknown /api route answers
+        # {"error": "Not found"}, not a page, and the first cut of this read
+        # took it for a track the library lacked.
+        missing = {"/library/mixes": (404, {"error": "Not found"}),
+                   "/library/artists": (404, {"error": "Not found"})}
+        got, _ = self._read("mixes_after", missing, track_id="t1")
+        self.assertEqual({"unsupported": True}, got)
+        got, _ = self._read("artist_page", missing, name="Fleetwood Mac")
+        self.assertEqual({"unsupported": True}, got)
+
+    def test_a_track_the_library_lacks_is_not_an_old_station(self):
+        got, _ = self._read("mixes_after", {"/library/mixes": (
+            404, {"error": "this track is not in the library"})}, track_id="t1")
+        self.assertFalse(got.get("unsupported"))
+        self.assertFalse(got["analysed"])
+
+    def test_the_mixes_ranking_is_asked_after_the_track(self):
+        body = {"analysed": True, "rows": [{"id": "m1", "why": "+2 BPM"}]}
+        got, asked = self._read("mixes_after",
+                                {"/library/mixes": (200, body)}, track_id="t1")
+        self.assertEqual("t1", asked[0][1]["after"])
+        self.assertEqual("m1", got["rows"][0]["id"])
+
+    def test_the_artist_page_prefers_the_exact_name(self):
+        routes = {
+            "/library/artists": (200, {"total": 2, "rows": [
+                {"id": "big", "name": "Bowie Tribute Band", "trackCount": 90},
+                {"id": "db", "name": "David Bowie", "trackCount": 40}]}),
+            "/library/artists/db": (200, {
+                "artist": {"id": "db", "name": "David Bowie"},
+                "albums": [{"id": "a1", "name": "Low", "year": 1977,
+                            "trackCount": 11}],
+                "tracks": [], "total": 40}),
+        }
+        got, asked = self._read("artist_page", routes, name="david bowie")
+        self.assertEqual("David Bowie", got["artist"]["name"])
+        self.assertEqual("Low", got["albums"][0]["name"])
+        self.assertEqual("/library/artists/db", asked[1][0])
+
+    def test_a_short_name_takes_the_biggest_shelf_that_contains_it(self):
+        routes = {
+            "/library/artists": (200, {"total": 2, "rows": [
+                {"id": "small", "name": "Bowie & Friends", "trackCount": 3},
+                {"id": "db", "name": "David Bowie", "trackCount": 40}]}),
+            "/library/artists/db": (200, {"artist": {"id": "db"},
+                                          "albums": [{"name": "Low"}]}),
+        }
+        got, _ = self._read("artist_page", routes, name="Bowie")
+        self.assertEqual("Low", got["albums"][0]["name"])
+
+    def test_albums_are_found_by_name_and_read_in_running_order(self):
+        routes = {
+            "/library/albums": (200, {"total": 1, "rows": [
+                {"id": "al1", "name": "Rumours", "artist": "Fleetwood Mac"}]}),
+            "/library/albums/al1": (200, {"album": {"id": "al1"}, "tracks": [
+                {"id": "t2", "trackNumber": 1}, {"id": "t1", "trackNumber": 2},
+                {"title": "no id, not queueable"}]}),
+        }
+        found, asked = self._read("find_albums", routes, name="Rumours")
+        self.assertEqual("Rumours", asked[0][1]["q"])
+        self.assertEqual("al1", found["rows"][0]["id"])
+        tracks, _ = self._read("album_tracks", routes, album_id="al1")
+        self.assertEqual(["t2", "t1"], [t["id"] for t in tracks])
+        old, _ = self._read("find_albums", {}, name="Rumours")
+        self.assertEqual({"unsupported": True}, old)
+
+    def test_nobody_by_that_name_and_no_route_are_different_answers(self):
+        none, _ = self._read("artist_page", {"/library/artists": (
+            200, {"total": 0, "rows": []})}, name="Nobody")
+        self.assertEqual({}, none)
+        old, _ = self._read("artist_page", {}, name="Nobody")
+        self.assertEqual({"unsupported": True}, old)
+
+
+class TestTheCredentialCheckCountsTheTriesLeft(unittest.TestCase):
+    """The station's sign-in check (/admin-auth) says how many guesses are
+    left once three or fewer remain (#2467), and its lock says how long it
+    has left. The probe used /listeners, whose 401 never carries the count."""
+
+    def _probe(self, routes):
+        from unittest import mock
+
+        import httpx
+
+        from api import diagnostics
+
+        asked = []
+
+        def handler(request):
+            asked.append(request.url.path)
+            status, headers = routes.get(request.url.path, (404, {}))
+            return httpx.Response(status, headers=headers,
+                                  json={"error": "admin auth required"})
+
+        real = httpx.AsyncClient
+
+        def fake(*a, **kw):
+            kw["transport"] = httpx.MockTransport(handler)
+            return real(*a, **kw)
+
+        with mock.patch.object(diagnostics.httpx, "AsyncClient", fake), \
+                mock.patch.object(diagnostics.settings_store, "station_base_url",
+                                  return_value="http://station"):
+            return asyncio.run(diagnostics.probe_station_admin("u", "p")), asked
+
+    def test_a_wrong_password_says_how_many_tries_are_left(self):
+        (ok, said), asked = self._probe({"/admin-auth": (
+            401, {"X-Admin-Attempts-Remaining": "2"})})
+        self.assertFalse(ok)
+        self.assertEqual(["/admin-auth"], asked)
+        self.assertIn("rejected", said)
+        self.assertIn("2 tries left", said)
+
+    def test_the_guess_that_locks_says_so(self):
+        (_, said), _ = self._probe({"/admin-auth": (
+            401, {"X-Admin-Attempts-Remaining": "0"})})
+        self.assertIn("last try", said)
+
+    def test_the_lock_says_how_long_it_has_left(self):
+        (_, said), _ = self._probe({"/admin-auth": (429, {"Retry-After": "130"})})
+        self.assertIn("wait 3 minutes", said)
+        self.assertIn("does not mean the credentials are wrong", said)
+
+    def test_an_older_station_is_checked_on_listeners(self):
+        (ok, _), asked = self._probe({"/listeners": (200, {})})
+        self.assertTrue(ok)
+        self.assertEqual(["/admin-auth", "/listeners"], asked)

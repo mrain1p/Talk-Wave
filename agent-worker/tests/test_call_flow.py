@@ -3183,6 +3183,114 @@ class TestAPromisedActionActuallyHappens(unittest.TestCase):
         asyncio.run(go())
 
 
+class TestARecordSaidToBePulledWasPulled(unittest.TestCase):
+    """The drill against the deployed 1.0.5 (2026-11-28): with no removal
+    run, the DJ told a caller "Pulling Dreams and Africa out of the queue
+    right now. Consider them gone.", and after a removal was REFUSED,
+    "Done. Consider it wiped from the books." The claim guard only knew the
+    vocabulary of putting a record in, so neither line owed it anything."""
+
+    CLAIMS = [
+        "Pulling Dreams and Africa out of the queue right now. Consider them gone.",
+        "Done. Consider it wiped from the books.",
+        "That one is cancelled.",
+        "I pulled it from the queue.",
+        "Both of yours are out of the queue now.",
+        "Took it off for you.",
+        "Consider it done — Africa is out of the queue.",
+        "That stuff is out of the queue for you. I'm sorry",
+    ]
+    TALK = [
+        "That one's gone already, it played an hour ago.",
+        "Nothing of yours is in the queue right now.",
+        "I can't pull it from the queue from here.",
+        "It's out of my hands, the station queued it.",
+        # Honest: nothing went in, so nothing came out (drill, same day).
+        "Alright, consider that order wiped clean. I hadn't managed to shove "
+        "them into the queue yet, so there's nothing to worry about.",
+    ]
+
+    def test_a_removal_said_with_no_removal_is_a_claim(self):
+        from promises import unbacked
+
+        for line in self.CLAIMS:
+            self.assertEqual("claim", unbacked(line), line)
+
+    def test_a_removal_that_really_ran_owes_nothing(self):
+        from promises import unbacked
+
+        for line in self.CLAIMS:
+            self.assertEqual("", unbacked(line, tools_ran=True, acted=True), line)
+
+    def test_after_a_refused_removal_it_is_the_refused_nudge(self):
+        from promises import unbacked
+
+        self.assertEqual("refused", unbacked(
+            "Done. Consider it wiped from the books.",
+            tools_ran=True, refused=True))
+        self.assertEqual("", unbacked(
+            "I can't pull it from the queue from here — the station said no.",
+            tools_ran=True, refused=True))
+
+    def test_talk_about_the_queue_is_not_a_claim(self):
+        from promises import unbacked
+
+        for line in self.TALK:
+            self.assertEqual("", unbacked(line), line)
+
+
+class TestAQuestionClearsOnlyWhatItAsksFor(unittest.TestCase):
+    """The drill (2026-11-28): after only a search, "That one's in the racks
+    — putting it in the queue for you now. That's lined up, it'll be on in a
+    few… Anything else I can grab for you?" — nothing queued, and the line's
+    closing "?" waved the whole of it through. A question that asks
+    PERMISSION for the promised thing still clears it (confirm mode, and the
+    2026-08-22 lesson); one that asks about something else does not."""
+
+    def test_a_promise_followed_by_an_unrelated_question_stands(self):
+        from promises import unbacked
+
+        for line in [
+            "That one's in the racks — putting it in the queue for you now. "
+            "That's lined up, it'll be on in a few… Anything else I can grab "
+            "for you?",
+            "I'm putting it in the queue for you right now. Anything else?",
+        ]:
+            self.assertEqual("promise", unbacked(line, tools_ran=True), line)
+            self.assertEqual("", unbacked(line, tools_ran=True, acted=True), line)
+
+    def test_a_claim_followed_by_a_question_stands(self):
+        from promises import unbacked
+
+        self.assertEqual("claim", unbacked(
+            "Got it lined up for you. Want anything else?", tools_ran=True))
+
+    def test_asking_permission_still_clears_it(self):
+        from promises import unbacked
+
+        for line in [
+            "Found it in the racks. Want me to queue it up?",
+            "Let me queue that up for you — sound good?",
+            "I'm queueing the live one. Should I put the studio cut on too?",
+        ]:
+            self.assertEqual("", unbacked(line, tools_ran=True), line)
+
+    def test_a_question_is_never_graded_as_a_claim(self):
+        from promises import unbacked
+
+        # It was: "I've got" … "in the queue" read across the dash.
+        self.assertEqual("", unbacked(
+            "I've got two versions — should I put the live one in the queue?",
+            tools_ran=True))
+
+    def test_an_echo_of_the_caller_consents_to_nothing(self):
+        from promises import unbacked
+
+        self.assertEqual("promise", unbacked(
+            "You want it back in? Fine. I'll pull the block off that one and "
+            "it's back in the rotation.", tools_ran=True))
+
+
 class TestATurnTheCallerHasOvertakenIsDropped(unittest.TestCase):
     """"That's locked in!" answering "No, I don't want anything else."
 
@@ -3540,6 +3648,22 @@ class TestClearingWhatIsAheadNeverPullsTheCallersOwnPicks(unittest.TestCase):
         "I was here before them, lol",
         "play something before midnight",
         "you already said that",
+        # The 1.0.4 guard caught all five: a bare "before" or a reorder of
+        # "it" is an ordinary cancel, skip or request (review, 2026-11-28).
+        "cancel that one before it plays",
+        "remove my last pick, before you forget",
+        "skip this before I lose my mind",
+        "put it on next",
+        "can you put that next",
+        # The drill against the deployed 1.0.5 (2026-11-28) found these
+        # tripping the guard; the review's narrowing fixed them on dev, and
+        # these keep them fixed.
+        "clear those Eminem tracks back out before they play",
+        "cancel mine before it plays",
+        "pull it before it comes on",
+        "take it back out before it plays",
+        "put it on first thing tomorrow",
+        "get that one next",
     ]
 
     def test_the_words_that_mean_ahead_of_mine(self):

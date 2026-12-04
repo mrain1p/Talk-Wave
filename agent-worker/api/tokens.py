@@ -237,6 +237,8 @@ async def handle_call_ended(request: web.Request) -> web.Response:
         body = await request.json()
     except Exception:
         return _cors(request, web.json_response({"ok": True}))
+    if not isinstance(body, dict):           # a JSON array or string was a 500
+        return _cors(request, web.json_response({"ok": True}))
     room = str(body.get("room", ""))
     wanted = _call_release.get(room, "")
     shown = str(body.get("release", ""))

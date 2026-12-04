@@ -1,0 +1,15 @@
+# Ruff for tools/ — the same bar as agent-worker (see ../agent-worker/ruff.toml):
+# gate the bug classes, stay silent about taste.
+#
+# Without this file tools/ fell through to ruff's built-in default, which in
+# 0.16 is a wide set (blind-except, try-except-pass, dict() calls, open()
+# without a context manager...). On 2026-11-28 that reported 68 findings here,
+# all of them in dev harnesses and the panel stub, where a blind `except` that
+# keeps a stub serving is the point. The real ones were fixed by hand; the
+# rest are taste and stay off. Leaning on the default also meant a ruff bump
+# could change the gate without anyone choosing it.
+#
+# The commit hook and CI both run `ruff check agent-worker tools` from the
+# repo root, so each tree picks up its own config.
+
+extend = "../agent-worker/ruff.toml"

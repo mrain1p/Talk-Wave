@@ -241,7 +241,7 @@ state, and there is only ever one):
 font: 700 11px/1 var(--font-mono);
 letter-spacing: .14em; text-transform: uppercase;
 height: var(--control-h); padding: 0 18px;
-background: var(--coral); color: #fff;
+background: var(--coral-fill); color: var(--on-accent);
 border: 1px solid var(--coral); border-radius: 0;
 ```
 

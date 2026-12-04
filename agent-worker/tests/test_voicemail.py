@@ -1749,7 +1749,7 @@ class TestTheStudioWearsTheSameSoundDial(unittest.TestCase):
 
         src = (AGENT_WORKER / "api" / "voicemail.py").read_text(
             encoding="utf-8")
-        call = src.split("vm_master.master(", 1)[1][:220]
+        call = src.split("vm_master.master", 1)[1][:220]
         self.assertIn('cfg.get("on_air_caller_sound")', call,
                       "the studio stopped reading the caller-sound dial")
 

@@ -54,8 +54,14 @@ def live_ttl(now: float) -> float:
 
 def expect_queue_change(now: float, secs: float = _LIVE_QUICK_SECS) -> None:
     """Something is about to change the queue: drop the held answer and open
-    (or extend) the quick window. Never shortens a window already open."""
-    _live_cache["data"] = None
+    (or extend) the quick window. Never shortens a window already open.
+
+    The drop keeps the quick window's own floor: an answer younger than
+    _LIVE_QUICK_TTL stands. `request.received` arrives unauthenticated while
+    no hook secret is stored, and dropping on every one let any LAN client
+    force a full station fan-out per card poll (review, 2026-11-28)."""
+    if now - float(_live_cache.get("at") or 0.0) >= _LIVE_QUICK_TTL:
+        _live_cache["data"] = None
     _live_cache["quick_until"] = max(_live_cache.get("quick_until", 0.0), now + secs)
 
 
