@@ -182,6 +182,10 @@
 
 /* Shortwave — wood and cream, and a lit dial with the needle on a band. */
 :root[data-skin="shortwave"] {
+  /* Recoloured for contrast (operator, 2026-12-04): the coral text did not
+     reach 4.5:1 on this skin's own page. Same hue, darkened only as far
+     as passing needs: #a8442a was 4.22:1 on the page, #923b24 is 5.2,
+     and 4.65 on the lit tab. */
   --pine: #e6d8b8; --granite: #f7eed9; --granite-hi: #e6d7b6;
   /* Its own selected ground, not the theme's: the shared --pick-live is 13%
      or 8% depending on the PHONE's light/dark setting, which a skin is
@@ -189,7 +193,7 @@
      for the lit tab's label (standards review, 2026-11-28). */
   --pick-live: color-mix(in srgb, var(--coral) 8%, var(--pine));
   --alpenglow: #2b2016; --sage: #6b5a42; --sage-dim: #8d7c62;
-  --coral: #a8442a; --amber: #7a5410;
+  --coral: #923b24; --amber: #7a5410;
   --hairline: #cbb994; --edge: #a98f63;
   /* bottle green, period-correct and legible on cream */
   --ok: #3d6b3a; --cool: #3d6a72;
@@ -520,6 +524,11 @@
 
 /* Glass — frosted and light, everything floating a little off the surface. */
 :root[data-skin="glass"] {
+  /* Recoloured for contrast (operator, 2026-12-04): the coral text did not
+     reach 4.5:1 on this skin's own page. Same hue, darkened only as far
+     as passing needs: #2f6df0 was 3.11:1 on the page, #0e48c2 is 5.2,
+     and 4.66 on the lit tab. --cool moves with it, as it was
+     drawn to match. */
   --pine: #ccd5e3; --granite: #eef2f8; --granite-hi: #e2e8f2;
   /* Its own selected ground, not the theme's: the shared --pick-live is 13%
      or 8% depending on the PHONE's light/dark setting, which a skin is
@@ -529,9 +538,9 @@
   --alpenglow: #16202c; --sage: #4a5a6c; --sage-dim: #74839a;
   /* warm but clean — the old #8a5100 progress line read as mud on the pale
      track */
-  --coral: #2f6df0; --amber: #9a6a00;
+  --coral: #0e48c2; --amber: #9a6a00;
   --hairline: #c3cddb; --edge: #aebbcc;
-  --ok: #16794a; --cool: #2f6df0;
+  --ok: #16794a; --cool: #0e48c2;
   --shadow: 0 8px 26px rgba(30,50,80,.18), inset 0 1px 0 rgba(255,255,255,.9);
   --skin-radius: 18px; --skin-radius-ctl: 10px; --skin-border: 1px;
   /* The sheen is the whole idea: one light source top-left, falling off fast,
@@ -723,7 +732,12 @@
 
 /* Windows 95 — outset bevels, system grey, and the grip in the corner. */
 :root[data-skin="win95"] {
-  --pine: #008080; --granite: #c0c0c0; --granite-hi: #ffffff;
+  /* Contrast (operator, 2026-12-04): no text colour passes on #008080 —
+     even black is 4.4:1 — so the desktop teal lifts the least that lets
+     the navy read (#009a9a: navy 4.64, black 6.09), and the lit tab
+     takes the window silver, the way a pressed Win95 tab did (navy 8.8). */
+  --pick-live: var(--granite);
+  --pine: #009a9a; --granite: #c0c0c0; --granite-hi: #ffffff;
   --alpenglow: #000000; --sage: #404040; --sage-dim: #808080;
   --coral: #000080; --amber: #7f0000;
   --hairline: #808080; --edge: #dfdfdf;
