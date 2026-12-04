@@ -529,6 +529,9 @@ async def handle_station_hook(request: web.Request) -> web.Response:
     # Clearing costs nothing — the next read is a listener opening the tab.
     if event == "track.play":
         _lyrics_cache["data"] = None
+        # A read already in flight answers for the old record: it must not
+        # be kept for this one (see api/player._read_lyrics).
+        _lyrics_cache["gen"] = _lyrics_cache.get("gen", 0) + 1
     # A request is ACCEPTED, not yet queued: the station resolves it after
     # this fires. Open the quick window so the queue it is about to change
     # is re-read in seconds, not held for the old 30 (see live_cache). The

@@ -212,3 +212,105 @@ class TestASlowStationIsNotTheSumOfItsReads(unittest.TestCase):
         self.assertEqual(lc.live_ttl(150.0), lc._LIVE_TTL)
         lc._live_cache["quick_until"] = 0.0
         self.assertEqual(lc.live_ttl(150.0), lc._LIVE_TTL)
+
+
+class TestLyricsAnswerForTheRecordTheyAreFor(unittest.TestCase):
+    """/player/lyrics took its stamp before the read, started a station read
+    per tab that missed, kept a read a track change had overtaken, and never
+    said which record its words were for (review, 2026-11-28, B11/H5/H6)."""
+
+    class _Req(dict):
+        headers: dict = {}
+
+    def setUp(self):
+        from api import live_cache, player
+
+        self.player, self.lc = player, live_cache
+        saved = dict(live_cache._lyrics_cache)
+        door = player._door
+        player._door = lambda request, *a, **k: None
+        live_cache._lyrics_cache.update(data=None, at=0.0, gen=0)
+
+        def restore():
+            player._door = door
+            live_cache._lyrics_cache.clear()
+            live_cache._lyrics_cache.update(saved)
+            player._lyrics_flight["task"] = None
+        self.addCleanup(restore)
+
+    def _station(self, lyrics, on_air=None, during=None, delay=0.02):
+        calls = []
+
+        class _St:
+            async def now_playing(self):
+                return {"nowPlaying": on_air or {"title": "Dreams",
+                                                  "subsonic_id": "s1"},
+                        "stream": {"bufferSeconds": 0}}
+
+            async def _lyrics_read(self):
+                calls.append(1)
+                await asyncio.sleep(delay)
+                if during:
+                    during()
+                return lyrics
+
+            async def aclose(self):
+                pass
+
+        return _St, calls
+
+    def _ask(self, st, n=1):
+        import json
+        from unittest import mock
+
+        async def go():
+            return await asyncio.gather(*(
+                self.player.handle_player_lyrics(self._Req()) for _ in range(n)))
+
+        with mock.patch("station.StationClient", st):
+            resps = asyncio.run(go())
+        return [json.loads(r.body.decode("utf-8")) for r in resps]
+
+    WORDS = {"songId": "s1", "lines": [{"startMs": None, "text": "words"}]}
+
+    def test_tabs_that_miss_together_share_one_read(self):
+        st, calls = self._station(self.WORDS)
+        outs = self._ask(st, n=4)
+        self.assertEqual(len(calls), 1)
+        self.assertTrue(all(o["lines"] for o in outs))
+
+    def test_the_answer_names_its_record(self):
+        st, _ = self._station(self.WORDS)
+        self.assertEqual(self._ask(st)[0]["title"], "Dreams")
+
+    def test_words_for_a_song_no_longer_on_air_are_asked_again(self):
+        st, _ = self._station({"songId": "s0", "lines": [
+            {"startMs": None, "text": "the last record"}]})
+        d = self._ask(st)[0]
+        self.assertEqual(d["lines"], [])
+        self.assertTrue(d["pending"])
+
+    def test_a_read_overtaken_by_a_track_change_is_not_kept(self):
+        def track_play():
+            self.lc._lyrics_cache["data"] = None
+            self.lc._lyrics_cache["gen"] = self.lc._lyrics_cache.get("gen", 0) + 1
+
+        st, _ = self._station(self.WORDS, during=track_play)
+        self._ask(st)
+        self.assertIsNone(self.lc._lyrics_cache["data"],
+                          "the old record's words were held for the new one")
+
+    def test_the_hold_starts_when_the_answer_arrives(self):
+        import time
+        st, _ = self._station(self.WORDS, delay=0.2)
+        before = time.time()
+        self._ask(st)
+        self.assertGreaterEqual(self.lc._lyrics_cache["at"], before + 0.15)
+
+    def test_the_card_checks_the_record_and_asks_again_after_a_failure(self):
+        from tests.support import REPO
+        js = (REPO / "web-widget" / "call.js").read_text(encoding="utf-8")
+        body = js[js.index("async function fetchLyrics"):]
+        body = body[:body.index("function paintLyrics")]
+        self.assertIn("got.title !== forTitle", body)
+        self.assertIn("failed ||", body)

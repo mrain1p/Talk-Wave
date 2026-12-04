@@ -6940,16 +6940,24 @@
   }
 
   async function fetchLyrics(key) {
-    let got = null;
+    let got = null, failed = false;
     try {
       const r = await fetch('/player/lyrics', { headers: keyHeaders() });
-      got = r.ok ? await r.json() : null;
-    } catch (e) { got = null; }
+      // A 404 is the operator's switch: an answer. Anything else is a read
+      // that did not happen, and is asked again below.
+      if (r.ok) got = await r.json(); else failed = r.status !== 404;
+    } catch (e) { failed = true; }
     if (key !== lyrKey) return;              // the record moved on meanwhile
+    // Words for ANOTHER record (the answer names the one it is for): the
+    // station moved on between the reads. Not shown; asked again, like a
+    // lookup still running (review, 2026-11-28, B11).
+    const forTitle = key.slice(key.indexOf('|') + 1);
+    if (got && got.title && got.title !== forTitle) got = { pending: true, lines: [] };
     lyr = got && Array.isArray(got.lines) ? got : null;
-    // The station is still looking it up (LRCLIB): ask again while it does,
-    // for about forty seconds — its own player's patience.
-    if (lyr && lyr.pending && !lyr.lines.length && ++lyrAsks < 10) {
+    // The station is still looking it up (LRCLIB), or the read failed: ask
+    // again for about forty seconds — its own player's patience.
+    const again = failed || (lyr && lyr.pending && !lyr.lines.length);
+    if (again && ++lyrAsks < 10) {
       lyrTimer = setTimeout(() => { if (key === lyrKey) fetchLyrics(key); }, 4000);
     }
     paintLyrics();

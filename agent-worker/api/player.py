@@ -18,6 +18,7 @@ TIGHTENS its limits — never loosens them.
 
 from __future__ import annotations
 
+import asyncio
 import logging
 
 import httpx
@@ -468,6 +469,66 @@ def _lyrics_shape(raw: dict, buffer_secs) -> dict:
     }
 
 
+_lyrics_flight: dict = {"task": None}
+
+
+async def _read_lyrics() -> dict:
+    """One station read of the words on air, shaped, and held if still true.
+
+    Three things the old inline read got wrong (review, 2026-11-28):
+      * H5: the stamp was taken BEFORE the read, so a 9s read was held for
+        11s, not 20 — a slow station defeated its own cache.
+      * H6: a read in flight when `track.play` cleared the cache landed
+        after it and put the LAST record's words back, held for the new one.
+        The hook bumps a generation; a read that started under another one
+        answers but is not kept.
+      * B11: the answer did not say which record it was for, so the card
+        could not tell. It carries the title now-playing named before the
+        read, and when the station names a different song id than the one on
+        air the words are for a record that has gone: asked again, as
+        `pending`.
+    """
+    import time
+
+    from api.live_cache import _lyrics_cache
+    from station import StationClient
+
+    gen = _lyrics_cache.get("gen", 0)
+    st = StationClient()
+    title, on_air_id, buffer_secs = "", "", 0
+    try:
+        try:
+            np = await st.now_playing()
+            track = (np or {}).get("nowPlaying") or {}
+            title = str(track.get("title") or "")
+            on_air_id = str(track.get("subsonic_id") or track.get("id")
+                            or track.get("songId") or "")
+            buffer_secs = (np.get("stream") or {}).get("bufferSeconds")
+        except Exception:                                     # noqa: BLE001
+            pass
+        raw = await st._lyrics_read()
+        said_id = str((raw or {}).get("songId") or "") if isinstance(raw, dict) else ""
+        if said_id and on_air_id and said_id != on_air_id:
+            raw = {"pending": True}
+    except Exception as e:                                    # noqa: BLE001
+        # Not an error the listener can do anything about: no tab, quietly.
+        # But NOT "this record has no words" either: measured 2026-11-27,
+        # the station's own lyrics read waits on its music server, which
+        # was taking 8-49s while a library import kept it rescanning. Marked
+        # `pending`, so it is held for seconds and the widget asks again,
+        # rather than cached as empty and never asked again for the record.
+        log.info("player lyrics unavailable (%s)", describe(e))
+        raw = {"pending": True}
+    finally:
+        await st.aclose()
+    data = _lyrics_shape(raw if isinstance(raw, dict) else {}, buffer_secs)
+    data["title"] = title or None
+    if _lyrics_cache.get("gen", 0) == gen:
+        _lyrics_cache["data"] = data
+        _lyrics_cache["at"] = time.time()
+    return data
+
+
 async def handle_player_lyrics(request: web.Request) -> web.Response:
     """GET /player/lyrics — the words of the record on air, for the player's
     Lyrics tab.
@@ -489,34 +550,20 @@ async def handle_player_lyrics(request: web.Request) -> web.Response:
     import time
 
     from api.live_cache import _lyrics_cache
-    from station import StationClient
 
-    now = time.time()
     held = _lyrics_cache.get("data")
     if held is not None:
         ttl = _LYRICS_PENDING_TTL if held.get("pending") else _LYRICS_TTL
-        if now - _lyrics_cache["at"] < ttl:
+        if time.time() - _lyrics_cache["at"] < ttl:
             return _cors(request, web.json_response(held))
-    st = StationClient()
-    try:
-        raw = await st._lyrics_read()
-        try:
-            np = await st.now_playing()
-            buffer_secs = (np.get("stream") or {}).get("bufferSeconds")
-        except Exception:                                     # noqa: BLE001
-            buffer_secs = 0
-    except Exception as e:                                    # noqa: BLE001
-        # Not an error the listener can do anything about: no tab, quietly.
-        # But NOT "this record has no words" either: measured 2026-11-27,
-        # the station's own lyrics read waits on its music server, which
-        # was taking 8-49s while a library import kept it rescanning. Marked
-        # `pending`, so it is held for seconds and the widget asks again,
-        # rather than cached as empty and never asked again for the record.
-        log.info("player lyrics unavailable (%s)", describe(e))
-        raw, buffer_secs = {"pending": True}, 0
-    finally:
-        await st.aclose()
-    data = _lyrics_shape(raw if isinstance(raw, dict) else {}, buffer_secs)
-    _lyrics_cache["data"] = data
-    _lyrics_cache["at"] = now
+    # ONE READ AT A TIME. Every open tab that missed the cache started its
+    # own station read, and a station slow to answer is exactly when they
+    # pile up (review, 2026-11-28, H5): whoever arrives while one is in
+    # flight waits for that one.
+    flight = _lyrics_flight.get("task")
+    if (flight is None or flight.done()
+            or flight.get_loop() is not asyncio.get_running_loop()):
+        flight = asyncio.ensure_future(_read_lyrics())
+        _lyrics_flight["task"] = flight
+    data = await asyncio.shield(flight)
     return _cors(request, web.json_response(data))
