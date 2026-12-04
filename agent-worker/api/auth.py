@@ -303,14 +303,51 @@ def caller_tier(request: web.Request) -> str:
     # lives one function down, in tier_for_key, because the text line has to
     # ask the same question of a key that arrives in a WebSocket frame instead
     # of a header — and a second copy of it is how the two drifted apart.
+    ip = _auth_key(request)
+    seen: set[str] = set()
     for header in ("X-Call-Key", "X-Admin-Key"):
         key = request.headers.get(header, "")
-        if not key:
+        if not key or key in seen:
+            continue
+        seen.add(key)
+        # A key nobody has answered for lately costs a PBKDF2 per slot, on
+        # the loop, and /live is public: a stream of random keys stalled the
+        # whole server (review, 2026-11-28, H1). Fresh hashes that came to
+        # nothing are paced: once an address has spent its misses, a key
+        # that would cost a hash reads as open for this one request, and the
+        # phone's next poll asks again. A key that turns out right never
+        # spends the pace. No lockout here — a ban on a public read would
+        # downgrade every phone behind the same address.
+        fresh = not _break_glass(key) and admin_auth.costs_a_hash(key)
+        if fresh and not _tier_hash_allowed(ip):
             continue
         tier = tier_for_key(key)
         if tier != "open":
             return tier
+        if fresh:
+            _tier_hash_missed(ip)
     return "open"
+
+
+# Fresh-hash pacing for caller_tier: per address and in all.
+_TIER_HASHES_PER_IP = 6
+_TIER_HASHES_IN_ALL = 30
+_TIER_WINDOW_SECS = 60.0
+_tier_hashes: dict[str, list[float]] = {}
+
+
+def _tier_hash_allowed(ip: str) -> bool:
+    """Whether this address may still spend a hash on an unknown key."""
+    floor = time.monotonic() - _TIER_WINDOW_SECS
+    for k in [k for k, ts in _tier_hashes.items() if not ts or ts[-1] <= floor]:
+        del _tier_hashes[k]
+    mine = [t for t in _tier_hashes.get(ip, ()) if t > floor]
+    total = sum(len(ts) for ts in _tier_hashes.values())
+    return len(mine) < _TIER_HASHES_PER_IP and total < _TIER_HASHES_IN_ALL
+
+
+def _tier_hash_missed(ip: str) -> None:
+    _tier_hashes.setdefault(ip, []).append(time.monotonic())
 
 
 def tier_for_key(key: str) -> str:

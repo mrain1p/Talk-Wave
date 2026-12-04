@@ -76,6 +76,11 @@ class _TempStores(unittest.TestCase):
         self._old_env = {k: os.environ.get(k) for k in self.ENV_VARS}
         for k in self.ENV_VARS:
             os.environ.pop(k, None)
+        # The tier check's hash pace (api/auth, review 2026-11-28 H1) is
+        # per-process state keyed by address, and every test's fake request
+        # comes from the same one: a module of tier tests would spend it.
+        from api import auth as _auth
+        _auth._tier_hashes.clear()
 
     def tearDown(self):
         settings_store.SETTINGS_PATH = self._old_settings_path
