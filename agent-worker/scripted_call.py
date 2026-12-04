@@ -783,6 +783,13 @@ async def fake_mark_blocked(self, rows, id_key="id"):
     return rows
 
 
+async def fake_no_catalogue(self, *a, **kw):
+    # The catalogue reads (#2464, #2468) answer as an older station's: the
+    # scenarios' albums and neighbours live in LIBRARY, and a real station's
+    # catalogue would mix records the grading never saw into the run.
+    return {"unsupported": True}
+
+
 def muzzle_the_station() -> None:
     StationClient.search_library = fake_search
     StationClient.submit_request = fake_submit
@@ -808,6 +815,9 @@ def muzzle_the_station() -> None:
     StationClient.steer_status = fake_steer_status
     StationClient.clear_steer = fake_clear_steer
     StationClient.mark_blocked = fake_mark_blocked
+    StationClient.find_albums = fake_no_catalogue
+    StationClient.artist_page = fake_no_catalogue
+    StationClient.mixes_after = fake_no_catalogue
 
 
 # The MCP-served half of the surface is reads, all of it — every write is

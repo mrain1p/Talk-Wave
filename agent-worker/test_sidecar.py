@@ -314,6 +314,7 @@ from tests.test_tools_logic import (  # noqa: F401
     TestTakingAHeartBackOff,
 )
 from tests.test_album_tools import (  # noqa: F401
+    TestAnAlbumIsFoundByItsName,
     TestTheShelfIsTheStationsWholeCatalogue,
     TestAMixCanBeUndoneByTheNameItWasGiven,
     TestAnAnthologyShelfSaysItsRealYears,

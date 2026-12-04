@@ -908,15 +908,22 @@ class StationClient:
     @staticmethod
     def _route_missing(r: httpx.Response) -> bool:
         """A 404 from a route this station's software does not have, told
-        apart from the route's own 404 ("this artist is not in the library"):
-        the route's answers are JSON with an `error`, Express's is a page."""
+        apart from the route's own 404 ("this artist is not in the library").
+        The controller's catch-all answers exactly {"error": "Not found"}
+        (server.ts, the last app.use) — checked against the live 1.35 station
+        on 2026-12-04, where an "any JSON error means the route exists" rule
+        read every missing route as present. A page that is not JSON at all
+        (a proxy in front) is a missing route too."""
         if r.status_code != 404:
             return False
         try:
             d = r.json()
         except Exception:                                     # noqa: BLE001
             return True
-        return not (isinstance(d, dict) and d.get("error"))
+        if not isinstance(d, dict):
+            return True
+        said = str(d.get("error") or "").strip().lower()
+        return said in ("", "not found")
 
     async def mixes_after(self, track_id: str, limit: int = 12) -> dict | None:
         """What MIXES out of a track — `GET /library/mixes?after=` (upstream
@@ -1008,6 +1015,52 @@ class StationClient:
                     if isinstance(albums, list) else []}
         except Exception as e:
             log.warning("artist page for %r failed: %s", name, describe(e))
+            return None
+
+    async def find_albums(self, name: str) -> dict | None:
+        """Albums by NAME from the station's catalogue — `GET
+        /library/albums?q=` (upstream #2464): {total, rows: [{id, name,
+        artist, artistId, year, trackCount}]}. {"unsupported": True} on a
+        station without the route, None when the read failed. Admin-only."""
+        from station_config import admin_credentials
+
+        user, password = admin_credentials()
+        name = " ".join(str(name or "").split())
+        if not (user and password) or not name:
+            return None
+        try:
+            r = await self._client.get(
+                "/library/albums", params={"q": name, "limit": 20},
+                auth=httpx.BasicAuth(user, password), timeout=LIBRARY_TIMEOUT)
+            if self._route_missing(r):
+                return {"unsupported": True}
+            r.raise_for_status()
+            d = _body(r)
+            return d if isinstance(d, dict) else None
+        except Exception as e:
+            log.warning("album lookup for %r failed: %s", name, describe(e))
+            return None
+
+    async def album_tracks(self, album_id: str) -> list | None:
+        """One album's tracks in the order its block airs in — `GET
+        /library/albums/:id` (#2464). Browse rows with `blockedBy`, plus disc
+        and track numbers. None when unreadable (an old station included:
+        the caller only asks for an id the albums read handed it)."""
+        from station_config import admin_credentials
+
+        user, password = admin_credentials()
+        if not (user and password) or not album_id:
+            return None
+        try:
+            r = await self._client.get(
+                f"/library/albums/{_seg(album_id)}",
+                auth=httpx.BasicAuth(user, password), timeout=LIBRARY_TIMEOUT)
+            r.raise_for_status()
+            tracks = _body(r).get("tracks")
+            return [t for t in tracks if isinstance(t, dict) and t.get("id")] \
+                if isinstance(tracks, list) else None
+        except Exception as e:
+            log.warning("album %s read failed: %s", album_id, describe(e))
             return None
 
     async def similar_tracks(self, track_id: str = "", query: str = "",

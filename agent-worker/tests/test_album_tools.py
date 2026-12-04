@@ -62,6 +62,17 @@ class _Station:
         self.artist_pages.append(name)
         return self.catalogue
 
+    # Albums by name, same rule: unsupported unless a test hands some in.
+    albums_found: dict | None = {"unsupported": True}
+    album_rows: dict = {}
+
+    async def find_albums(self, name):
+        self.searches.append(("albums", name))
+        return self.albums_found
+
+    async def album_tracks(self, album_id):
+        return self.album_rows.get(album_id)
+
     async def search_library(self, q, offset=0, limit=30):
         self.searches.append((q, offset, limit))
         if self.fail_reads:
@@ -379,6 +390,57 @@ class TestTheShelfIsTheStationsWholeCatalogue(unittest.TestCase):
         out = asyncio.run(_tools(st)["subwave_queue_album"](artist="Fleetwood Mac"))
         self.assertEqual(st.artist_pages, ["Fleetwood Mac"])
         self.assertIn('"Rumours"', out)
+
+
+class TestAnAlbumIsFoundByItsName(unittest.TestCase):
+    """The catalogue finds an album by name (upstream #2464); the search walk
+    only guessed spellings until a page of tracks happened to carry it."""
+
+    def _st(self, rows):
+        st = _Station([])
+        st.albums_found = {"total": len(rows), "rows": rows}
+        st.album_rows = {"al1": [_row(i, album="Rumours") for i in (2, 1)]}
+        st.block = {"ok": True, "queued": 2, "queuePosition": 1, "label": "Rumours"}
+        return st
+
+    def test_one_match_is_queued_without_a_track_search(self):
+        st = self._st([{"id": "al1", "name": "Rumours", "artist": "Fleetwood Mac",
+                        "year": 1977, "trackCount": 11}])
+        asyncio.run(_tools(st)["subwave_queue_album"](album="rumours"))
+        self.assertEqual([("albums", "rumours")], st.searches)
+        self.assertEqual("id2", st.blocks_asked[0]["trackId"])   # running order
+
+    def test_the_exact_name_beats_a_deluxe_edition(self):
+        st = self._st([
+            {"id": "al2", "name": "Rumours (Deluxe)", "artist": "Fleetwood Mac"},
+            {"id": "al1", "name": "Rumours", "artist": "Fleetwood Mac"}])
+        out = asyncio.run(_tools(st)["subwave_queue_album"](album="Rumours"))
+        self.assertNotIn("More than one", out)
+        self.assertTrue(st.blocks_asked)
+
+    def test_two_albums_of_that_name_ask_the_caller(self):
+        st = self._st([
+            {"id": "al1", "name": "Greatest Hits", "artist": "Queen", "year": 1981},
+            {"id": "al3", "name": "Greatest Hits", "artist": "ABBA", "year": 1975}])
+        out = asyncio.run(_tools(st)["subwave_queue_album"](album="Greatest Hits"))
+        self.assertIn("More than one album", out)
+        self.assertIn("ABBA", out)
+        self.assertEqual([], st.blocks_asked)
+
+    def test_the_artist_narrows_a_shared_name(self):
+        st = self._st([
+            {"id": "al1", "name": "Greatest Hits", "artist": "Queen"},
+            {"id": "al3", "name": "Greatest Hits", "artist": "ABBA"}])
+        out = asyncio.run(_tools(st)["subwave_queue_album"](
+            album="Greatest Hits", artist="Queen"))
+        self.assertNotIn("More than one", out)
+        self.assertTrue(st.blocks_asked)
+
+    def test_nothing_by_that_name_walks_the_search(self):
+        st = _Station([_row(1), _row(2)])
+        st.albums_found = {"total": 0, "rows": []}
+        asyncio.run(_tools(st)["subwave_queue_album"](album="Rumours"))
+        self.assertGreater(len(st.searches), 1)
 
 
 class TestQueueingAMix(unittest.TestCase):

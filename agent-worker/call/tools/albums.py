@@ -381,7 +381,7 @@ def build_album_tools(station: StationClient, actions: CallActions) -> list:
     # vocabulary this module owns (_batch_report and friends), so a load-time
     # import each way would be a cycle. Once per call, like the SDK import.
     from .blocks import queue_artist_run, queue_as_block
-    from .shelf import artist_shelf
+    from .shelf import artist_shelf, catalogue_album
 
     @lk_llm.function_tool(name="subwave_queue_album")
     async def queue_album(album: str = "", artist: str = "") -> str:
@@ -413,10 +413,14 @@ def build_album_tools(station: StationClient, actions: CallActions) -> list:
         # stopping there is how the right record two variants later never
         # gets found. The artist-alone variant at the end is the reliable
         # one for a punctuated filed name — see _album_query_variants.
-        group = None
+        # The station's catalogue knows albums BY NAME (#2464), so it is
+        # asked first; the walk runs only when it cannot answer.
+        group = await catalogue_album(station, album, artist)
+        if isinstance(group, str):
+            return group
         groups: list[dict] = []
         read_failed = False
-        for q in _album_query_variants(album, artist):
+        for q in ([] if group else _album_query_variants(album, artist)):
             rows = await _rows_for_query(station, q)
             if rows is None:
                 read_failed = True
