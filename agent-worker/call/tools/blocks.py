@@ -82,10 +82,21 @@ def _empty_why(res: dict, blocked: int) -> str:
     # Not "the library hasn't got them": the 2026-12-04 drill had the DJ turn
     # this sentence into "the station isn't holding any of his records in the
     # library" about an artist with over a hundred tracks on file. An empty
-    # press says what the PRESS found, so the receipt says that much and no
-    # more, and names the honest next step.
-    return ("the station found nothing it could queue just now — that is NOT "
-            "the library saying it has none; a search can still find them")
+    # press says what the PRESS found and no more. This text is also the
+    # caller's refusal card, so it stays a plain fact; the word to the DJ
+    # about the library rides on the artist run's prose (_NOT_THE_LIBRARY).
+    return _NOTHING_QUEUED
+
+
+#: The empty press with no reason of the station's own: the card's words.
+_NOTHING_QUEUED = "the station queued none of them just now"
+
+#: ...and what the DJ alone is told about it, on an ARTIST run only — an album
+#: press had already found its tracks, so "search again" would send the DJ
+#: round to press the same record a second time.
+_NOT_THE_LIBRARY = (" That is NOT the library saying it has none of theirs — "
+                    "don't tell the caller the station lacks this artist; a "
+                    "search can still find their records.")
 
 
 async def queue_as_block(station: StationClient, actions: CallActions,
@@ -209,9 +220,10 @@ async def queue_artist_run(station: StationClient, actions: CallActions,
         # the caller "five tracks of Eminem" (drill against the deployed
         # 1.0.5, 2026-11-28). Nothing went in, so it is a refusal, with
         # whatever reason the station gave for turning the run away.
-        return actions.station_refused(
-            {"error": _empty_why(res, blocked)},
-            f"Nothing by {artist} made it into the queue")
+        why = _empty_why(res, blocked)
+        out = actions.station_refused(
+            {"error": why}, f"Nothing by {artist} made it into the queue")
+        return out + (_NOT_THE_LIBRARY if why == _NOTHING_QUEUED else "")
     actions.note("mix", f"{queued} by {artist}")
     # The handle for "clear those Eminem tracks": the station's block id
     # under the name the caller used, and under the station's own label

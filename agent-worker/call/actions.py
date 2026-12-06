@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import asyncio
 import contextlib
+import contextvars
 import functools
 import inspect
 import json
@@ -12,6 +14,14 @@ import time
 from .background import spawn
 
 log = logging.getLogger("callin.agent")
+
+#: The kinds this one guarded tool call landed, while it runs (see one_copy).
+#: A context variable, not a field: `count` is shared by every tool of the
+#: call, so a parallel sibling's note() moved it and a refused send read as
+#: landed. Each tool call of a parallel group runs in its own task, so each
+#: sees only its own box.
+_LANDED: contextvars.ContextVar[list | None] = contextvars.ContextVar(
+    "talkwave_landed", default=None)
 
 
 class CallActions:
@@ -197,9 +207,12 @@ class CallActions:
         # station repeating one rate-limit answer four times in a burst is
         # one fact, and four identical cards would bury it.
         self._denied: set[tuple[str, str]] = set()
-        # On-air actions this call already took, keyed by tool and arguments
-        # (see one_copy below): one shoutout cannot go out three times.
-        self.sent_once: set[tuple] = set()
+        # On-air actions this call already took, keyed by tool and arguments,
+        # with WHEN each landed (see one_copy below): one shoutout cannot go
+        # out three times. And the ones still being sent, so a sibling of the
+        # same group waits for the real outcome instead of guessing it.
+        self.sent_once: dict[tuple, float] = {}
+        self.in_flight: dict[tuple, asyncio.Future] = {}
 
     # How long a promise keeps the check-in quiet. Capped, because a DJ that
     # promises and never delivers would otherwise buy silence for the rest of
@@ -309,10 +322,22 @@ class CallActions:
         return (f"{said}: {err}. Tell the caller plainly — "
                 "do not claim it worked.")
 
+    def forget_sent(self, kind: str) -> None:
+        """Let an on-air action of `kind` go out again — its effect was undone.
+
+        A cancelled takeover is the case: "put jazz back on" after "cancel
+        it" is a new ask, and the once-per-call key would otherwise answer it
+        as ALREADY pinned with nothing pinned at all (review, 2026-12-05)."""
+        self.sent_once = {k: t for k, t in self.sent_once.items()
+                          if k[0] != kind}
+
     def note(self, kind: str, detail: str = "") -> None:
         # Something landed, so whatever was promised is no longer outstanding.
         self.promised_at = 0.0
         self.count += 1
+        landed = _LANDED.get()
+        if landed is not None:
+            landed.append(kind)
         icon, label = self.LABELS.get(kind, ("✅", "Action completed"))
         log.info("caller action %d/%s: %s — %s", self.count, self.limit or "∞", kind, detail)
         self.taken.append((kind, detail))
@@ -420,8 +445,21 @@ _ALREADY = {
     "takeover": "That show is ALREADY pinned from this call",
 }
 
+#: ...and when the copy it waited on did NOT land. Never "already": the
+#: sibling's own result carries the station's reason, and that is the answer.
+_TRIED = ("That same action was just tried in this same breath and did NOT go "
+          "out — its own result says why. Nothing was sent again and no action "
+          "was spent. Tell the caller plainly; do not claim it went out.")
 
-def one_copy(actions: CallActions, kind: str, *fields: str):
+
+def _already(kind: str) -> str:
+    return (_ALREADY.get(kind, "That ALREADY went out from this call")
+            + " — nothing was sent again and no action was spent. "
+            "Don't repeat it; if they ask, it's done.")
+
+
+def one_copy(actions: CallActions, kind: str, *fields: str,
+             window: float | None = None):
     """One copy of an identical on-air action per call, with its slot held.
 
     The 2026-12-04 drill against the deployed 1.0.7: asked for one shoutout,
@@ -434,34 +472,59 @@ def one_copy(actions: CallActions, kind: str, *fields: str):
     twice and a group the provider fans out all arrive at this one line.
 
     `fields` name the arguments that make two calls "the same" (a line's
-    words, a show and its window). The limit is checked HERE — inside the
-    held slot a tool's own check would count itself — and a key whose action
-    did not land is released, so a failed send can be tried again.
+    words, a show and its window). `window` is how long a landed key holds,
+    in seconds; None holds it for the call. A key with only a NAME in it (a
+    segment, a beat) needs a window: a second dedication for someone else, or
+    the weather asked for again later, is a new ask with the same name.
+
+    The order is the review's (2026-12-05), and each step is there for a
+    reason it found:
+
+      * a copy still IN FLIGHT is waited on, and its real outcome answers the
+        duplicate — "already with the booth" said before the station answered
+        was a lie whenever the station then refused;
+      * a duplicate is answered before the limit is consulted, so an exact
+        repeat at the cap is "already done", not a CALL LIMIT card;
+      * whether THIS call landed is read from its own note()s (_LANDED), not
+        the shared count a parallel sibling also moves;
+      * the limit is checked HERE — inside the held slot a tool's own check
+        would count itself.
     """
     def deco(fn):
         sig = inspect.signature(fn)
 
         @functools.wraps(fn)
         async def wrapper(*args, **kwargs):
-            if actions.at_limit():
-                return actions.refusal()
             bound = sig.bind(*args, **kwargs)
             bound.apply_defaults()
             key = (kind,) + tuple(
                 " ".join(str(bound.arguments.get(f, "")).casefold().split())
                 for f in fields)
-            if key in actions.sent_once:
-                return (_ALREADY.get(kind, "That ALREADY went out from this call")
-                        + " — nothing was sent again and no action was spent. "
-                        "Don't repeat it; if they ask, it's done.")
-            actions.sent_once.add(key)
-            before = actions.count
+            flight = actions.in_flight.get(key)
+            if flight is not None:
+                # Shielded: a cancelled waiter must not cancel the future the
+                # sender and every other waiter are reading.
+                landed = await asyncio.shield(flight)
+                return _already(kind) if landed else _TRIED
+            sent = actions.sent_once.get(key)
+            if sent is not None and (window is None
+                                     or time.monotonic() - sent < window):
+                return _already(kind)
+            if actions.at_limit():
+                return actions.refusal()
+            flight = asyncio.get_running_loop().create_future()
+            actions.in_flight[key] = flight
+            box: list = []
+            token = _LANDED.set(box)
             try:
                 with actions.claim():
                     return await fn(*bound.args, **bound.kwargs)
             finally:
-                if actions.count == before:
-                    actions.sent_once.discard(key)
+                _LANDED.reset(token)
+                actions.in_flight.pop(key, None)
+                if box:
+                    actions.sent_once[key] = time.monotonic()
+                if not flight.done():
+                    flight.set_result(bool(box))
         return wrapper
     return deco
-

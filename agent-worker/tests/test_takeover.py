@@ -218,6 +218,28 @@ class TestCancellingATakeover(unittest.TestCase):
         self.assertIn("Nothing is pinned", out)
         self.assertNotIn("Done", out)
 
+    def test_a_cancelled_show_can_be_put_back_on(self):
+        # "Put the late show on" - "cancel it" - "no, put it back on": the
+        # once-per-call key held the first pin after the cancel undid it, and
+        # the third ask came back ALREADY pinned with nothing pinned at all
+        # (review of 1.0.8, 2026-12-05).
+        station = _Station()
+        actions = CallActions(5)
+        tools = {t.info.name: t for t in build_on_air_tools(
+            {"allow_takeover": True}, station, actions, _Guard(),
+            guarded=False)}
+        pin = tools["subwave_takeover_show"]
+        asyncio.run(pin(show="The Late Show"))
+        self.assertIn("ALREADY pinned",
+                      asyncio.run(pin(show="The Late Show")),
+                      "a repeat while it is pinned is still answered as done")
+        asyncio.run(tools["subwave_cancel_takeover"]())
+        station.pinned = None
+        out = asyncio.run(pin(show="The Late Show"))
+        self.assertNotIn("ALREADY", out)
+        self.assertEqual(("s-late", 60), station.pinned)
+        self.assertEqual(3, actions.count, "pin, cancel, pin again")
+
     def test_a_refusal_is_never_reported_as_success(self):
         station = _Station(ok=False, error="nope")
         out = asyncio.run(_tools(station)["subwave_cancel_takeover"]())

@@ -1182,6 +1182,27 @@ class TestARunByOneArtistIsOnePress(unittest.TestCase):
         _, _, _, out = self._run(slow, artist="Eminem", count=5)
         self.assertIn("Queued 5 track(s) by Eminem", out)
 
+    def test_an_empty_run_tells_the_dj_not_the_caller_about_the_library(self):
+        # The 2026-12-04 drill had the DJ tell a caller the station held none
+        # of an artist with a hundred tracks on file, off an empty press. The
+        # DJ is told that is not the library talking; the caller's refusal
+        # card, which shows the same reason, says only what the press did
+        # (review, 2026-12-05: the DJ's instruction was on the card).
+        from call.actions import CallActions
+
+        st = _Station([_row(1, artist="Eminem")])
+        st.block = dict(self.BLOCK, queued=0, blockId=None)
+        actions = CallActions(5)
+        cards = []
+        actions.on_note = cards.append
+        out = asyncio.run(_tools(st, actions)["subwave_queue_mix"](
+            artist="Eminem"))
+        self.assertIn("NOT the library saying it has none", out)
+        refused = [c for c in cards if c.get("kind") == "refused"]
+        self.assertEqual(1, len(refused))
+        self.assertEqual("the station queued none of them just now",
+                         refused[0]["detail"])
+
     def test_a_station_without_the_route_sends_the_dj_back_to_picks(self):
         st, actions, _, out = self._run(None, artist="Eminem")
         self.assertIn("cannot line up a run by Eminem in one press", out)

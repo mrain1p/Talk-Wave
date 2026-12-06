@@ -4,6 +4,16 @@ Release notes for operators. One entry per release to `main`; work in flight on
 `dev` sits under Unreleased until then, and the version bumps once at release
 (the full commit-by-commit detail is in git history).
 
+## 1.0.9
+
+A review of 1.0.8's one-shoutout fix, which could still claim things that hadn't happened.
+
+- **"Already done" only when it was.** A repeat of a shoutout still being sent now waits for the real answer, so a line the station turned down is never reported as on air.
+- **A cancelled show can go back on.** "Cancel it" followed by "actually, put it back" now pins the show again instead of claiming it's already pinned.
+- **A segment can run twice in one call.** A second dedication, or the weather asked for again later, runs. Only a quick repeat counts as a duplicate.
+- **More promises to search are noticed**, such as "Okay, looking that up now" and "I'm looking it up", so the DJ follows through on them.
+- **Cleaner refusal cards.** An empty artist run's card just says nothing was queued, and a repeat at the call's limit no longer shows the limit card.
+
 ## 1.0.8
 
 Fixes from a full drill of the DJ against 1.0.7.
