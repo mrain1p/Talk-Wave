@@ -20,6 +20,14 @@ log = logging.getLogger("callin.agent")
 
 
 
+# How long a segment or beat, keyed by its NAME alone, counts as already sent.
+# Long enough to swallow a parallel group and the nudge-driven repeat a turn
+# later (seconds apart on the 2026-12-04 drill); short enough that a second
+# dedication for someone else, or the weather asked for again, still runs —
+# the name is the same, the ask is not (review, 2026-12-05).
+ONE_COPY_NAMED_SECS = 90.0
+
+
 def build_on_air_tools(
     cfg: dict,
     station: StationClient,
@@ -168,7 +176,7 @@ def build_on_air_tools(
         gated = {str(k): str(v) for k, v in (switched_off or {}).items()}
 
         @lk_llm.function_tool(name="subwave_run_skill")
-        @one_copy(actions, "skill", "name")
+        @one_copy(actions, "skill", "name", window=ONE_COPY_NAMED_SECS)
         async def run_skill(name: str) -> str:
             """Run one of the station's own segments on air by name — for
             example weather, news, dedication, shoutout, storytime."""
@@ -258,7 +266,7 @@ def build_on_air_tools(
 
     if cfg.get("allow_dj_segment"):
         @lk_llm.function_tool(name="subwave_dj_segment")
-        @one_copy(actions, "segment", "type")
+        @one_copy(actions, "segment", "type", window=ONE_COPY_NAMED_SECS)
         async def dj_segment(type: str) -> str:
             """Fire one of the station's scripted beats on air: station-id,
             hourly, link, banter, or a programme-intro/feature/outro. A caller
@@ -482,6 +490,8 @@ def build_on_air_tools(
             if not result.get("ok"):
                 return actions.station_refused(result, "That didn't cancel")
             actions.note("takeover lifted", "back to the weekly schedule")
+            # Undone, so the same pin is a new ask again, not ALREADY pinned.
+            actions.forget_sent("takeover")
             return (
                 "Done — the takeover is off and the weekly schedule is back. Like "
                 "the pin itself, it lands at the end of the current record rather "

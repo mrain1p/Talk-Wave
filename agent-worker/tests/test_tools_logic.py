@@ -1959,9 +1959,17 @@ class TestAnObligationBelongsToTheCallerNotTheDJsWording(unittest.TestCase):
             "I've been looking at the racks and I haven't got a way to do it.",
         ):
             self.assertFalse(PROMISES_ACTION.search(talk), talk)
+        # Each with no OTHER trigger word in it ("one moment" used to carry
+        # the sentence-opening case, so that branch was never tested), and
+        # the review of 2026-12-05's misses: a comma or a dash before it, and
+        # a pronoun before "up".
         for search in ("I'm looking through the racks now.",
-                       "Looking for it now, one moment.",
-                       "Just looking at the queue for you."):
+                       "Looking through the racks for it.",
+                       "Just looking at the queue for you.",
+                       "Okay, looking that up for you now.",
+                       "Sure \u2014 looking for it.",
+                       "Sure - looking for it.",
+                       "I'm looking it up now."):
             self.assertTrue(PROMISES_ACTION.search(search), search)
 
     def test_nothing_owed_means_nothing_to_nudge(self):
@@ -2792,3 +2800,92 @@ class TestAnOnAirActionGoesOutOnce(unittest.TestCase):
         asyncio.run(announce(message="Shoutout to Ana"))
         self.assertEqual(2, len(station.said))
         self.assertEqual(0, actions.count)
+
+    # The review of 1.0.8 (2026-12-05) found four ways the guard above could
+    # tell the DJ "it's done" with nothing on air, or refuse a real ask.
+
+    def test_a_duplicate_waits_for_a_refused_first_copy_and_is_not_done(self):
+        # The sibling used to be told "ALREADY with the booth" before the
+        # station had answered the first copy, which it then refused.
+        announce, station, actions = self._tools(ok=False)
+
+        async def group():
+            return await asyncio.gather(*(announce(message="Shoutout to Ana")
+                                          for _ in range(2)))
+
+        outs = asyncio.run(group())
+        self.assertEqual(1, len(station.said), "still sent only once")
+        self.assertEqual(0, actions.count)
+        for out in outs:
+            self.assertNotIn("ALREADY", out)
+        self.assertEqual(1, sum("did NOT go out" in o for o in outs))
+
+    def test_a_siblings_success_does_not_make_a_refusal_count_as_sent(self):
+        # Landing was read off the shared count, so a queue that landed while
+        # a refused announcement was in flight kept its key, and every retry
+        # was answered as already with the booth.
+        announce, station, actions = self._tools(ok=False)
+
+        async def sibling():
+            await asyncio.sleep(0)
+            actions.note("queue", "something else")
+
+        async def group():
+            await asyncio.gather(announce(message="Shoutout to Ana"), sibling())
+
+        asyncio.run(group())
+        out = asyncio.run(announce(message="Shoutout to Ana"))
+        self.assertNotIn("ALREADY", out)
+        self.assertEqual(2, len(station.said), "the retry was really sent")
+
+    def test_a_repeat_at_the_limit_is_already_done_not_a_limit_card(self):
+        announce, station, actions = self._tools(limit=1)
+        cards = []
+        actions.on_note = cards.append
+
+        async def group():
+            return await asyncio.gather(*(announce(message="Shoutout to Ana")
+                                          for _ in range(3)))
+
+        outs = asyncio.run(group())
+        self.assertEqual(["Shoutout to Ana"], station.said)
+        self.assertEqual(2, sum("ALREADY with the booth" in o for o in outs))
+        self.assertFalse([c for c in cards if c.get("kind") == "limit"],
+                         "a repeat is not the caller hitting the cap")
+
+    def test_a_segment_by_the_same_name_runs_again_later(self):
+        # A segment is keyed by its NAME alone, so holding it for the whole
+        # call refused a second dedication for someone else as already gone.
+        # A repeat inside the window is still one copy.
+        from call.actions import CallActions
+        from call.tools import build_on_air_tools
+        from call.tools.broadcast import ONE_COPY_NAMED_SECS
+
+        class _Station:
+            def __init__(self):
+                self.ran = []
+
+            async def run_skill(self, name):
+                self.ran.append(name)
+                return {"ok": True, "spoken": "for your mum"}
+
+        class _Guard:
+            def mark_on_air(self, secs=25.0, spoken=""):
+                pass
+
+            def mark_pending_air(self, spoken=""):
+                pass
+
+        station, actions = _Station(), CallActions(5)
+        built = build_on_air_tools({"allow_skills": True}, station, actions,
+                                   _Guard(), guarded=False,
+                                   skills=["dedication"])
+        run = {t.info.name: t for t in built}["subwave_run_skill"]
+        asyncio.run(run(name="dedication"))
+        self.assertIn("ALREADY", asyncio.run(run(name="dedication")))
+        self.assertEqual(1, len(station.ran))
+        # Age the landed key past the window, as a few minutes of call would.
+        for key in actions.sent_once:
+            actions.sent_once[key] -= ONE_COPY_NAMED_SECS + 1
+        self.assertNotIn("ALREADY", asyncio.run(run(name="dedication")))
+        self.assertEqual(2, len(station.ran))

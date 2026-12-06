@@ -4,6 +4,13 @@ Release notes for operators. One entry per release to `main`; work in flight on
 `dev` sits under Unreleased until then, and the version bumps once at release
 (the full commit-by-commit detail is in git history).
 
+## Unreleased
+
+- **"Already done" only when it was.** A shoutout sent twice at once was answered "already with the booth" before the station had replied, even when the station then turned it down. A repeat now waits for the first copy and gets the real answer. A refused line no longer counts as sent just because something else landed at the same moment.
+- **A cancelled show can go back on**, and a segment such as a dedication or the weather can run again later in the call. The once-per-call rule now only catches a repeat a minute or so after the first.
+- **More promises to search are caught**: "Okay, looking that up now", "Sure — looking for it" and "I'm looking it up".
+- An exact repeat at the call's action limit is answered as already done, with no limit card. The caller's card for an empty artist run now just says nothing was queued.
+
 ## 1.0.8
 
 Fixes from a full drill of the DJ against 1.0.7.

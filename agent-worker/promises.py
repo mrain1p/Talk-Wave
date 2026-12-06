@@ -67,9 +67,16 @@ PROMISES_ACTION = re.compile(
     # into a song request the caller never asked for. So the subject is the
     # DJ in the present ("I'm / just / still / now looking"), or the sentence
     # opens on it, and the object is a place to look.
+    #
+    # "Opens" includes after a comma or a dash, and the object may be a
+    # pronoun before "up": the review of 2026-12-05 found "Okay, looking that
+    # up now", "Sure — looking for it" and "I'm looking it up" all slipped the
+    # first cut, and each is the DJ promising a search it then owes.
     r"(?:i'?m|i am|i'?ll be|just|still|now) looking "
-    r"(?:for|through|into|up|around|over|at (?:the|your|what|it|that|those|this))|"
-    r"(?:^|(?<=[.!?]\s))looking (?:for|through|into|up|around)|"
+    r"(?:for|through|into|up|around|over|(?:it|that|them|those) up|"
+    r"at (?:the|your|what|it|that|those|this))|"
+    r"(?:^|(?<=[.!?,;:]\s)|(?<=[—–]\s)|(?<=[—–])|(?<=\s-\s))"
+    r"looking (?:for|through|into|up|around|(?:it|that|them|those) up)|"
     r"digging|sending|queueing|queuing|getting that|"
     r"pulling up|have a look|dig out|dig through|"
     # The present participle of an action already under way, which reads to a
