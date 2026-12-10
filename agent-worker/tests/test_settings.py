@@ -1990,6 +1990,17 @@ class TestTheDriftToolReadsTheStationsProviders(unittest.TestCase):
         station, mine = tool.check_llm_providers({"schemas/providers.ts": self.PROVIDERS_TS})
         self.assertEqual(station, mine)
 
+    def test_a_tool_only_mentioned_in_prose_is_not_a_station_tool(self):
+        # 2026-12-08: #2520's `before` description names "subwave_queue",
+        # which the station never registers; the tool reported it as drift.
+        tool = self._tool()
+        ts = (
+            'server.registerTool(\n    "subwave_now_playing",\n    {}\n  );\n'
+            'const X = z.string().describe("a qid (from subwave_queue rows)");\n'
+        )
+        station, _mine = tool.check_mcp_tools({"mcp/tools.ts": ts})
+        self.assertEqual(["subwave_now_playing"], station)
+
 
 class TestTheOperatorCanKeepLyricsOffTheCard(_TempStores):
     """The operator's ask, 2026-11-27: lyrics on the player must be something

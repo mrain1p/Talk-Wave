@@ -181,7 +181,11 @@ def check_tts_engines(src: dict) -> tuple[list, list]:
 
 
 def check_mcp_tools(src: dict) -> tuple[list, list]:
-    station = sorted(set(re.findall(r"subwave_[a-z_]+", src["mcp/tools.ts"])))
+    # Only the names handed to registerTool. Any `subwave_*` word used to count,
+    # so a tool merely MENTIONED in a description ("from subwave_queue's
+    # upcoming rows", #2520, a tool that does not exist) read as new drift.
+    station = sorted(set(re.findall(r"""registerTool\(\s*["'](subwave_[a-z_]+)["']""",
+                                    src["mcp/tools.ts"])))
     mine = sorted(set(re.findall(r"subwave_[a-z_]+",
                                  worker("call/tools/registry.py"))))
     # Ours is a superset by design: most of the DJ's actions are admin REST
