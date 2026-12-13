@@ -198,6 +198,10 @@ class CallActions:
         # "did my request go in?" without the model ever having been shown
         # an id — the request wrapper keeps ids out of its return on purpose.
         self.last_request_id = ""
+        # {id, title} of the last single record THIS call put in the queue
+        # (a request the station placed, or an exact queue), so a dedication
+        # can be placed at the change into it (call/tools/placed.py).
+        self.last_queued: dict | None = None
         # Whether the "call limit reached" card has gone out. Once per call:
         # the 2026-08-19 chat hit the cap four times in twenty seconds, and
         # four identical warnings would bury the one that matters.
@@ -219,6 +223,16 @@ class CallActions:
     # the call — and a caller sitting in nothing is worse off than one asked a
     # slightly rude question.
     PROMISE_PATIENCE_SECS = 45.0
+
+    def remember_queued(self, track: dict | None, position=0) -> None:
+        """Note the single record this call just put in the queue, for a
+        dedication placed before it. Only a NEW entry with an id counts: a
+        receipt with no queue position ('standing') added nothing."""
+        track = track if isinstance(track, dict) else {}
+        if position is None or not track.get("id"):
+            return
+        self.last_queued = {"id": str(track["id"]),
+                            "title": str(track.get("title") or "")}
 
     def promise_made(self) -> None:
         """The DJ told the caller it was about to do something."""

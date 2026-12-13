@@ -490,6 +490,10 @@ from tests.test_station import (  # noqa: F401
     TestTheGenreShelvesTheStationComputesItself,
     TestTheNeverPlayWrites,
 )
+from tests.test_placed_lines import (  # noqa: F401
+    TestADedicationWaitsForTheCallersSong,
+    TestTheStationClientPlacesALine,
+)
 from tests.test_tools_logic import (  # noqa: F401
     TestOnlyThisDJsSegmentsCanBeRun,
     TestTheStationsOwnSkillGatesHoldOnTheCallLine,

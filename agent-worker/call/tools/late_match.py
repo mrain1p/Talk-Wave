@@ -58,6 +58,10 @@ def _already_named(session, title: str) -> bool:
     return False
 
 
+def _ignore(*_a) -> None:
+    """remember_queued for a caller with no CallActions (tests, chat)."""
+
+
 async def _surface_late_match(
     station: StationClient, rid: str, get_session=None, air=None, record=None,
     delays=None, actions=None,
@@ -117,6 +121,7 @@ async def _surface_late_match(
             )
         return
 
+    getattr(actions, "remember_queued", _ignore)(track, position)
     if record:
         record.tool("subwave_request_song",
                     f"matched after the tool returned: {_fmt_track(track)}")

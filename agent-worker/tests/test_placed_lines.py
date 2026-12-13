@@ -1,0 +1,196 @@
+"""A dedication placed at the change into the caller's own record.
+
+SUB/WAVE 1.36 (#2520): `/dj/say` with `before` (a queued row's qid) waits in
+the queue and airs as that track starts. Before it, "play Easy for my mum"
+put the shoutout on air at once, minutes ahead of the song it was for.
+"""
+from __future__ import annotations
+
+import os
+
+os.environ.setdefault("LOG_TO_FILE", "0")
+
+import asyncio
+import unittest
+
+
+class _Guard:
+    def __init__(self):
+        self.held = []
+
+    def mark_on_air(self, secs=None, spoken=""):
+        self.held.append(secs)
+
+    def mark_pending_air(self, spoken=""):
+        pass
+
+    async def wait_until_clear(self, timeout=None):
+        return 0.0
+
+
+class _Station:
+    """1.36 when rows carry a qid; 1.35 when they don't."""
+
+    def __init__(self, rows=None, refuse: str = ""):
+        self.rows = rows if rows is not None else []
+        self.refuse = refuse
+        self.said = []
+
+    async def state(self):
+        return {"current": None, "upcoming": list(self.rows)}
+
+    async def dj_say(self, message, mode="styled", kind="callin", before=""):
+        self.said.append((message, before))
+        if before and self.refuse:
+            return {"ok": False, "placement_refused": True,
+                    "reason": self.refuse, "error": "nope"}
+        if before:
+            return {"ok": True, "spoken": message,
+                    "placed": {"id": "pl1", "before": before, "durationSec": 6.2}}
+        return {"ok": True, "spoken": message}
+
+
+def _announce(station, queued=None):
+    from call.actions import CallActions
+    from call.tools.broadcast import build_on_air_tools
+
+    actions, guard = CallActions(5), _Guard()
+    actions.last_queued = queued
+    built = build_on_air_tools({"allow_announcements": True}, station,
+                               actions, guard, guarded=True)
+    return {t.info.name: t for t in built}["subwave_dj_announce"], actions, guard
+
+
+_ROWS = [{"qid": "q-other", "subsonic_id": "t9", "title": "Other"},
+         {"qid": "q-easy", "subsonic_id": "t1", "title": "Easy"}]
+
+
+class TestADedicationWaitsForTheCallersSong(unittest.TestCase):
+
+    def test_it_is_held_for_the_row_this_call_queued(self):
+        station = _Station(_ROWS)
+        tool, actions, guard = _announce(station, {"id": "t1", "title": "Easy"})
+        out = asyncio.run(tool(message="For Mum", before_their_record=True))
+        self.assertEqual([("For Mum", "q-easy")], station.said)
+        self.assertIn("airs as \"Easy\" starts", out)
+        self.assertIn("NOT now", out)
+        # Nothing is on air yet, so the floor is NOT held.
+        self.assertEqual([], guard.held)
+        self.assertEqual(1, actions.count)
+
+    def test_without_the_flag_it_airs_now_as_ever(self):
+        station = _Station(_ROWS)
+        tool, _, guard = _announce(station, {"id": "t1", "title": "Easy"})
+        asyncio.run(tool(message="Shoutout to Ana"))
+        self.assertEqual([("Shoutout to Ana", "")], station.said)
+        self.assertEqual(1, len(guard.held))
+
+    def test_a_station_without_qids_is_never_sent_before(self):
+        # 1.35 ignores `before` and would air the line at once: the qid's
+        # absence on /state is the capability test, so nothing is sent with it.
+        station = _Station([{"subsonic_id": "t1", "title": "Easy"}])
+        tool, _, _ = _announce(station, {"id": "t1", "title": "Easy"})
+        out = asyncio.run(tool(message="For Mum", before_their_record=True))
+        self.assertEqual([("For Mum", "")], station.said)
+        self.assertIn("went out now instead of with their song", out)
+
+    def test_a_refused_placement_airs_now_and_says_why(self):
+        station = _Station(_ROWS, refuse="airing")
+        tool, _, guard = _announce(station, {"id": "t1", "title": "Easy"})
+        out = asyncio.run(tool(message="For Mum", before_their_record=True))
+        self.assertEqual([("For Mum", "q-easy"), ("For Mum", "")], station.said)
+        self.assertIn("already started", out)
+        self.assertEqual(1, len(guard.held))
+
+    def test_it_waits_for_a_request_sent_in_the_same_turn(self):
+        # The model sends the request and the dedication as one parallel
+        # group: the line arrives before the receipt says what was queued.
+        from call.actions import CallActions
+        from call.tools.placed import caller_record_row
+
+        actions = CallActions(5)
+
+        async def both():
+            async def receipt():
+                await asyncio.sleep(0.01)
+                actions.last_queued = {"id": "t1", "title": "Easy"}
+            asyncio.get_running_loop().create_task(receipt())
+            return await caller_record_row(_Station(_ROWS), actions,
+                                           waits=(0.02, 0.02))
+        self.assertEqual(("q-easy", "Easy", ""), asyncio.run(both()))
+
+    def test_only_a_new_queue_entry_is_remembered(self):
+        # A 'standing' receipt (no position) added nothing; the line must not
+        # be placed before a copy someone else queued.
+        from call.actions import CallActions
+
+        actions = CallActions(5)
+        actions.remember_queued({"id": "t1", "title": "Easy"}, None)
+        self.assertIsNone(actions.last_queued)
+        actions.remember_queued({"title": "no id"})
+        self.assertIsNone(actions.last_queued)
+        actions.remember_queued({"id": "t1", "title": "Easy"}, 3)
+        self.assertEqual({"id": "t1", "title": "Easy"}, actions.last_queued)
+
+    def test_nothing_queued_by_this_call_is_said_plainly(self):
+        from call.actions import CallActions
+        from call.tools.placed import caller_record_row
+
+        qid, _, why = asyncio.run(caller_record_row(
+            _Station(_ROWS), CallActions(5), waits=()))
+        self.assertEqual("", qid)
+        self.assertIn("nothing from this call", why)
+
+
+class TestTheStationClientPlacesALine(unittest.TestCase):
+    """`before` reaches the body only when given, and a 409 is a refusal
+    with the station's reason, not an exception."""
+
+    def _client(self, status, body):
+        import httpx
+        from station import StationClient
+
+        seen = {}
+
+        def handler(request):
+            import json
+            seen["body"] = json.loads(request.content)
+            return httpx.Response(status, json=body)
+
+        c = StationClient(base_url="http://station.test")
+        c._client = httpx.AsyncClient(base_url="http://station.test/api",
+                                      transport=httpx.MockTransport(handler))
+        return c, seen
+
+    def _say(self, status, body, before):
+        import station_config
+        orig = station_config.admin_credentials
+        station_config.admin_credentials = lambda: ("admin", "pw")
+        try:
+            c, seen = self._client(status, body)
+            out = asyncio.run(c.dj_say("For Mum", before=before))
+        finally:
+            station_config.admin_credentials = orig
+        return out, seen["body"]
+
+    def test_before_rides_the_body(self):
+        out, body = self._say(200, {"ok": True, "spoken": "x",
+                                    "placed": {"id": "p", "before": "q1"}}, "q1")
+        self.assertEqual("q1", body["before"])
+        self.assertTrue(out["ok"])
+        self.assertEqual("q1", out["placed"]["before"])
+
+    def test_no_before_no_field(self):
+        _, body = self._say(200, {"ok": True, "spoken": "x"}, "")
+        self.assertNotIn("before", body)
+
+    def test_a_409_is_a_placement_refusal(self):
+        out, _ = self._say(409, {"error": "that track has started",
+                                 "reason": "airing"}, "q1")
+        self.assertFalse(out["ok"])
+        self.assertTrue(out["placement_refused"])
+        self.assertEqual("airing", out["reason"])
+
+
+if __name__ == "__main__":
+    unittest.main()

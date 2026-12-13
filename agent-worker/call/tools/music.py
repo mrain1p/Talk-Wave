@@ -637,6 +637,7 @@ def build_library_tools(cfg: dict, station: StationClient, actions: CallActions,
                 # The refusal as a CARD as well as a receipt: the caller sees
                 return actions.station_refused(res, "That didn't go into the queue") + " The caller has been shown the station's refusal on a card, so the reason is already public."
             actions.queued_ids.add(str(id))
+            actions.remember_queued({"id": id, "title": title})
             actions.note("request", _fmt_track({"title": title, "artist": artist}))
             return (
                 f"\"{title}\" is in the queue — that exact recording, no stand-in. It "
@@ -804,6 +805,7 @@ def build_library_tools(cfg: dict, station: StationClient, actions: CallActions,
                     )
                 if verdict == "queued":
                     actions.note("request", _fmt_track(track))
+                    actions.remember_queued(track)
                     note = outcome_note(st)
                     out = (
                         f"Added to the queue: {_fmt_track(track)}. "

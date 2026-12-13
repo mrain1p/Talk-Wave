@@ -40,6 +40,32 @@ def _window(asked: int) -> tuple[int, str]:
     return got, said
 
 
+def _warned(result: dict) -> str:
+    """The station's `warnings` on a steer it accepted, as what the DJ must
+    not promise (SUB/WAVE 1.36, routes/steer.ts). The one that changes the
+    truth most: a station out of Auto (#2473's Assist or Manual) queues the
+    steer's opening tracks and then picks NOTHING, so "for the next hour" is
+    five records and silence on the lean until the operator puts it back.
+    The others ("fewer than 3 tracks", relaxed artist spacing) are relayed
+    in the station's own words."""
+    said = [" ".join(str(w).split()) for w in (result.get("warnings") or [])
+            if str(w or "").strip()]
+    if not said:
+        return ""
+    out = []
+    if any("not in auto" in w.casefold() for w in said):
+        out.append(" BUT the station is not on automatic right now, so after "
+                   "those opening tracks it picks nothing more in that "
+                   "direction until the operator switches it back. Don't "
+                   "promise the whole stretch — say it's leaned for the next "
+                   "few records.")
+    rest = [w for w in said if "not in auto" not in w.casefold()]
+    if rest:
+        out.append(" The station also warned: " + "; ".join(rest)[:240]
+                   + ". Mention it only if it changes what they'll hear.")
+    return "".join(out)
+
+
 def _no_steer_here(actions: CallActions) -> str:
     # Not a failure and not the caller's fault: this station runs a release
     # without the control. "That didn't work" sends the DJ round again.
@@ -151,7 +177,8 @@ def build_steer_tools(cfg: dict, station: StationClient,
                  if was_pinned else "")
         return (
             f"Done — the station is steered toward \"{lean}\" {how_long}, "
-            f"then it lets go by itself.{corrected}{opening}{ended} It takes "
+            f"then it lets go by itself.{corrected}{opening}{_warned(result)}"
+            f"{ended} It takes "
             "hold at the end of the record playing now, not this second, so "
             "don't say it has already changed. Everyone listening is affected, "
             "and it keeps running after this call — say so in your own words, "

@@ -1,9 +1,10 @@
 {
-  "sha": "9e31cc21fdd379f7c3072e7c95a27baf871fa2cd",
-  "date": "2026-11-30T10:40:42Z",
+  "sha": "8601d8a580789858807547c9e5163a22582b5461",
+  "date": "2026-12-12T21:33:48Z",
   "drifted": 0,
   "catalog": [
     "DELETE /dj/queue/block/:p",
+    "GET /alexa/connection",
     "GET /cover/:p",
     "GET /dj",
     "GET /dj/playlists",
@@ -33,6 +34,7 @@
     "GET /similar-tracks",
     "GET /state",
     "GET /stats",
+    "POST /alexa/connection/test",
     "POST /dj/queue-block",
     "POST /dj/queue-track",
     "POST /dj/refresh-playlist",

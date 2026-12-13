@@ -687,6 +687,30 @@ class TestSteeringTheStation(unittest.TestCase):
         self.assertIn(str(StationClient.STEER_MAX_MINUTES), out)
         self.assertIn("Say the real number", out)
 
+    def test_a_station_out_of_auto_is_not_promised_the_whole_stretch(self):
+        # SUB/WAVE 1.36 (#2473 station mode): out of Auto the station queues
+        # the steer's opening tracks and then picks nothing, and says so in
+        # `warnings`. "Steered for the next hour" would be five records.
+        station = _SteerStation()
+
+        async def warned(**_kw):
+            return {"ok": True, "queued": 5, "warnings": [
+                "the station is not in Auto: nothing is picked after the "
+                "opening tracks until it is", "fewer than 3 tracks: it will "
+                "loop freely"]}
+        station.steer = warned
+        tools, _ = _steer_tools(station)
+        out = asyncio.run(tools["subwave_steer"](direction="mellow"))
+        self.assertIn("not on automatic", out)
+        self.assertIn("Don't promise the whole stretch", out)
+        self.assertIn("fewer than 3 tracks", out)
+
+    def test_a_steer_with_no_warnings_says_nothing_extra(self):
+        tools, _ = _steer_tools(_SteerStation())
+        out = asyncio.run(tools["subwave_steer"](direction="mellow"))
+        self.assertNotIn("automatic", out)
+        self.assertNotIn("also warned", out)
+
     def test_until_the_schedule_changes_sends_no_minutes(self):
         station = _SteerStation()
         tools, _ = _steer_tools(station)

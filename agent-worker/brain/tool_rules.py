@@ -652,7 +652,9 @@ Use your tools mid-conversation, the way a DJ works while talking:
     if cfg.get("allow_announcements") and on("tool_actions"):
         parts.append("""\
 - **Put things on air** — shoutouts, dedications, a good bit. Hand the on-air
-  DJ a finished line in your voice and tell the caller you're passing it on.""")
+  DJ a finished line in your voice and tell the caller you're passing it on.
+  A dedication that goes WITH the song this caller just asked for:
+  `before_their_record=True`, and it airs as their song starts, not now.""")
     offer = offer_rule(cfg).rstrip() if on("tool_actions") else ""
     if offer:
         parts.append(offer)

@@ -14,6 +14,7 @@ from station import StationClient, booth_spoken_text
 
 from ..actions import CallActions, one_copy
 from ..air import OnAirGuard, speaking_secs
+from .placed import caller_record_row, placed_reply, refused_why
 from .shows import match_show, _show_miss
 
 log = logging.getLogger("callin.agent")
@@ -121,15 +122,40 @@ def build_on_air_tools(
     if cfg.get("allow_announcements"):
         @lk_llm.function_tool(name="subwave_dj_announce")
         @one_copy(actions, "announce", "message")
-        async def announce(message: str, mode: str = "styled") -> str:
+        async def announce(message: str, mode: str = "styled",
+                           before_their_record: bool = False) -> str:
             """Put a short line on air, read by the on-air DJ in its own voice.
             Use for shoutouts, dedications, or anything from the call worth
-            sharing with listeners. Write names and titles in their
-            established Latin form (Ulfuls, Jay Chou) — the booth's voice
-            does not read Han, kana or Hangul: those characters are dropped
-            from the aired audio, not spoken."""
+            sharing with listeners. Pass `before_their_record=True` for a
+            dedication that goes WITH the record this call just queued: it
+            is held and airs as that song starts, not now. Write names and
+            titles in their established Latin form (Ulfuls, Jay Chou) — the
+            booth's voice does not read Han, kana or Hangul: those characters
+            are dropped from the aired audio, not spoken."""
+            missed = ""
+            if before_their_record:
+                qid, title, why = await caller_record_row(station, actions)
+                if qid:
+                    result = await station.dj_say(message, mode=mode,
+                                                  kind="callin", before=qid)
+                    if result.get("ok") and result.get("placed"):
+                        actions.note("announcement",
+                                     f"{message[:100]} (before {title[:40]})")
+                        return placed_reply(title, result)
+                    if result.get("ok"):
+                        # Accepted but not held: it is airing now.
+                        return after_announce(result, message, 0.0,
+                                              "It could not be held, so ")
+                    if not result.get("placement_refused"):
+                        return actions.station_refused(result, "That didn't go out") + " The caller has been shown the refusal on a card."
+                    why = refused_why(result)
+                missed = f"It could not wait for their record ({why}), so "
             waited = await wait_for_clear_air()
             result = await station.dj_say(message, mode=mode, kind="callin")
+            return after_announce(result, message, waited, missed)
+
+        def after_announce(result: dict, message: str, waited: float,
+                           missed: str = "") -> str:
             if not result.get("ok"):
                 return actions.station_refused(result, "That didn't go out") + " The caller has been shown the refusal on a card."
             actions.note("announcement", message[:120])
@@ -150,6 +176,11 @@ def build_on_air_tools(
             hold_the_floor(result, secs, spoken)
             out = after_action(
                 "Your announcement", waited, result.get("unconfirmed"), secs)
+            if missed:
+                # Asked to wait for their record and couldn't: it airs NOW,
+                # and the caller must not be told it lands with their song.
+                out = (missed + "it went out now instead of with their song "
+                       "— say so, don't claim it waits for it. " + out)
             if aired != spoken:
                 # The station took the line, but part of it will not be heard
                 # — the caller must not be told their name went out in its

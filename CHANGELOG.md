@@ -4,6 +4,13 @@ Release notes for operators. One entry per release to `main`; work in flight on
 `dev` sits under Unreleased until then, and the version bumps once at release
 (the full commit-by-commit detail is in git history).
 
+## Unreleased
+
+For SUB/WAVE 1.36.
+
+- **A dedication airs with the caller's song.** "Play Easy for my mum" used to put the shoutout on air straight away, minutes before the song. On SUB/WAVE 1.36 the DJ can hold the line, and it airs as the caller's record starts. On an older station, or once the song has already started, it goes out at once as before, and the DJ says so.
+- **A steer is not oversold.** If the station isn't on automatic, a steer only lines up its opening tracks. The DJ now says it's leaned for the next few records rather than promising the whole hour, and passes on the station's other steer warnings.
+
 ## 1.0.9
 
 A review of 1.0.8's one-shoutout fix, which could still claim things that hadn't happened.

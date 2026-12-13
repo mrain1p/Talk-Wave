@@ -735,7 +735,7 @@ class StationClient:
         return left if 0 < left <= 3600 else 0.0
 
     async def dj_say(self, text: str, mode: str = "styled", kind: str = "callin",
-                     hold_for_gap: bool = False) -> dict:
+                     hold_for_gap: bool = False, before: str = "") -> dict:
         """Hand a line to the on-air DJ. `styled` lets the station rewrite it in
         the persona's own voice before speaking it, so the call-in agent's
         phrasing doesn't have to match the broadcast voice exactly.
@@ -748,6 +748,16 @@ class StationClient:
         `said_by_us`'s job, fed below.
 
         Admin-only (the endpoint 401s without credentials).
+
+        `before` (SUB/WAVE 1.36, #2520) is a queued row's `qid` from /state:
+        the line WAITS in the queue and airs at the change into that track,
+        in place of its link — a dedication said as the caller's record
+        starts, not minutes before it. The answer then carries `placed`
+        ({id, before, durationSec}). A station older than 1.36 ignores the
+        field and airs the line at once, which is why callers only send a qid
+        that /state gave them (1.35 rows have none). A row that can no longer
+        take it answers 409 with a `reason` (not-queued, airing, break-armed)
+        and the mixer 503 mixer-busy: `placement_refused`, nothing aired.
         """
         from station_config import admin_credentials
 
@@ -772,13 +782,23 @@ class StationClient:
         if hold_for_gap:
             await self._wait_for_gap()
 
+        body = {"text": text, "mode": mode, "kind": kind}
+        if before:
+            body["before"] = str(before)
         try:
             r = await self._client.post(
                 "/dj/say",
-                json={"text": text, "mode": mode, "kind": kind},
+                json=body,
                 auth=httpx.BasicAuth(user, password),
                 timeout=ACTION_TIMEOUT,
             )
+            if before and r.status_code in (400, 409, 503):
+                said = _body(r)
+                if said.get("reason") or r.status_code == 409:
+                    return {"ok": False, "placement_refused": True,
+                            "reason": str(said.get("reason") or ""),
+                            "error": said.get("error")
+                            or "the station could not place that line"}
             r.raise_for_status()
             body = _body(r)
             # What actually aired (styled mode rewrites `text`), so the next
