@@ -189,6 +189,23 @@ def said_by_us(text: str) -> bool:
 # work" while the segment was audibly going out on air.
 ACTION_TIMEOUT = 45.0
 
+# A voice drop (POST /dj/drop, SUB/WAVE 1.36) is slower than any of those, and
+# not because the station is slow: it rides the SAME voice serialiser as
+# /dj/say, and its 200 arrives only once its handoff is written — after the
+# hold of whatever speech was queued ahead of it (an intro's length plus
+# ~1.5s). The line said after a drop answers after the drop's own hold, up to
+# ~90s. ACTION_TIMEOUT would read a perfectly good drop as a failure, and a
+# failure here is a fallback that airs the caller's message a second time.
+# The write leg is bounded separately: 20 MiB on a LAN is seconds, and a
+# body that cannot go out in 30 never reached the station at all.
+DROP_TIMEOUT = httpx.Timeout(150.0, write=30.0)
+DROP_PROBE_TIMEOUT = 6.0
+# The route's own limits (routes/dj.ts): multer's 20 MiB cap, and a format
+# chosen by the filename's extension and nothing else — a .wav body named
+# .bin is a 400. Checked here so a refusal we can predict costs no upload.
+DROP_MAX_BYTES = 20 * 1024 * 1024
+DROP_FORMATS = ("mp3", "wav", "ogg", "oga", "flac", "m4a", "aac", "opus")
+
 # /request is not one of those: it files the slip and answers with an id, and
 # the matching happens afterwards (request_status). 45s of a frozen station
 # was 45s of a caller in silence before "it's in" (review, 2026-11-28, E4).
@@ -773,7 +790,8 @@ class StationClient:
         return left if 0 < left <= 3600 else 0.0
 
     async def dj_say(self, text: str, mode: str = "styled", kind: str = "callin",
-                     hold_for_gap: bool = False, before: str = "") -> dict:
+                     hold_for_gap: bool = False, before: str = "",
+                     timeout: float | None = None) -> dict:
         """Hand a line to the on-air DJ. `styled` lets the station rewrite it in
         the persona's own voice before speaking it, so the call-in agent's
         phrasing doesn't have to match the broadcast voice exactly.
@@ -796,6 +814,11 @@ class StationClient:
         that /state gave them (1.35 rows have none). A row that can no longer
         take it answers 409 with a `reason` (not-queued, airing, break-armed)
         and the mixer 503 mixer-busy: `placement_refused`, nothing aired.
+
+        `timeout` overrides ACTION_TIMEOUT for this one POST. The only caller
+        that needs it is the line said after a voice drop: the station answers
+        it once the drop's hold has passed, which a long message puts past
+        45s (see DROP_TIMEOUT).
         """
         from station_config import admin_credentials
 
@@ -828,7 +851,7 @@ class StationClient:
                 "/dj/say",
                 json=body,
                 auth=httpx.BasicAuth(user, password),
-                timeout=ACTION_TIMEOUT,
+                timeout=timeout or ACTION_TIMEOUT,
             )
             if before and r.status_code in (400, 409, 503):
                 said = _body(r)
@@ -853,6 +876,144 @@ class StationClient:
                 return {"ok": True, "unconfirmed": True}
             log.warning("on-air handoff failed: %s", describe(e))
             return {"ok": False, "error": str(e)[:140]}
+
+    async def drop_capability(self) -> dict | None:
+        """GET /dj/drop (SUB/WAVE 1.36): {available, maxSec, formats,
+        reason?, places} — whether this station will air an uploaded voice
+        clip right now, and how long one may run.
+
+        None means "no drops here, for a reason this side cannot fix": no
+        credentials, a station older than 1.36 (the controller's catch-all
+        404), credentials it refuses, or a read that failed. The caller of
+        this treats every None the same way — the DJ reads the message — so
+        telling them apart would only feed a log line. `available: false`
+        is different and passed through: the station has the route and says
+        why it is off (no ffmpeg), which the receipt can repeat."""
+        from station_config import admin_credentials
+
+        user, password = admin_credentials()
+        if not (user and password):
+            return None
+        try:
+            r = await self._client.get(
+                "/dj/drop", auth=httpx.BasicAuth(user, password),
+                timeout=DROP_PROBE_TIMEOUT)
+            if self._route_missing(r) or r.status_code in (401, 403):
+                return None
+            r.raise_for_status()
+            return _body(r)
+        except Exception as e:                                # noqa: BLE001
+            log.info("voice-drop capability read failed: %s", describe(e))
+            return None
+
+    async def dj_drop(self, audio: bytes, filename: str = "soundbite.wav",
+                      before: str = "") -> dict:
+        """Air an audio clip on the station's voice channel — POST /dj/drop
+        (SUB/WAVE 1.36), the official door for what the studio did over the
+        mixer's telnet from 2026-08-17: a tokened URL pushed onto
+        voice_queue, which needed Talk Wave on the station's docker network,
+        a public fetch route of our own, and a 0.8s sleep to out-wait the
+        mixer's say.txt poll so the clip could not air ahead of its intro.
+
+        None of that survives here. The station transcodes the upload (44.1k
+        mono, -18 LUFS, its own 800ms lead-in) and airs it through the SAME
+        serialiser as /dj/say, so awaited say → drop → say keeps FIFO order
+        with no sleeps. The cost is the wait: this answers only once the
+        drop's handoff is written, i.e. after earlier speech's hold — hence
+        DROP_TIMEOUT. A drop is an operator press on the station's side
+        (booth line 'Voice drop (m:ss)', resets its auto-return clock), the
+        same as /dj/say already is.
+
+        Multipart, the field named exactly `file` (anything else is a 400
+        'Unexpected field'); the format is the filename's extension and
+        nothing else. `before` (a queued row's qid) places the clip at that
+        track's change — passed only when given; a 409 or a reasoned 503
+        then means the placement was refused and nothing aired.
+
+        Returns {ok, status, error, reason, durationSec, deferred, placed,
+        refused, unconfirmed} — only the keys that apply. A ReadTimeout is
+        {ok: True, unconfirmed: True}: the body went out and the station
+        almost certainly took it, and the one wrong answer here is "failed",
+        because the fallback for a failed drop is the DJ reading the same
+        message — twice on air.
+        """
+        from station_config import admin_credentials
+
+        user, password = admin_credentials()
+        if not (user and password):
+            return {"ok": False, "error": "no station admin credentials"}
+        refusal = self._drop_preflight(audio, filename)
+        if refusal:
+            return {"ok": False, "refused": True, "error": refusal}
+        ext = filename.rsplit(".", 1)[-1].lower()
+        mime = "audio/wav" if ext == "wav" else "application/octet-stream"
+        try:
+            r = await self._client.post(
+                "/dj/drop",
+                files={"file": (filename, bytes(audio), mime)},
+                data={"before": str(before)} if before else None,
+                auth=httpx.BasicAuth(user, password),
+                timeout=DROP_TIMEOUT,
+            )
+        except Exception as e:                                # noqa: BLE001
+            if _sent_but_unconfirmed(e):
+                log.warning("voice drop slow to confirm (%s) — treating as "
+                            "sent", e)
+                return {"ok": True, "unconfirmed": True}
+            log.warning("voice drop failed: %s", describe(e))
+            return {"ok": False, "error": str(e)[:140]}
+        return self._drop_answer(r, bool(before))
+
+    @staticmethod
+    def _drop_preflight(audio: bytes, filename: str) -> str:
+        """The refusals the station would make that we can see coming — an
+        empty clip, a format it does not take, a body over multer's cap.
+        '' when the upload is worth sending."""
+        if not audio:
+            return "there is no audio to drop"
+        name = str(filename or "")
+        ext = name.rsplit(".", 1)[-1].lower() if "." in name else ""
+        if ext not in DROP_FORMATS:
+            return f"the station does not take '.{ext}' drops"
+        if len(audio) > DROP_MAX_BYTES:
+            return "the clip is over the station's 20 MB drop limit"
+        return ""
+
+    @staticmethod
+    def _drop_answer(r: httpx.Response, placing: bool) -> dict:
+        """The station's answer to a drop, as the studio needs to read it.
+        Every 400 is a refused upload (no file, too big, wrong format,
+        undecodable, too short or long); a 503 WITHOUT a reason is a station
+        with no ffmpeg, which no retry fixes; a reason on a 409/503 belongs
+        to placement only. 502 means nothing aired."""
+        said = _body(r)
+        status = r.status_code
+        if 200 <= status < 300:
+            out = {"ok": True, "status": status,
+                   "durationSec": said.get("durationSec"),
+                   "deferred": bool(said.get("deferred"))}
+            if said.get("placed") is not None:
+                out["placed"] = said.get("placed")
+            return out
+        reason = str(said.get("reason") or "")
+        defaults = {
+            400: "the station refused the clip",
+            401: "the station refused the admin credentials",
+            429: "the station's admin login is locked",
+            502: "nothing aired, see the booth log",
+            503: ("the station is busy" if reason
+                  else "the station has no ffmpeg to take drops"),
+        }
+        out = {"ok": False, "status": status,
+               "error": str(said.get("error") or said.get("code") or "")
+               or defaults.get(status, f"the station answered {status}")}
+        if reason:
+            out["reason"] = reason
+        if status == 400:
+            out["refused"] = True
+        if placing and reason and status in (409, 503):
+            out["placement_refused"] = True
+        return out
 
     @_remembers_rows
     async def search_library(self, q: str, offset: int = 0,

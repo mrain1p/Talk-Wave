@@ -193,6 +193,16 @@ def build_on_air_tools(
             hold_the_floor(result, secs, spoken)
             out = after_action(
                 "Your announcement", waited, result.get("unconfirmed"), secs)
+            if not missed:
+                # The drill (2026-12-13), 2 runs of 3: told the line had gone
+                # to the booth, the DJ promised it "as this track starts to
+                # fade". It goes out over the record playing. No exception
+                # for a station that talks between tracks: a line from this
+                # call is a manual trigger, exempt from that window (the
+                # briefing's own talk-window line says so), and naming the
+                # exception sent the model straight back to "as it fades".
+                out += (" It airs over the record playing now, not when the "
+                        "song ends.")
             if missed:
                 # Asked to wait for their record and couldn't: it airs NOW,
                 # and the caller must not be told it lands with their song.

@@ -1036,8 +1036,8 @@ class TestMasteringMakesAClipTheAirCanCarry(unittest.TestCase):
 
 class TestADraftIsHeldBrieflyAndLeavesNoOrphans(unittest.TestCase):
     """The soundbite flow stores a stranger's voice — the first thing in this
-    codebase that does. These tests are the terms: every exit deletes it, the
-    sweep catches what a crash leaves, and the air URL dies on first use."""
+    codebase that does. These tests are the terms: every exit deletes it, and
+    the sweep catches what a crash leaves."""
 
     def setUp(self):
         from voicemail import review
@@ -1091,8 +1091,8 @@ class TestADraftIsHeldBrieflyAndLeavesNoOrphans(unittest.TestCase):
         # and 0.99.11 said the draft was "no longer readable by anyone but
         # the box's own user" — true of the transcript, false of the audio,
         # which stayed 0644 on the shared volume. The clip IS the stranger's
-        # voice; nothing reads it off disk (air.py hands the mixer a minted
-        # URL). Both halves, one mode. (Skipped where the OS has no POSIX
+        # voice; only this process reads it (the caller's playback, and
+        # air.py's one upload at send). Both halves, one mode. (Skipped where the OS has no POSIX
         # mode bits.)
         import os
         import stat
@@ -1130,52 +1130,51 @@ class TestADraftIsHeldBrieflyAndLeavesNoOrphans(unittest.TestCase):
         self.assertIsNotNone(self.review.get(fresh["id"]))
         self.assertFalse((self.tmp / "orphan.wav").exists())
 
-    def test_the_air_url_is_single_use_and_expires(self):
-        import time as _time
 
-        d = self._draft()
-        token = self.review.mint_air_token(d["id"])
-        self.assertTrue(token)
-        self.assertIsNone(self.review.claim_air_token("invented"))
-        # The mixer HEAD-probes before it downloads: peeking must not spend
-        # the token — a probe that burned it left the real GET a 404 six
-        # milliseconds later and the caller's voice aired as a hole
-        # (2026-08-17, the operator's third silent take).
-        self.assertIsNotNone(self.review.peek_air_token(token))
-        self.assertIsNotNone(self.review.peek_air_token(token),
-                             "peek twice, still unspent")
-        self.assertIsNone(self.review.peek_air_token("invented"))
-        path = self.review.claim_air_token(token)
-        self.assertIsNotNone(path)
-        self.assertIsNone(self.review.claim_air_token(token),
-                          "a claimed token must be dead — the URL is the "
-                          "credential and it was just spent")
-        self.assertIsNone(self.review.peek_air_token(token),
-                          "and dead to the probe as well")
-        # An expired token is dead even on its first claim.
-        token2 = self.review.mint_air_token(d["id"])
-        data = self.review.get(d["id"])
-        data["airTokenAt"] = _time.time() - self.review.AIR_TOKEN_TTL_SECS - 5
-        self.review._write_sidecar(d["id"], data)
-        self.assertIsNone(self.review.claim_air_token(token2))
+# What a SUB/WAVE 1.36 station with ffmpeg answers GET /dj/drop with.
+_DROP_CAP = {"available": True, "maxSec": 88.5,
+             "formats": ["mp3", "wav", "ogg", "oga", "flac", "m4a", "aac",
+                         "opus"], "places": True}
 
 
 class _AdapterStation:
     """Records what the adapter asks of the station, answers as told.
-    (Not _FakeStation — this module already has one with another shape.)"""
+    (Not _FakeStation — this module already has one with another shape.)
 
-    def __init__(self, queue_ok: bool = True, say_ok: bool = True):
+    `events` is the ORDER the station was asked for things in, because the
+    order is what listeners hear: ("say", timeout), ("drop", filename),
+    ("queue", title). `cap` is GET /dj/drop's answer (None = a station
+    before 1.36), `drop` is POST /dj/drop's."""
+
+    def __init__(self, queue_ok: bool = True, say_ok: bool = True,
+                 cap: dict | None = _DROP_CAP, drop: dict | None = None):
         self.says: list[str] = []
         self.queued: list[dict] = []
+        self.events: list[tuple] = []
+        self.drops: list[tuple[str, bytes]] = []
         self._queue_ok = queue_ok
         self._say_ok = say_ok
+        self._cap = cap
+        self._drop = drop if drop is not None else {
+            "ok": True, "status": 200, "durationSec": 2.4, "deferred": False}
 
-    async def dj_say(self, text, mode="styled", kind="callin"):
+    async def dj_say(self, text, mode="styled", kind="callin", timeout=None):
         self.says.append(text)
+        self.events.append(("say", timeout))
         return {"ok": self._say_ok, "spoken": text}
+
+    async def drop_capability(self):
+        self.events.append(("capability",))
+        return self._cap
+
+    async def dj_drop(self, audio, filename="soundbite.wav", before=""):
+        self.drops.append((filename, bytes(audio)))
+        self.events.append(("drop", filename))
+        return dict(self._drop)
 
     async def queue_track(self, track):
         self.queued.append(track)
+        self.events.append(("queue", track.get("title")))
         return ({"ok": True} if self._queue_ok
                 else {"ok": False, "error": "blocklist says no"})
 
@@ -1187,14 +1186,10 @@ class _AdapterStation:
         return {"ok": True}
 
 
-class TestTheSoundbiteAirsWithReceipts(unittest.TestCase):
-    """The adapter's contract: the close the DJ speaks is chosen AFTER the
-    station answered, the caller-voice backend degrades to dj-reads out loud,
-    and the mixer push carries a single-use URL — never a path."""
+class _SoundbiteDrafts(unittest.TestCase):
+    """A drafts dir of its own, and a draft in it."""
 
     def setUp(self):
-        import os as _os
-
         from voicemail import air, review
 
         self.air = air
@@ -1202,66 +1197,24 @@ class TestTheSoundbiteAirsWithReceipts(unittest.TestCase):
         self.tmp = Path(tempfile.mkdtemp())
         self._old_dir = review.DRAFTS_DIR
         review.DRAFTS_DIR = self.tmp
-        self._old_env = {k: _os.environ.get(k) for k in ("HOST_IP", "TOKEN_PORT")}
 
     def tearDown(self):
-        import os as _os
-
         self.review.DRAFTS_DIR = self._old_dir
-        for k, v in self._old_env.items():
-            if v is None:
-                _os.environ.pop(k, None)
-            else:
-                _os.environ[k] = v
 
-    def _draft(self, action: dict | None = None) -> dict:
+    def _draft(self, action: dict | None = None,
+               seconds: float = 1.0) -> dict:
         src = self.tmp / "m.wav"
         src.write_bytes(b"RIFFfake")
-        d = self.review.create(src, {"seconds": 1.0}, "guest")
+        d = self.review.create(src, {"seconds": seconds}, "guest")
         return self.review.annotate(
             d["id"], transcript="play landslide for danny",
             action=action if action is not None else {})
 
-    def _fake_mixer(self, reply: bytes = b"409\nEND\n") -> tuple[str, list]:
-        import socket as _socket
-        import threading
 
-        got: list[bytes] = []
-        srv = _socket.socket()
-        srv.bind(("127.0.0.1", 0))
-        srv.listen(4)
-        port = srv.getsockname()[1]
-
-        def _serve():
-            # Loop: the adapter probes reachability on one connection and
-            # pushes on another — a single accept ate the probe and the push
-            # found nobody home, downgrading the very test of caller-voice.
-            while True:
-                try:
-                    conn, _ = srv.accept()
-                except OSError:
-                    return
-                with conn:
-                    conn.settimeout(3)
-                    buf = b""
-                    try:
-                        while b"quit" not in buf:
-                            chunk = conn.recv(1024)
-                            if not chunk:
-                                break
-                            buf += chunk
-                    except OSError:
-                        pass
-                    if buf:
-                        got.append(buf)
-                        try:
-                            conn.sendall(reply)
-                        except OSError:
-                            pass
-
-        threading.Thread(target=_serve, daemon=True).start()
-        self.addCleanup(srv.close)
-        return f"127.0.0.1:{port}", got
+class TestTheSoundbiteAirsWithReceipts(_SoundbiteDrafts):
+    """The adapter's contract: the close the DJ speaks is chosen AFTER the
+    station answered, and the caller-voice backend degrades to dj-reads out
+    loud."""
 
     def test_dj_reads_is_honest_about_a_refused_action(self):
         station = _AdapterStation(queue_ok=False)
@@ -1274,57 +1227,6 @@ class TestTheSoundbiteAirsWithReceipts(unittest.TestCase):
         self.assertFalse(result["ok"])
         self.assertIn("do NOT claim it worked", station.says[0])
         self.assertIn("refused", result["receipt"])
-
-    def test_the_push_waits_out_the_mixers_poll(self):
-        # /dj/say 200 = the intro is WRITTEN to say.txt; the mixer READS it
-        # on a 0.5s poll, and a telnet push landing inside that window put
-        # the caller's clip on air before either DJ line (2026-08-17). The
-        # wait between the intro and the push is load-bearing; this pins it
-        # to at least the poll interval.
-        import inspect
-        import re
-
-        from voicemail import air
-
-        src = inspect.getsource(air.deliver)
-        intro_at = src.index("hand over to the caller")
-        push_at = src.index("telnet_push(cfg")
-        sleep = re.search(r"asyncio\.sleep\(([0-9.]+)\)", src[intro_at:push_at])
-        self.assertIsNotNone(sleep, "the intro→push wait is gone")
-        self.assertGreaterEqual(float(sleep.group(1)), 0.5)
-
-    def test_caller_voice_pushes_a_token_url_and_closes_on_the_receipt(self):
-        addr, got = self._fake_mixer()
-        station = _AdapterStation()
-        draft = self._draft({"kind": "queue",
-                             "track": {"id": "t1", "title": "Landslide"}})
-        result = asyncio.run(self.air.deliver(
-            station,
-            {"vm_air_backend": "caller-voice", "vm_mixer_telnet": addr,
-             "vm_air_base_url": "http://192.168.1.10:8100"},
-            draft))
-        self.assertEqual(result["backend"], "caller-voice")
-        self.assertTrue(result["ok"])
-        self.assertIn("RID 409", result["receipt"])
-        self.assertEqual(len(station.says), 2, "intro and close, no more")
-        self.assertIn("queued Landslide", result["receipt"])
-        sent = got[0].decode()
-        self.assertIn("voice_queue.push http://192.168.1.10:8100/vm-air/",
-                      sent)
-        # The URL is the credential: never a bare path, never a guessable id.
-        self.assertNotIn(draft["id"], sent)
-
-    def test_an_unreachable_mixer_downgrades_out_loud(self):
-        station = _AdapterStation()
-        draft = self._draft()
-        result = asyncio.run(self.air.deliver(
-            station,
-            {"vm_air_backend": "caller-voice",
-             "vm_mixer_telnet": "127.0.0.1:1",     # nothing listens on 1
-             "vm_air_base_url": "http://192.168.1.10:8100"},
-            draft))
-        self.assertEqual(result["backend"], "dj-reads")
-        self.assertIn("caller-voice unavailable", result["receipt"])
 
     def test_preview_resolves_to_a_track_and_falls_safe_everywhere_else(self):
         # The preview IS the receipts discipline moved earlier: a request the
@@ -1561,24 +1463,6 @@ class TestTheSoundbiteAirsWithReceipts(unittest.TestCase):
         self.assertFalse(result2["ok"])
         self.assertEqual(st2.skipped, 0, "a tool the tier lost is not aired")
 
-    def test_the_clip_dies_at_the_claim_not_at_the_send(self):
-        # The mixer fetches the pushed URL LAZILY — when the queue reaches
-        # the clip, after the DJ's intro has played. Deleting the draft at
-        # send beat that fetch by seven seconds and the mixer got a 404: the
-        # operator heard the DJ speak around a hole where their own voice
-        # should have been (2026-08-17). So caller-voice defers deletion to
-        # the claim itself, which serves from memory and removes the files
-        # before the response goes out; every other backend deletes at send.
-        import inspect
-
-        from api import voicemail as api_vm
-
-        send_src = inspect.getsource(api_vm.handle_vm_draft_send)
-        self.assertIn('!= "caller-voice"', send_src)
-        clip_src = inspect.getsource(api_vm.handle_vm_air_clip)
-        self.assertIn("read_bytes", clip_src)
-        self.assertIn("vm_review.delete(path.stem)", clip_src)
-
     def test_the_studio_declares_its_own_visibility_in_the_rig(self):
         # The rig ships reserved-but-hidden (`visibility: hidden`) and every
         # band that should show must opt in — the chat input learned this
@@ -1645,21 +1529,256 @@ class TestTheSoundbiteAirsWithReceipts(unittest.TestCase):
                          "the by-variant retry must reach the hit")
         self.assertGreater(len(st.queries), 1)
 
-    def test_the_air_base_url_prefers_the_setting_then_host_ip(self):
-        import os as _os
 
-        self.assertEqual(
-            self.air.air_base_url({"vm_air_base_url": "http://x:9/"}),
-            "http://x:9")
-        _os.environ["HOST_IP"] = "192.168.1.10"
-        _os.environ.pop("TOKEN_PORT", None)
-        self.assertEqual(self.air.air_base_url({}),
-                         "http://192.168.1.10:8100")
-        _os.environ.pop("HOST_IP", None)
-        self.assertEqual(self.air.air_base_url({}), "",
-                         "no setting and no HOST_IP must read as 'no base', "
-                         "which the adapter treats as caller-voice being "
-                         "unavailable — never a URL with an empty host")
+class TestTheCallersOwnVoiceAirsAsAVoiceDrop(_SoundbiteDrafts):
+    """caller-voice since SUB/WAVE 1.36: the take is UPLOADED (POST /dj/drop)
+    and the station orders intro, clip and close on its own voice
+    serialiser. Until then it was a tokened URL pushed over the mixer's
+    telnet with a 0.8s sleep to out-wait the say.txt poll — a push inside
+    that window aired the caller ahead of the intro (2026-08-17)."""
+
+    CFG = {"vm_air_backend": "caller-voice"}
+
+    def _deliver(self, station, draft):
+        return asyncio.run(self.air.deliver(station, dict(self.CFG), draft))
+
+    def test_intro_then_the_drop_then_the_action_then_the_close(self):
+        station = _AdapterStation()
+        draft = self._draft({"kind": "queue",
+                             "track": {"id": "t1", "title": "Landslide"}})
+        result = self._deliver(station, draft)
+        self.assertEqual(result["backend"], "caller-voice")
+        self.assertTrue(result["ok"])
+        order = [e[0] for e in station.events if e[0] != "capability"]
+        self.assertEqual(order, ["say", "drop", "queue", "say"],
+                         "listeners hear intro, caller, then the DJ's "
+                         "reaction to what the station actually did")
+        self.assertIn("voice drop, 2.4s", result["receipt"])
+        self.assertIn("queued Landslide", result["receipt"])
+        self.assertEqual(len(result["lines"]), 2, "intro and close, no more")
+
+    def test_the_upload_is_the_drafts_own_wav(self):
+        station = _AdapterStation()
+        draft = self._draft()
+        wav = self.review.audio_path(draft["id"]).read_bytes()
+        self._deliver(station, draft)
+        (filename, audio), = station.drops
+        self.assertEqual(audio, wav)
+        # Our copy goes the moment it is in memory — not after the drop and
+        # the close have waited out their turns (review, 2026-12-13).
+        self.assertFalse(self.review.audio_path(draft["id"]).exists())
+        # The station picks the decoder by extension and nothing else.
+        self.assertTrue(filename.endswith(".wav"), filename)
+
+    def test_nothing_sleeps_between_the_intro_and_the_drop(self):
+        # The station's serialiser keeps the order now; a sleep left behind
+        # from the telnet era would only be dead air.
+        import asyncio as _asyncio
+
+        station = _AdapterStation()
+        real_sleep = _asyncio.sleep
+
+        async def _recorded(delay, *a, **k):
+            station.events.append(("sleep", delay))
+            return await real_sleep(0)
+
+        _asyncio.sleep = _recorded
+        try:
+            self._deliver(station, self._draft())
+        finally:
+            _asyncio.sleep = real_sleep
+        self.assertNotIn("sleep", [e[0] for e in station.events])
+
+    def test_the_close_waits_as_long_as_the_drop_holds(self):
+        # The close after a drop answers only once the drop's hold is past;
+        # ACTION_TIMEOUT (45s) would read a long message's close as failed.
+        from station import ACTION_TIMEOUT
+
+        station = _AdapterStation(drop={"ok": True, "durationSec": 80.0})
+        self._deliver(station, self._draft(seconds=80.0))
+        intro, close = [e for e in station.events if e[0] == "say"]
+        self.assertIsNone(intro[1])
+        self.assertGreaterEqual(close[1], 110.0)
+        self.assertGreater(close[1], ACTION_TIMEOUT)
+
+    def _read_instead(self, station, seconds: float = 1.0) -> str:
+        """Deliver, check it was the DJ's read with nothing uploaded and no
+        intro, and hand back the receipt for the test's own claim."""
+        result = self._deliver(station, self._draft(seconds=seconds))
+        self.assertEqual(result["backend"], "dj-reads")
+        self.assertEqual(station.drops, [], "nothing was uploaded")
+        self.assertEqual(len(station.says), 1, "the read, and no intro")
+        self.assertIn("caller-voice unavailable", result["receipt"])
+        return result["receipt"]
+
+    def test_a_station_without_drops_is_read_and_says_why(self):
+        receipt = self._read_instead(_AdapterStation(cap=None))
+        self.assertIn("SUB/WAVE 1.36", receipt)
+
+    def test_drops_switched_off_are_read_and_say_why(self):
+        receipt = self._read_instead(_AdapterStation(
+            cap={"available": False, "reason": "ffmpeg not found"}))
+        self.assertIn("ffmpeg not found", receipt)
+
+    def test_a_message_longer_than_a_drop_is_read_and_says_why(self):
+        # voicemail_max_seconds has no ceiling; the station's drop does.
+        receipt = self._read_instead(
+            _AdapterStation(cap=dict(_DROP_CAP, maxSec=60)), seconds=75.0)
+        self.assertIn("runs 75.0s, over the 59.0s", receipt)
+
+    def test_a_refused_drop_falls_back_to_the_read_out_loud(self):
+        station = _AdapterStation(drop={"ok": False, "status": 400,
+                                        "refused": True,
+                                        "error": "could not decode audio"})
+        result = self._deliver(station, self._draft())
+        self.assertEqual(result["backend"], "dj-reads")
+        self.assertEqual(len(station.says), 2, "the intro, then the read")
+        self.assertIn("could not decode audio", result["receipt"])
+        self.assertIn("the DJ read it instead", result["receipt"])
+
+    def test_an_unconfirmed_drop_is_not_aired_twice(self):
+        # A read timeout means the upload went out and the station most
+        # likely aired it. Falling back to the read would put the caller's
+        # message on air a second time.
+        station = _AdapterStation(drop={"ok": True, "unconfirmed": True})
+        result = self._deliver(station, self._draft(seconds=12.0))
+        self.assertEqual(result["backend"], "caller-voice")
+        self.assertEqual(len(station.says), 2, "intro and close — no read")
+        self.assertIn("slow to confirm", result["receipt"])
+        self.assertIn("12.0s", result["receipt"])
+
+    def test_the_draft_dies_at_send_for_every_backend(self):
+        # The telnet era kept a caller-voice draft alive for the mixer's
+        # lazy fetch (deleted at send, it aired as a hole: 2026-08-17). The
+        # upload is read inside deliver(), so nothing reads the draft after
+        # it, and the public fetch route that served it is gone.
+        import inspect
+
+        from api import voicemail as api_vm
+
+        send_src = inspect.getsource(api_vm.handle_vm_draft_send)
+        self.assertNotIn('!= "caller-voice"', send_src)
+        self.assertLess(send_src.index("vm_air.deliver("),
+                        send_src.index("vm_review.delete(draft_id)"))
+        self.assertFalse(hasattr(api_vm, "handle_vm_air_clip"))
+        self.assertFalse(hasattr(self.review, "mint_air_token"))
+
+
+class TestTheStationClientTakesAVoiceDrop(unittest.TestCase):
+    """POST /dj/drop as SUB/WAVE 1.36 defines it: multipart, the part named
+    exactly `file`, the format read off the filename, admin Basic auth."""
+
+    def _run(self, coro_fn, handler):
+        import httpx
+
+        import station_config
+        from station import StationClient
+
+        seen = []
+
+        def _handler(request):
+            seen.append(request)
+            return handler(request)
+
+        async def go():
+            c = StationClient(base_url="http://station.test")
+            await c._client.aclose()
+            c._client = httpx.AsyncClient(
+                base_url="http://station.test/api",
+                transport=httpx.MockTransport(_handler))
+            try:
+                return await coro_fn(c)
+            finally:
+                await c.aclose()
+        orig = station_config.admin_credentials
+        station_config.admin_credentials = lambda: ("admin", "pw")
+        try:
+            return asyncio.run(go()), seen
+        finally:
+            station_config.admin_credentials = orig
+
+    def _drop(self, status, body, **kw):
+        import httpx
+
+        return self._run(
+            lambda c: c.dj_drop(b"RIFFclip", filename="soundbite-x.wav", **kw),
+            lambda req: httpx.Response(status, json=body))
+
+    def test_the_clip_rides_a_part_named_file_with_a_wav_name(self):
+        out, seen = self._drop(200, {"ok": True, "durationSec": 3.1,
+                                     "deferred": False})
+        self.assertTrue(out["ok"])
+        self.assertEqual(out["durationSec"], 3.1)
+        req, = seen
+        self.assertEqual(req.url.path, "/api/dj/drop")
+        self.assertTrue(req.headers["content-type"]
+                        .startswith("multipart/form-data"))
+        self.assertTrue(req.headers["authorization"].startswith("Basic "))
+        body = req.content
+        self.assertIn(b'name="file"; filename="soundbite-x.wav"', body)
+        self.assertIn(b"RIFFclip", body)
+        self.assertNotIn(b'name="before"', body)
+        # Long enough to wait out the speech queued ahead of the drop.
+        self.assertGreaterEqual(req.extensions["timeout"]["read"], 150)
+
+    def test_before_is_sent_only_when_given(self):
+        _, seen = self._drop(200, {"ok": True, "durationSec": 3.1,
+                                   "placed": {"id": "p"}}, before="q7")
+        self.assertIn(b'name="before"', seen[0].content)
+
+    def test_a_400_is_a_refusal_with_the_stations_words(self):
+        out, _ = self._drop(400, {"error": "audio too short"})
+        self.assertFalse(out["ok"])
+        self.assertTrue(out["refused"])
+        self.assertEqual(out["error"], "audio too short")
+
+    def test_a_503_without_a_reason_is_a_station_with_no_ffmpeg(self):
+        out, _ = self._drop(503, {})
+        self.assertFalse(out["ok"])
+        self.assertNotIn("reason", out)
+        self.assertIn("ffmpeg", out["error"])
+
+    def test_a_read_timeout_is_sent_but_unconfirmed(self):
+        import httpx
+
+        def slow(req):
+            raise httpx.ReadTimeout("slow", request=req)
+
+        out, _ = self._run(lambda c: c.dj_drop(b"RIFFclip"), slow)
+        self.assertEqual(out, {"ok": True, "unconfirmed": True})
+
+    def test_a_refusal_we_can_predict_costs_no_upload(self):
+        import httpx
+
+        ok = lambda req: httpx.Response(200, json={"ok": True})  # noqa: E731
+        for audio, name in ((b"", "a.wav"), (b"RIFF", "a.bin")):
+            out, seen = self._run(
+                lambda c: c.dj_drop(audio, filename=name), ok)
+            self.assertTrue(out["refused"], name)
+            self.assertEqual(seen, [], f"{name} was uploaded anyway")
+
+    def test_the_capability_read(self):
+        import httpx
+
+        cap = {"available": True, "maxSec": 88.5, "formats": ["wav"]}
+        out, seen = self._run(lambda c: c.drop_capability(),
+                              lambda req: httpx.Response(200, json=cap))
+        self.assertEqual(out, cap)
+        self.assertEqual(seen[0].method, "GET")
+        # A station before 1.36: the controller's catch-all 404.
+        out, _ = self._run(lambda c: c.drop_capability(),
+                           lambda req: httpx.Response(
+                               404, json={"error": "Not found"}))
+        self.assertIsNone(out)
+
+    def test_a_say_can_be_given_a_longer_timeout(self):
+        import httpx
+
+        out, seen = self._run(
+            lambda c: c.dj_say("bye", mode="raw", timeout=120.0),
+            lambda req: httpx.Response(200, json={"ok": True, "spoken": "x"}))
+        self.assertTrue(out["ok"])
+        self.assertEqual(seen[0].extensions["timeout"]["read"], 120.0)
 
 
 class TestTheStudioGreetingIsRenderedOnceNotPerVisit(unittest.TestCase):
@@ -1680,7 +1799,7 @@ class TestTheStudioGreetingIsRenderedOnceNotPerVisit(unittest.TestCase):
 
     def test_the_fallback_goes_through_the_cache_and_a_lock(self):
         handler = self.api.split("async def handle_vm_greeting")[1]
-        handler = handler[:handler.index("\nasync def ")]
+        handler = handler.split("\nasync def ")[0]
         self.assertIn("ensure_clip", handler,
                       "the studio pickup no longer goes through "
                       "greetings.ensure_clip — the on-demand voice is gone")

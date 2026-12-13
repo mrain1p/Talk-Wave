@@ -96,6 +96,16 @@ class TestADedicationWaitsForTheCallersSong(unittest.TestCase):
         self.assertEqual([("Shoutout to Ana", "")], station.said)
         self.assertEqual(1, len(guard.held))
 
+    def test_a_shoutout_now_is_said_to_air_over_the_record(self):
+        # Drill, 2026-12-13: 2 runs of 3 promised it "as the track fades".
+        # And no "unless … between tracks" escape: a call's line is a manual
+        # trigger, exempt from that window (review, 2026-12-13).
+        station = _Station(_ROWS)
+        tool, _, _ = _announce(station, None)
+        out = asyncio.run(tool(message="Shoutout to Ana"))
+        self.assertIn("airs over the record playing now", out)
+        self.assertNotIn("between tracks", out)
+
     def test_a_station_without_qids_is_never_sent_before(self):
         # 1.35 ignores `before` and would air the line at once: the qid's
         # absence on /state is the capability test, so nothing is sent with it.

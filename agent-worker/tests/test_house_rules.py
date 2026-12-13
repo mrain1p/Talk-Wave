@@ -1518,7 +1518,11 @@ class TestNoFileGrowsWithoutSomebodyDeciding(unittest.TestCase):
         # call that rings in mid-restore is not left with the station talking
         # over it. Both on the hush side of the three-way split this entry
         # already describes, which the next pass through here should make.
-        "agent-worker/tests/test_onair.py": (1133, "the chunk-store half "
+        # 1159 (SUB/WAVE 1.36's voice drop): the air_base_url test moved in
+        # from test_voicemail.py when the studio stopped reading it — the
+        # relay is that function's only consumer now, so the test follows
+        # its subject. Relay side of the seam; the split is no harder.
+        "agent-worker/tests/test_onair.py": (1159, "the chunk-store half "
                                                    "split from the relay "
                                                    "half"),
         # 0.10.121 pushed it over with the ducking timeline. The seam was
@@ -2270,7 +2274,6 @@ class TestNoFunctionGrowsTooComplex(unittest.TestCase):
         "agent-worker/chat/session.py::ChatSession._tool_loop": (33, "Batch 6 — hand-rolled chat tool loop"),
         "agent-worker/voicemail/deliver.py::_triage": (32, "Batch 6 — voicemail triage dispatch"),
         "agent-worker/openlines/quiz.py::facts_from": (28, "Batch 6 — quiz fact extraction"),
-        "agent-worker/voicemail/air.py::deliver": (25, "Batch 6 — voicemail delivery branches"),
     }
 
     @classmethod

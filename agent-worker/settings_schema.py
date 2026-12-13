@@ -1263,21 +1263,23 @@ SCHEMA: dict[str, dict] = {
         help="Only matters while the ON AIR | OFF AIR switch is NOT on the "
              "card. With it up the caller chooses: OFF AIR is the machine (a "
              "private message, no audio kept), ON AIR the soundbite studio "
-             "(record, review, aired with the DJ around it, audio deleted "
-             "once aired)."),
-    # vm_mixer_telnet and vm_air_base_url deliberately have no schema entry —
-    # the station_mcp_url ruling (0.10.80, operator's) applied again on
-    # 2026-08-17, the operator's own words: "if it's derived couldn't we just
-    # remove it". Both derive correctly on any ordinary deployment
+             "(record, review, aired with the DJ around it; our copy of the "
+             "audio is deleted at send, and a voice drop's upload stays on "
+             "the station until its hourly sweep)."),
+    # vm_mixer_telnet and vm_air_base_url (the live relay's transport — the
+    # studio stopped needing them at SUB/WAVE 1.36) deliberately have no
+    # schema entry — the station_mcp_url ruling (0.10.80, operator's) applied
+    # again on 2026-08-17, the operator's own words: "if it's derived couldn't
+    # we just remove it". Both derive correctly on any ordinary deployment
     # (broadcast:1234; http://HOST_IP:8100 — the probe-proven URL), and the
     # rare exception overrides them in settings.json or the environment.
     "vm_air_backend": dict(group="airdoors", kind="select",
         label="A soundbite airs as",
-        help="'The DJ reads it' works anywhere. 'The caller's own voice' "
-             "plays the recording on the station's voice channel, levelled — "
-             "needs this container on the station's docker network; without "
-             "it, it falls back to the DJ reading and the receipt says so. "
-             "See the On Air docs."),
+        help="'The DJ reads it' works anywhere. 'Their own voice' plays the "
+             "recording as a voice drop on the station's voice channel, "
+             "levelled by the station — needs SUB/WAVE 1.36+ with ffmpeg; "
+             "otherwise the DJ reads it and the receipt says so. See the "
+             "Voicemail docs."),
     "voicemail_destination": dict(group="voicemail", kind="select", label="Messages go",
         help="'Held for you' is the safe default — messages land below; "
              "nothing reaches the air without you. The rest act on the "
@@ -1568,7 +1570,7 @@ STATIC_CHOICES = {
     ],
     "vm_air_backend": [
         ("dj-reads", "The DJ reads it — works everywhere"),
-        ("caller-voice", "Their own voice — via the mixer"),
+        ("caller-voice", "Their own voice — voice drop"),
     ],
     "voicemail_when": [
         ("closed", "When a live call is impossible (busy, off air, live calls off)"),

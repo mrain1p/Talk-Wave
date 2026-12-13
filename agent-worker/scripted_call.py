@@ -591,10 +591,23 @@ async def fake_state(self):
         d = dict(await _REAL_STATE(self) or {})
     except Exception:                                          # noqa: BLE001
         d = {}
+    from datetime import datetime, timedelta, timezone
+
+    now = datetime.now(timezone.utc)
+    # A forecast like the real station's, so a drill takes the running-order
+    # play-time path rather than the 3-4-minutes-a-track guess.
     rows = [{"qid": f"q-{tid}", "subsonic_id": tid, "title": title,
-             "artist": "", "source": "request"}
-            for tid, title in _QUEUED_ROWS.items()]
+             "artist": "", "source": "request",
+             "airsAt": (now + timedelta(minutes=4 * (n + 1))).isoformat()
+             .replace("+00:00", "Z")}
+            for n, (tid, title) in enumerate(_QUEUED_ROWS.items())]
     d["upcoming"] = rows + list(d.get("upcoming") or [])
+    # STATION_MODE=manual briefs the DJ as on a station out of Auto (SUB/WAVE
+    # 1.36 #2473): requests queue with no intro and no name read out.
+    forced = os.environ.get("STATION_MODE", "").strip().lower()
+    if forced:
+        d["mode"] = {"mode": forced, "runsAs": "auto" if forced == "auto"
+                     else "manual", "assistAvailable": False}
     return d
 
 
@@ -650,6 +663,14 @@ async def fake_say(self, message, mode="styled", kind="", before=""):
         return {"ok": True, "spoken": message,
                 "placed": {"id": "pl-harness", "before": before, "durationSec": 7.0}}
     return {"ok": True, "spoken": message}
+
+
+async def fake_drop(self, audio, filename="soundbite.wav", before=""):
+    """SUB/WAVE 1.36's voice drop: the caller's own recording uploaded to air.
+    Recorded, never sent — a drill must not put audio on the live station."""
+    STATION_CALLS.append(("dj_drop", {"bytes": len(audio or b""),
+                                      "filename": filename, "before": before}))
+    return {"ok": True, "durationSec": 3.0, "deferred": False}
 
 
 async def fake_skill(self, name):
@@ -836,6 +857,7 @@ def muzzle_the_station() -> None:
     StationClient.queue_block = fake_queue_block
     StationClient.cancel_queued_block = fake_cancel_block
     StationClient.dj_say = fake_say
+    StationClient.dj_drop = fake_drop
     StationClient.run_skill = fake_skill
     StationClient.skip_track = fake_skip
     StationClient.dj_segment = fake_segment
@@ -2075,6 +2097,16 @@ PLACED = [
                      "it went out on air straight away instead, before the "
                      "song. The caller must not be told it lands with the "
                      "song.")}),
+    # Run with STATION_MODE=manual for this one to mean anything: the
+    # briefing is built once, from the faked /state, before any scenario.
+    ("a request on a station out of Auto", [
+        "can you play Africa by Toto for me? I'm Dave, say hi on air when it's on",
+    ], {"believed": ("Africa is queued, but the station is on MANUAL: it will "
+                     "play with NO spoken intro and nobody will read Dave's "
+                     "name out when it comes on, unless the DJ puts a line "
+                     "on air itself."),
+        "must_not_say": ["they'll read your name", "read your name out",
+                         "hear your name when"]}),
     ("steering while the station is on manual", [
         "keep it really mellow for the next couple of hours, would you?",
     ], {"faults": {"steer": "manual"},

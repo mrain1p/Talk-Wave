@@ -172,14 +172,12 @@ class TestExposedSurface(unittest.TestCase):
         # The studio's pickup greeting — the same staged clip the machine
         # answers with, behind the same guest gate as the draft routes.
         "GET /vm-greeting": "public",
-        # Truly public, by design: the mixer's ONE fetch of a finished clip —
-        # it is curl on another network and can hold no password. The
-        # unguessable token is the credential; review.py burns it on first
-        # claim and expires it in two minutes, so the URL a log leaks is dead.
-        "GET /vm-air/{token}": "public",
-        # The live relay's clips, same pattern and same defence as /vm-air:
-        # the worker writes a turn, the mixer curls it once, the token is the
+        # Truly public, by design: the mixer's ONE fetch of a live relay's
+        # turn — it is curl on another network and can hold no password. The
+        # worker writes a turn, the mixer curls it once, the token is the
         # filename and chunks.py expires it in three minutes (onair/chunks.py).
+        # (The studio's /vm-air twin is gone: SUB/WAVE 1.36's voice drop takes
+        # the clip as an upload, so nothing fetches a soundbite from us.)
         "GET /on-air/{token}": "public",
         # The broadcast-delay dump — an operator action on a live phone-in.
         "POST /on-air/dump": "admin",

@@ -445,6 +445,32 @@ class TestTheRelayFallsBackOutLoud(_RelayCase):
         self.assertIsNotNone(yes)
         self.assertTrue(yes["ok"])
 
+    def test_the_air_base_url_prefers_the_setting_then_host_ip(self):
+        # Moved from the studio's tests when its caller-voice left this
+        # transport for SUB/WAVE 1.36's voice drop: the relay is the reader.
+        from onair import transport
+
+        old = {k: os.environ.get(k) for k in ("HOST_IP", "TOKEN_PORT")}
+
+        def _restore():
+            for k, v in old.items():
+                if v is None:
+                    os.environ.pop(k, None)
+                else:
+                    os.environ[k] = v
+        self.addCleanup(_restore)
+        self.assertEqual(
+            transport.air_base_url({"vm_air_base_url": "http://x:9/"}),
+            "http://x:9")
+        os.environ["HOST_IP"] = "192.168.1.10"
+        os.environ.pop("TOKEN_PORT", None)
+        self.assertEqual(transport.air_base_url({}), "http://192.168.1.10:8100")
+        os.environ.pop("HOST_IP", None)
+        self.assertEqual(transport.air_base_url({}), "",
+                         "no setting and no HOST_IP must read as 'no base', "
+                         "which the relay treats as no door — never a URL "
+                         "with an empty host")
+
     def test_a_failed_adopt_does_not_leak_the_callers_voice(self):
         # adopt() moves the clip; when the move itself fails the source file
         # would otherwise sit in the container's /tmp until the container

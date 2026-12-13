@@ -366,6 +366,9 @@ from tests.test_withheld import (  # noqa: F401
 from tests.test_late_match import (  # noqa: F401
     TestALateMatchStillReachesTheCaller,
 )
+from tests.test_play_time import (  # noqa: F401
+    TestAPlayTimeIsTheStationsOwn,
+)
 from tests.test_music_tools import (  # noqa: F401
     TestARefusalIsNotAskedTwice,
     TestAStandInIsNotTheCallersSong,
@@ -593,6 +596,8 @@ from tests.test_voicemail import (  # noqa: F401
     TestMasteringMakesAClipTheAirCanCarry,
     TestADraftIsHeldBrieflyAndLeavesNoOrphans,
     TestTheSoundbiteAirsWithReceipts,
+    TestTheCallersOwnVoiceAirsAsAVoiceDrop,
+    TestTheStationClientTakesAVoiceDrop,
     TestTheStudioGreetingIsRenderedOnceNotPerVisit,
     TestResamplingDoesNotAlias,
 )

@@ -1,26 +1,29 @@
-"""How a clip of ours physically reaches the station's voice channel.
+"""How a live call's turns physically reach the station's voice channel.
 
-Extracted from voicemail/air.py when the live-call relay became the second
-consumer. The mechanism is the one proven on the live station 2026-08-17
-(RID 409, heard by the operator): serve the clip at an unguessable URL on
-:8100, then `voice_queue.push <url>` over the mixer's telnet — Liquidsoap
-fetches the audio itself, the same way it fetches every music track from
-Navidrome, so nothing is ever written to the station's disk. The voice
-channel is the only one that carries speech at level (the sfx bed buries it
-~7 dB under the music — measured, twice), and the queue is FIFO with the
-duck held across back-to-back items, which is what makes both a studio
-send's intro→clip→close and a live call's turn-after-turn chain work with
-no timing arithmetic.
+Extracted from voicemail/air.py when the live-call relay became its second
+consumer; the relay is now its only one. The mechanism is the one proven on
+the live station 2026-08-17 (RID 409, heard by the operator): serve the clip
+at an unguessable URL on :8100, then `voice_queue.push <url>` over the
+mixer's telnet — Liquidsoap fetches the audio itself, the same way it
+fetches every music track from Navidrome, so nothing is ever written to the
+station's disk. The voice channel is the only one that carries speech at
+level (the sfx bed buries it ~7 dB under the music — measured, twice), and
+the queue is FIFO with the duck held across back-to-back items, which is
+what makes a live call's turn-after-turn chain work with no timing
+arithmetic.
+
+The soundbite studio left this transport at SUB/WAVE 1.36, whose POST
+/dj/drop (the upload-and-air door asked for as subwave#1424) airs one
+reviewed clip over the admin API — see voicemail/air.py. The relay stays
+here on purpose: a phone-in is a stream of three-second turns, and a drop is
+an operator press per clip (a booth line each, the station's auto-return
+clock reset each time) and a file on the station's disk until its hourly
+voice sweep — none of which a live conversation should cost.
 
 The settings keys keep their historical `vm_` prefix: they predate the live
 relay, they are deployed, and a rename would silently disconnect every
-station that already configured them. Both pathways read the same two keys
-because the answer really is shared — where the mixer's telnet lives, and
+station that already configured them — where the mixer's telnet lives, and
 what base URL the mixer can fetch us at.
-
-If subwave#1424 (one-shot upload-and-air over the admin API) lands, the
-telnet-and-URL shape retires and this module becomes an HTTP client — and
-only this module. That is the point of it being one file.
 """
 
 from __future__ import annotations

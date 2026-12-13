@@ -114,9 +114,10 @@ _ONAIR_PROBE_TTL = 30.0
 async def _on_air_door(cfg: dict) -> dict:
     """The two on-air doors, answered separately: a live CALL needs the
     mixer's telnet (the relay pushes real clips), but an on-air VOICEMAIL
-    does not — the studio's dj-reads backend airs over the plain admin API
-    when the mixer is missing. Each door also rides its own dashboard quick
-    kill, so the operator can stop one without touching the other."""
+    does not — both studio backends air over the plain admin API (/dj/say,
+    and /dj/drop for the caller's own voice since SUB/WAVE 1.36). Each door
+    also rides its own dashboard quick kill, so the operator can stop one
+    without touching the other."""
     tier = settings_store.normalise_tier(cfg.get("allow_on_air"))
     enabled = tier != settings_store.TIER_OFF
     reachable = False

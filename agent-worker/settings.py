@@ -326,8 +326,9 @@ FIELDS: dict[str, tuple[str | tuple[str, ...] | None, Any]] = {
 
     # --- voicemail --------------------------------------------------------
     # A second, much smaller kind of call: greeting, beep, one caller
-    # utterance through STT, delivered. Nothing is recorded as audio — the
-    # transcript is the message. docs/VOICEMAIL.md is the design.
+    # utterance through STT, delivered. The classic machine keeps no audio —
+    # the transcript is the message; the soundbite studio keeps a draft only
+    # until it is sent. docs/VOICEMAIL.md is the design.
     # The line's mode, made explicit: live calls on or off. Off with
     # voicemail on is a voicemail-only line; off with voicemail off is a
     # closed line that says so.
@@ -462,12 +463,15 @@ FIELDS: dict[str, tuple[str | tuple[str, ...] | None, Any]] = {
     # upgrade's.
     "voicemail_flow": (None, "machine"),
     "vm_air_backend": (None, "dj-reads"),
-    # Blank = the station's own default (broadcast:1234), reachable only when
-    # talkwave-web shares the station's docker network. No panel row — see
-    # the schema note; the env name is the promised override path.
+    # The live relay's transport (onair/transport.py) — the soundbite studio
+    # uploads a voice drop since SUB/WAVE 1.36 and reads neither key. Blank =
+    # the station's own default (broadcast:1234), reachable only from a
+    # container on the station's docker network. No panel row — see the
+    # schema note; the env name is the promised override path.
     "vm_mixer_telnet": ("VM_MIXER_TELNET", ""),
     # Blank = derived from HOST_IP:8100 — the published port the mixer already
-    # fetches music through (probe-proven). No panel row either.
+    # fetches music through (probe-proven) — where it fetches a live call's
+    # turns. No panel row either.
     "vm_air_base_url": ("VM_AIR_BASE_URL", ""),
     "max_call_seconds": (None, 600),
     # Floor on the DJ hanging up by itself. A model that decides a call is

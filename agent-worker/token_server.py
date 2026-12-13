@@ -63,7 +63,6 @@ from api.player import (
     handle_player_unlike,
 )
 from api.voicemail import (
-    handle_vm_air_clip,
     handle_vm_draft_audio,
     handle_vm_draft_create,
     handle_vm_draft_delete,
@@ -196,8 +195,8 @@ def build_app() -> web.Application:
     app.router.add_options("/voicemail/greeting/{persona_id}", handle_options)
     app.router.add_options("/voicemail/stage", handle_options)
     app.router.add_options("/voicemail/messages", handle_options)
-    # The soundbite line (guest): record → review → send. /vm-air is the one
-    # public route — the mixer's single tokened fetch, see handle_vm_air_clip.
+    # The soundbite line (guest): record → review → send. Send uploads the
+    # clip to the station (POST /dj/drop); nothing fetches it from here.
     app.router.add_post("/voicemail/draft", handle_vm_draft_create)
     app.router.add_get("/voicemail/draft/{draft_id}/audio", handle_vm_draft_audio)
     app.router.add_post("/voicemail/draft/{draft_id}/send", handle_vm_draft_send)
@@ -206,8 +205,7 @@ def build_app() -> web.Application:
     app.router.add_options("/voicemail/draft/{draft_id}", handle_options)
     app.router.add_options("/voicemail/draft/{draft_id}/send", handle_options)
     app.router.add_get("/vm-greeting", handle_vm_greeting)
-    app.router.add_get("/vm-air/{token}", handle_vm_air_clip)
-    # The live relay's clips ride the same mixer-fetch pattern as /vm-air —
+    # The live relay's clips: the mixer's one tokened fetch of each turn —
     # written by the WORKER during an on-air call, served by this process.
     app.router.add_get("/on-air/{token}", handle_on_air_clip)
     # The operator's broadcast-delay dump: kills the turn still in hand.

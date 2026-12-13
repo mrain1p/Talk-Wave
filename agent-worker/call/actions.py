@@ -205,6 +205,10 @@ class CallActions:
         # Queue rows (qid) that already have a line held before them: one
         # per record, so a reassurance cannot place a second one.
         self.placed_before: set[str] = set()
+        # Request ids whose final answer (not placed, or a booth reply) the
+        # DJ has already been handed by subwave_request_status, so the late
+        # follower does not announce the same refusal again as news.
+        self.settled_rids: set[str] = set()
         # Whether the "call limit reached" card has gone out. Once per call:
         # the 2026-08-19 chat hit the cap four times in twenty seconds, and
         # four identical warnings would bury the one that matters.

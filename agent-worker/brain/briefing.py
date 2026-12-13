@@ -390,6 +390,36 @@ def _fmt_stream_health(state: dict) -> str:
     return " ".join(bits)
 
 
+def _fmt_station_mode(state: dict) -> str:
+    """The desk's mode, when the station is NOT driving itself (SUB/WAVE 1.36,
+    #2473). Out of Auto the station picks nothing, links nothing, and writes
+    no intro for a listener request — so the standing request rule ("the
+    station reads it out on air when their track comes up") is false. Keyed
+    on `runsAs`, not `mode`: Assist runs AS Manual until it ships, and a
+    working Assist would run as Auto. A pickup snapshot — the station returns
+    to Auto by itself (#2474) — so it is said as of the briefing."""
+    m = state.get("mode")
+    if isinstance(m, dict):
+        name, runs = str(m.get("mode") or ""), str(m.get("runsAs") or m.get("mode") or "")
+    elif isinstance(m, str):
+        name = runs = m
+    else:
+        return ""
+    if runs.strip().lower() in ("", "auto"):
+        return ""
+    assist = (" (set to Assist, which runs as Manual for now)"
+              if name.strip().lower() == "assist" else "")
+    return (
+        f"When this briefing was read the station was on MANUAL{assist} — the "
+        "operator's desk, not its own DJ: it picks nothing by itself and says "
+        "no links between records. A request still goes in and plays, but the "
+        "station gives it NO spoken intro and does NOT read the requester's "
+        "name, whatever the request rules say — so don't promise they'll hear "
+        "their name, and don't ask for it just for that. What you put on air "
+        "yourself still goes out. It can "
+        "switch back to automatic on its own, so don't call it permanent.")
+
+
 def _is_show_announcement(text: str, show_name: str, show_topic: str) -> bool:
     """The station announces programme starts into the chatter feed ("Show X
     begins — theme: ..."). The Show Card already carries that in full, so a
@@ -631,6 +661,7 @@ async def station_context(station, cfg: dict, snap: dict, show: dict,
                       live_read=live_queue_read),
         # Nothing on a normal night — see _fmt_stream_health.
         _fmt_stream_health(snap["state"]),
+        _fmt_station_mode(snap["state"]),
         _fmt_booth(snap["session"], int(cfg.get("context_booth_lines", 4)),
                    demojibake(show.get("name", "")), show.get("topic", ""),
                    persona_id=persona_id),

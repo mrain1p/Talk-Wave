@@ -11,7 +11,7 @@ The *Leave a message* door opens onto one of two flows, chosen by **Voicemail �
 | | **Answering machine** *(default)* | **Soundbite studio** |
 |---|---|---|
 | The caller | says one thing after the beep | records a take, reviews it, then sends it |
-| Audio kept | **none** — the transcript only | the take, until it airs or is discarded |
+| Audio kept | **none** — the transcript only | the take, until it is sent or discarded — plus the station's copy of a voice drop, until its hourly sweep |
 | Where it goes | hold, request, air, or triage | on air, with the DJ around it |
 | Conversation | none — one utterance, 30s ceiling | none — one take, same ceiling |
 
@@ -132,19 +132,11 @@ And the DJ's on-air reaction is chosen **after** the station answers: a refused 
 
 | What happened | The audio is deleted… |
 |---|---|
-| Sent, caller's own voice aired | at the mixer's fetch — served from memory, gone before the response ends |
-| Sent, the DJ read it (or any failure) | at send — nothing will ever read it again |
+| Sent, however it aired, or failed | at send — any upload has already happened, and nothing reads it again |
 | Re-recorded, or *Never mind* | immediately |
 | Walked away, browser closed, crash | by the fifteen-minute sweep |
 
-<details>
-<summary><b>Why the aired case waits for the fetch rather than deleting at send</b></summary>
-
-The mixer collects lazily, after the DJ's intro. Deleting at send aired a hole where the caller's voice belonged.
-
-</details>
-
-The URL the mixer fetches from is **unguessable, spent by its one download, and dead in two minutes regardless** — and the mixer's HEAD probe checks it without spending it, so the probe cannot rob the download that follows.
+**The caller's own voice leaves a copy on the station.** That backend uploads the clip to SUB/WAVE as a voice drop, and the station keeps its copy on its own disk until its hourly voice sweep. Talk Wave's copy still dies at send. The station is yours, but this is a stranger's voice written somewhere Talk Wave cannot delete it. If that matters for your line, use *The DJ reads it*, which uploads no audio at all.
 
 Sent or failed, the transcript lands in the panel's messages list like any voicemail, labelled `soundbite/<backend>`, with the receipt naming what actually aired.
 
@@ -153,15 +145,19 @@ Sent or failed, the transcript lands in the panel's messages list like any voice
 | Backend | What listeners hear | What it needs |
 |---|---|---|
 | **The DJ reads it** (`dj-reads`, default) | the on-air DJ reads the caller's message in its own voice, and reacts | station admin credentials — works on any deployment |
-| **The caller's own voice** (`caller-voice`) | the actual recording on the station's voice channel, music ducked like any DJ segment, at proper broadcast level | one deployment step, below |
+| **Their own voice** (`caller-voice`) | the actual recording as a voice drop on the station's voice channel, music ducked like any DJ segment, levelled by the station | SUB/WAVE 1.36 or later, with ffmpeg on the station |
 
-When caller-voice's doors are missing it **falls back to the DJ reading, and the receipt says so out loud** rather than letting the downgrade pass silently.
+If the station can't take the drop, the message **falls back to the DJ reading it, and the receipt says why**. That covers an older station, drops switched off, a message longer than the station's drop limit (about 88 seconds), and an upload the station refuses. The downgrade is never silent.
 
-### Wiring caller-voice
+### How caller-voice airs
 
-Caller-voice rides the same transport as the live phone-in: the clip at a tokened URL, the push over the station mixer's telnet, and the mixer fetching the audio itself so nothing is ever written to the station's disk.
+Send uploads the take to the station's admin API (`POST /api/dj/drop`, with the same admin credentials the DJ's lines use). The station converts it, levels it, and airs it in order: the DJ's intro, the caller's recording, then the DJ's reaction to whatever the station actually did with the request. No Docker network change is needed and nothing extra is published.
 
-The deployment step is documented once, [with the live on-air feature](on-air.md) — both Talk Wave containers join the station's Docker network, and the mixer is told where to fetch from. **Wired for one, the other works too.**
+A drop counts as an operator press on the station. It shows in the booth log as *Voice drop (m:ss)* and resets the station's auto-return clock, like every line the DJ says from here.
+
+If the station is slow to confirm the upload, the receipt says so, and the DJ does **not** read the message as a fallback. A slow answer almost always means it aired, and reading it as well would air the caller twice.
+
+> Before SUB/WAVE 1.36, caller-voice used the same mixer transport as [the live phone-in](on-air.md). The live relay still uses it. The studio doesn't any more.
 
 ---
 

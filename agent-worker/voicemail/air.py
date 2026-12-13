@@ -1,17 +1,27 @@
 """Putting a reviewed soundbite on the air: intro, the caller, the close.
 
-Two backends behind one call, because the operator's deployments differ in one
+Two backends behind one call, because the operator's stations differ in one
 capability and nothing else:
 
 - ``dj-reads``  — the on-air DJ reads the caller's words. Plain admin API
   (/dj/say), works on any deployment, and was clearly audible on every test.
-- ``caller-voice`` — the caller's own recording plays on the station's VOICE
-  channel: heavy duck, mic_chain, full voice level. Proven on air 2026-08-17
-  (RID 409, heard by the operator). Needs two things the plain API does not
-  give: the mixer's telnet port (so Talk Wave must share the station's docker
-  network) and a URL the mixer can fetch — it curls the clip from us the same
-  way it curls every music track from Navidrome, so nothing is ever written
-  to the station's disk and there is nothing on their side to clean up.
+- ``caller-voice`` — the caller's own recording, uploaded to the station as a
+  voice drop (POST /dj/drop, SUB/WAVE 1.36) and aired on its VOICE channel:
+  heavy duck, levelled by the station (-18 LUFS), at full voice level. Needs
+  a station that takes drops and has ffmpeg; GET /dj/drop says which, and
+  how long a drop may run. Anything short of that is the DJ reading it, and
+  the receipt says so.
+
+Before 1.36 caller-voice went the long way round (2026-08-17, RID 409, heard
+by the operator): a tokened URL on our port pushed onto the mixer's
+voice_queue over telnet, which needed Talk Wave on the station's docker
+network, a public fetch route here, and a sleep to out-wait the mixer's
+say.txt poll. The drop retired all three for the studio. The live-call relay
+still rides that transport (onair/), unchanged.
+
+What the drop changes for the caller's privacy, said plainly: the clip is
+UPLOADED, so it lands on the station's disk and stays there until the
+station's hourly voice sweep. Our own copy still dies at send.
 
 Why not the sfx door: the first caller clip aired through it was decoded end
 to end and heard by nobody (amplify(0.7) against a 3 dB duck), and the
@@ -19,10 +29,12 @@ station's segment director reaches anything in the sfx catalogue — it aired an
 uploaded caller clip under an invented caller the same night. The voice
 channel has neither problem.
 
-Ordering note, because it is the whole trick: /dj/say returns after the
-station has HANDED its clip to the mixer, and voice_queue is FIFO — so intro
-→ push → action → close needs no sleeps and no duration arithmetic. Each
-piece queues behind the last and the duck holds across the joins.
+Ordering, because it is the whole trick: /dj/say and /dj/drop share the
+station's voice serialiser, and each answers only once its handoff is
+written — so awaited intro → drop → action → close stays in that order with
+no sleeps and no duration arithmetic. The price is time, not order: the
+drop's 200 waits out the intro, and the close's waits out the drop, which is
+why both carry timeouts longer than an ordinary action's.
 
 The receipts discipline is deliver.py's: the station's answer is what
 happened, and the close the DJ speaks is chosen AFTER the action's real
@@ -31,22 +43,20 @@ result — never a promise made before the station answered.
 
 from __future__ import annotations
 
+import asyncio
 import logging
 
-# The transport lives in onair.transport since the live-call relay became its
-# second consumer; these names are re-exported because this module IS the
-# studio's air interface and its tests read them here. `deliver` below is the
-# studio's orchestration of that shared transport, nothing more.
-from onair.transport import (  # noqa: F401  (air_base_url et al are our API)
-    DEFAULT_MIXER,
-    air_base_url,
-    mixer_address,
-    mixer_reachable,
-    telnet_push,
-)
 from voicemail import review
 
 log = logging.getLogger("callin.voicemail")
+
+# What a pre-1.36 /dj/drop answer would have said, used when a capability
+# leaves maxSec out. The local cap sits a second under the station's, because
+# the station measures AFTER its own transcode and its 0.8s lead-in: half a
+# second let a take 0.3s short of the edge pass here and be refused there,
+# after the hand-over intro had already aired (review, 2026-12-13).
+DROP_MAX_SECS = 88.5
+_DROP_MARGIN = 1.0
 
 
 def _quote(text: str, limit: int = 420) -> str:
@@ -121,6 +131,106 @@ async def _run_action(station, cfg: dict, action: dict) -> tuple[str, bool]:
     return f"unknown action '{kind}' — did nothing", False
 
 
+def _draft_seconds(draft: dict) -> float:
+    try:
+        return float((draft.get("stats") or {}).get("seconds") or 0)
+    except (TypeError, ValueError):
+        return 0.0
+
+
+def _drop_refusal(cap: dict | None, seconds: float) -> str:
+    """Why this station cannot air the caller's own voice, in words the
+    receipt can carry — '' when it can. voicemail_max_seconds has no ceiling
+    of its own, so a long take is a real case, not a theoretical one."""
+    if cap is None:
+        # None covers an older station AND a refused or unreachable check —
+        # a stale password must not read as "upgrade the station".
+        return ("the station did not answer the voice-drop check (older than "
+                "SUB/WAVE 1.36, admin credentials refused, or unreachable)")
+    if not cap.get("available"):
+        return ("the station has drops switched off: "
+                f"{cap.get('reason') or 'no reason given'}")
+    try:
+        limit = float(cap.get("maxSec") or DROP_MAX_SECS)
+    except (TypeError, ValueError):
+        limit = DROP_MAX_SECS
+    if seconds > limit - _DROP_MARGIN:
+        return (f"the message runs {seconds:.1f}s, over the "
+                f"{limit - _DROP_MARGIN:.1f}s a voice drop may run here")
+    return ""
+
+
+def _closing_line(transcript: str, action: dict, act_receipt: str,
+                  act_ok: bool) -> str:
+    return (
+        f"A caller's message just played on air, saying: \"{transcript}\". "
+        + (f"You have {act_receipt}. React to the caller warmly and say what "
+           "you did, in your own words."
+           if action and act_ok else
+           f"IMPORTANT: {act_receipt} — do NOT claim it worked. React to the "
+           "caller and be honest about that."
+           if action else
+           "React to the caller warmly, in your own words.")
+        + " Two short sentences.")
+
+
+async def _air_caller_voice(station, cfg: dict, draft: dict, action: dict,
+                            transcript: str, say) -> tuple[dict | None, str]:
+    """Intro, the caller's own clip as a voice drop, the action, the close.
+
+    Returns (result, note) — result without `lines`, which deliver's `say`
+    collects. result None means the drop did not air and the
+    caller must fall back to the DJ reading it; note then says why, for the
+    receipt. No sleep anywhere: the station's voice serialiser keeps the
+    order, and each call answers only once its predecessor's hold is past
+    (see the module docstring)."""
+    from station import ACTION_TIMEOUT
+
+    draft_id = str(draft.get("id") or "")
+    # The clip is read BEFORE the hand-over intro: a draft swept or deleted
+    # meanwhile then falls back cleanly, instead of after the DJ has told
+    # listeners a recording is about to play (review, 2026-12-13). Our copy
+    # goes as soon as it is in memory — the send's "our copy dies at send"
+    # holds even while the drop waits its turn on the station's voice queue.
+    try:
+        audio = await asyncio.to_thread(review.audio_path(draft_id).read_bytes)
+    except OSError as e:
+        return None, (f"the clip could not be read ({type(e).__name__}) — "
+                      "the DJ read it instead")
+    review.audio_path(draft_id).unlink(missing_ok=True)
+    ok_intro = await say(
+        "A listener called in and their recorded message is about to "
+        "play on air. In one short sentence, hand over to the caller — "
+        "do not summarise what they say.")
+    res = await station.dj_drop(audio, filename=f"soundbite-{draft_id}.wav")
+    if not res.get("ok"):
+        # The intro may already be airing; the honest recovery is the DJ
+        # reading the message, not dead air after a hand-over. Never taken on
+        # an unconfirmed drop (ok True): that one most likely aired, and a
+        # read after it is the caller's message on air twice.
+        return None, (f"the station refused the voice drop "
+                      f"({res.get('error') or 'no reason given'}) — "
+                      "the DJ read it instead")
+    unconfirmed = bool(res.get("unconfirmed"))
+    try:
+        seconds = float(res.get("durationSec"))
+    except (TypeError, ValueError):
+        seconds = _draft_seconds(draft)
+    note = "" if ok_intro else "the intro line failed; the clip aired without one"
+    act_receipt, act_ok = await _run_action(station, cfg, action)
+    # The close answers once the drop's hold is past — a long message alone
+    # outlasts ACTION_TIMEOUT, and a close read as failed is a false receipt.
+    ok_close = await say(_closing_line(transcript, action, act_receipt, act_ok),
+                         timeout=max(ACTION_TIMEOUT, seconds + 30))
+    receipt = (f"aired the caller's own voice (voice drop, {seconds:.1f}s)"
+               + (" — the station was slow to confirm" if unconfirmed else "")
+               + f"; {act_receipt}")
+    if not ok_close:
+        receipt += "; the close failed to air"
+    return {"ok": act_ok, "backend": "caller-voice",
+            "receipt": receipt + (f" [{note}]" if note else "")}, note
+
+
 async def deliver(station, cfg: dict, draft: dict) -> dict:
     """One reviewed draft, on air, with the DJ around it.
 
@@ -133,7 +243,7 @@ async def deliver(station, cfg: dict, draft: dict) -> dict:
     # Re-gate for the caller's tier at send — the same defence-in-depth the
     # takeover branch already ran, now for every staged tool: a permission the
     # operator switched off since the preview is refused here, not aired. Only
-    # the tiered permissions collapse; the backend/mixer settings below are
+    # the tiered permissions collapse; the backend setting below is
     # untouched.
     import settings as settings_store
     cfg = settings_store.permissions_for(cfg, str(draft.get("tier") or "open"))
@@ -141,72 +251,34 @@ async def deliver(station, cfg: dict, draft: dict) -> dict:
     backend = wanted
     note = ""
 
-    base = air_base_url(cfg)
-    if backend == "caller-voice" and (not base or not mixer_reachable(cfg)):
-        # Fail soft, and SAY so — silently downgrading is how an operator
-        # spends a week not noticing the network stanza never landed.
-        backend = "dj-reads"
-        note = ("caller-voice unavailable ("
-                + ("no reachable mixer" if base else "no air base URL")
-                + ") — the DJ read it instead")
-        log.warning("vm air: %s", note)
+    if backend == "caller-voice":
+        why = _drop_refusal(await station.drop_capability(),
+                            _draft_seconds(draft))
+        if why:
+            # Fail soft, and SAY so — silently downgrading is how an operator
+            # spends a week not noticing the station never took a drop.
+            backend = "dj-reads"
+            note = f"caller-voice unavailable ({why}) — the DJ read it instead"
+            log.warning("vm air: %s", note)
 
     lines: list[str] = []
 
-    async def say(instruction: str) -> bool:
+    async def say(instruction: str, timeout: float | None = None) -> bool:
         lines.append(instruction)
+        extra = {"timeout": timeout} if timeout else {}
         result = await station.dj_say(instruction, mode="styled",
-                                      kind="callin")
+                                      kind="callin", **extra)
         if not result.get("ok"):
             log.warning("vm air say failed: %s", result.get("error"))
         return bool(result.get("ok"))
 
     if backend == "caller-voice":
-        ok_intro = await say(
-            "A listener called in and their recorded message is about to "
-            "play on air. In one short sentence, hand over to the caller — "
-            "do not summarise what they say.")
-        if ok_intro:
-            # /dj/say's 200 means the intro is WRITTEN to the mixer's handoff
-            # file, not read from it — the mixer polls say.txt every 0.5s,
-            # while the telnet push lands in voice_queue instantly. Pushing
-            # inside that window queued the caller's clip AHEAD of the intro
-            # and the operator heard their own voice land before either DJ
-            # line (2026-08-17). Out-wait the poll; a clip cannot beat an
-            # intro that is already in the queue.
-            import asyncio
-
-            await asyncio.sleep(0.8)
-        token = review.mint_air_token(str(draft.get("id")))
-        rid = telnet_push(cfg, f"{base}/vm-air/{token}") if token else None
-        if rid is None:
-            # The intro may already be airing; the honest recovery is the
-            # DJ reading the message, not dead air after a hand-over.
-            backend = "dj-reads"
-            note = "the mixer refused the push — the DJ read it instead"
-            log.warning("vm air: %s", note)
-        else:
-            if not ok_intro:
-                note = "the intro line failed; the clip aired without one"
-            act_receipt, act_ok = await _run_action(station, cfg, action)
-            closing = (
-                f"A caller's message just played on air, saying: "
-                f"\"{transcript}\". "
-                + (f"You have {act_receipt}. React to the caller warmly and "
-                   "say what you did, in your own words."
-                   if action and act_ok else
-                   f"IMPORTANT: {act_receipt} — do NOT claim it worked. "
-                   "React to the caller and be honest about that."
-                   if action else
-                   "React to the caller warmly, in your own words.")
-                + " Two short sentences.")
-            ok_close = await say(closing)
-            receipt = f"aired the caller's own voice (RID {rid}); {act_receipt}"
-            if not ok_close:
-                receipt += "; the close failed to air"
-            return {"ok": act_ok, "backend": "caller-voice",
-                    "receipt": receipt + (f" [{note}]" if note else ""),
-                    "lines": lines}
+        aired, note = await _air_caller_voice(station, cfg, draft, action,
+                                              transcript, say)
+        if aired is not None:
+            return {**aired, "lines": lines}
+        backend = "dj-reads"
+        log.warning("vm air: %s", note)
 
     # dj-reads — by choice, or as the fallback either failure above took.
     act_receipt, act_ok = await _run_action(station, cfg, action)

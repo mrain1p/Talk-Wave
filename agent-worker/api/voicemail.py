@@ -445,12 +445,12 @@ async def handle_vm_draft_send(request: web.Request) -> web.Response:
         return _cors(request, web.json_response(
             {"error": "that draft has expired — record it again"}, status=404))
 
-    # QUEUED, not awaited (operator's ask): the slow part of a send is
-    # ordering theater between this process and the mixer — the DJ's intro
-    # written, the poll out-waited — and none of it needs the caller's
-    # browser held on the line watching a chip spin. The work continues
-    # here; the outcome lands in the operator's messages list exactly as
-    # before, where a failure is visible with its receipt.
+    # QUEUED, not awaited (operator's ask): the slow part of a send is the
+    # station's voice serialiser — a voice drop answers only once the DJ's
+    # intro has aired, and the close only once the drop has — and none of
+    # it needs the caller's browser held on the line watching a chip spin.
+    # The work continues here; the outcome lands in the operator's messages
+    # list exactly as before, where a failure is visible with its receipt.
     async def _deliver_later():
         secrets_store.apply_to_env()
         cfg = settings_store.load()
@@ -468,16 +468,14 @@ async def handle_vm_draft_send(request: web.Request) -> web.Response:
         vm_deliver.hold(str(draft.get("transcript") or "(no transcript)"),
                         "", delivered=f"soundbite/{result.get('backend')}",
                         note=str(result.get("receipt") or "")[:300])
-        # Sent or failed, the audio does not outlive the attempt — but WHEN
-        # it dies depends on the backend. caller-voice pushed a URL the
-        # mixer fetches LAZILY, when the queue reaches the clip after the
-        # DJ's intro: deleting here beat the fetch to it, the mixer got a
-        # 404, and the operator heard the DJ speak around a hole where
-        # their own voice should have been (2026-08-17, RIDs 65/69). The
-        # clip dies at the claim (handle_vm_air_clip), with the sweep as
-        # the net; every other backend has no later reader, so it dies now.
-        if result.get("backend") != "caller-voice":
-            vm_review.delete(draft_id)
+        # Sent or failed, our copy of the audio does not outlive the
+        # attempt. deliver() has already read the bytes for a voice drop by
+        # the time it returns, so every backend deletes here. (Until 1.36 the
+        # caller-voice clip waited for the mixer's lazy fetch instead: deleted
+        # at send, it aired as a hole — 2026-08-17, RIDs 65/69. The upload
+        # retired that wait; the station keeps its own copy until its hourly
+        # voice sweep, which docs/VOICEMAIL.md says out loud.)
+        vm_review.delete(draft_id)
         if not result.get("ok"):
             log.warning("soundbite delivery failed after accept: %s",
                         result.get("receipt"))
@@ -554,36 +552,3 @@ async def handle_vm_greeting(request: web.Request) -> web.StreamResponse:
     except Exception:                                         # noqa: BLE001
         pass
     return web.FileResponse(clip, headers=headers)
-
-
-async def handle_vm_air_clip(request: web.Request) -> web.StreamResponse:
-    """The mixer's one fetch. Public by design — the mixer is curl on another
-    network — so the token IS the credential: unguessable, ~2 minutes, burned
-    by this claim (voicemail/review.py owns those rules).
-
-    Served from memory and deleted BEFORE the response goes out: this claim
-    is the clip's one reader, and it is also the moment "the audio does not
-    outlive the attempt" comes due — the send handler cannot delete it (the
-    mixer fetches lazily and 404'd on a draft deleted at send), so the fetch
-    itself is where the voice leaves the disk."""
-    from voicemail import review as vm_review
-
-    token = request.match_info.get("token", "")
-    # The mixer sends a HEAD probe before it downloads, and aiohttp routes
-    # HEAD through this handler — a probe that burned the single-use token
-    # left the real GET a 404 six milliseconds later and the caller's voice
-    # aired as a hole again. HEAD peeks; only the GET spends.
-    if request.method == "HEAD":
-        path = vm_review.peek_air_token(token)
-        if not path:
-            raise web.HTTPNotFound()
-        return web.Response(headers={
-            "Cache-Control": "no-store", "Content-Type": "audio/wav",
-            "Content-Length": str(path.stat().st_size)})
-    path = vm_review.claim_air_token(token)
-    if not path:
-        raise web.HTTPNotFound()
-    data = path.read_bytes()
-    vm_review.delete(path.stem)
-    return web.Response(body=data, headers={
-        "Cache-Control": "no-store", "Content-Type": "audio/wav"})

@@ -132,9 +132,9 @@ networks:
     external: true                                    # created by the station's own compose — joined, not owned
 ```
 
-**Both containers**, because live calls push from the worker while the studio's caller-voice sends push from the web half. Join only one and only that feature works — the doors report it honestly. And **keep `default` in each list**: naming any network on a service drops Compose's implicit one.
+**Both containers.** The worker pushes a live call's turns, so it is the one the relay needs. Keep the web half joined too, even though the soundbite studio no longer uses this transport (since SUB/WAVE 1.36 it uploads a voice drop over the admin API instead). Two things still depend on the web half's join: the dashboard's Calls-to-air door falls back to the web half's own mixer probe when the worker hasn't reported recently, and a deployment's `CALLIN_TRUSTED_PROXIES` address was read with this network joined — leaving it can change the address the proxy arrives from, and the lockout then counts every caller as one ([security — Lockout](security.md#lockout)). It is also how the mixer reaches `http://talkwave-web:8100` if you set that as the fetch address below. Join only the worker and the door can read shut over a relay that works. And **keep `default` in each list**: naming any network on a service drops Compose's implicit one.
 
-**Where the mixer fetches from:** `http://HOST_IP:8100` by default. No `HOST_IP` in your compose? Set `VM_AIR_BASE_URL` on **both** services — once joined to the station's network, `VM_AIR_BASE_URL=http://talkwave-web:8100` works and never goes stale. `VM_MIXER_TELNET` and `VM_AIR_BASE_URL` are deployment facts with no panel row; set them in the environment or `data/settings.json`.
+**Where the mixer fetches a turn from:** `http://HOST_IP:8100` by default. No `HOST_IP` in your compose? Set `VM_AIR_BASE_URL` on **both** services — once joined to the station's network, `VM_AIR_BASE_URL=http://talkwave-web:8100` works and never goes stale. `VM_MIXER_TELNET` and `VM_AIR_BASE_URL` are deployment facts with no panel row; set them in the environment or `data/settings.json`.
 
 > The mixer's telnet takes unauthenticated commands, which is why the network join is the mechanism rather than publishing that port to the whole LAN.
 
