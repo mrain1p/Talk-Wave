@@ -319,6 +319,44 @@ def _recall_persona() -> dict | None:
     return None
 
 
+# What a library read handed back, by track id, so a later queue-by-id can
+# send the WHOLE row. /dj/queue-track pushes its body as the track itself —
+# title, artist, album, duration, genres — and never re-reads the library, so
+# a row the model trimmed to an id and a title aired with no artist: the
+# 2026-12-13 live drill played "September — undefined", and the caller's card
+# read "by ?". Bounded, per client.
+_ROWS_KEPT = 400
+
+
+def _rows_in(found) -> list:
+    """The track rows in a read's answer: a list of rows, or a dict holding
+    one under rows / tracks / results."""
+    if isinstance(found, dict):
+        for key in ("rows", "tracks", "results"):
+            if isinstance(found.get(key), list):
+                return found[key]
+        return []
+    return found if isinstance(found, list) else []
+
+
+def _remembers_rows(fn):
+    """Keep every row a library read returned, for StationClient.full_row."""
+    import functools
+
+    @functools.wraps(fn)
+    async def wrapper(self, *args, **kwargs):
+        found = await fn(self, *args, **kwargs)
+        kept = self.__dict__.setdefault("_rows", {})
+        for row in _rows_in(found):
+            if isinstance(row, dict) and row.get("id") and row.get("title"):
+                kept.pop(str(row["id"]), None)
+                kept[str(row["id"])] = row
+        while len(kept) > _ROWS_KEPT:
+            kept.pop(next(iter(kept)))
+        return found
+    return wrapper
+
+
 class StationClient:
     def __init__(self, base_url: str | None = None, timeout: float = 4.5,
                  remember: bool = True) -> None:
@@ -816,6 +854,7 @@ class StationClient:
             log.warning("on-air handoff failed: %s", describe(e))
             return {"ok": False, "error": str(e)[:140]}
 
+    @_remembers_rows
     async def search_library(self, q: str, offset: int = 0,
                              limit: int = 30) -> list[dict] | None:
         """Term search over the library. Admin-gated.
@@ -861,6 +900,7 @@ class StationClient:
             log.warning("library search failed: %s", describe(e))
             return None
 
+    @_remembers_rows
     async def search_by_sound(self, description: str, limit: int = 12) -> list[dict]:
         """"Sounds like" search: a description, matched against how tracks
         actually sound. Admin-gated; empty list on failure.
@@ -904,6 +944,7 @@ class StationClient:
             log.warning("sound search failed: %s", describe(e))
             return []
 
+    @_remembers_rows
     async def tracks_like(self, track_id: str) -> list[dict]:
         """The station's own "what mixes well after this" neighbours.
 
@@ -950,6 +991,7 @@ class StationClient:
         said = str(d.get("error") or "").strip().lower()
         return said in ("", "not found")
 
+    @_remembers_rows
     async def mixes_after(self, track_id: str, limit: int = 12) -> dict | None:
         """What MIXES out of a track — `GET /library/mixes?after=` (upstream
         #2468, after 1.35): measured tracks within 12% of its tempo (half and
@@ -1066,6 +1108,7 @@ class StationClient:
             log.warning("album lookup for %r failed: %s", name, describe(e))
             return None
 
+    @_remembers_rows
     async def album_tracks(self, album_id: str) -> list | None:
         """One album's tracks in the order its block airs in — `GET
         /library/albums/:id` (#2464). Browse rows with `blockedBy`, plus disc
@@ -1088,6 +1131,7 @@ class StationClient:
             log.warning("album %s read failed: %s", album_id, describe(e))
             return None
 
+    @_remembers_rows
     async def similar_tracks(self, track_id: str = "", query: str = "",
                              limit: int = 12) -> dict:
         """The station's CLAP audio neighbours — GET /similar-tracks (#1578).
@@ -1121,6 +1165,7 @@ class StationClient:
                         track_id or query, describe(e))
             return {}
 
+    @_remembers_rows
     async def browse_library(self, moods: str = "", energy: str = "",
                              genre: str = "", year_from=None, year_to=None,
                              vocal: str = "", limit: int = 12) -> dict:
@@ -1370,6 +1415,27 @@ class StationClient:
             msg = f"{msg} — {named}" if msg else named
         return msg[:240]
 
+    # Row fields that are display or call-side bookkeeping, not the track:
+    # never forwarded as if the library had said them.
+    _NOT_TRACK_FIELDS = ("blockedBy", "liked", "likeCount", "score", "why",
+                         "fit", "reason")
+
+    def full_row(self, track: dict) -> dict:
+        """The station's own row for this id, with the caller's fields on top
+        only where the row has none. What the model passed is a trimmed copy
+        of a row it was shown: "Dreams by Fleetwood Mac" in the title slot and
+        no artist is the usual shape, and the station would air exactly that.
+        The row's title wins too — the model's is a paraphrase."""
+        row = (self.__dict__.get("_rows") or {}).get(str(track.get("id") or ""))
+        if not isinstance(row, dict):
+            return track
+        out = {k: v for k, v in row.items()
+               if k not in self._NOT_TRACK_FIELDS and v not in (None, "")}
+        for k, v in track.items():
+            if v not in (None, "") and out.get(k) in (None, ""):
+                out[k] = v
+        return out
+
     async def queue_track(self, track: dict) -> dict:
         """Push an exact track from a search result onto the queue.
 
@@ -1388,6 +1454,7 @@ class StationClient:
             return {"ok": False, "error": "no station admin credentials"}
         if not (track.get("id") and track.get("title")):
             return {"ok": False, "error": "need the track id and title from a search"}
+        track = self.full_row(track)
         try:
             r = await self._client.post(
                 "/dj/queue-track",

@@ -129,7 +129,9 @@ def build_on_air_tools(
             Use for shoutouts, dedications, or anything from the call worth
             sharing with listeners. Pass `before_their_record=True` for a
             dedication that goes WITH the record this call just queued: it
-            is held and airs as that song starts, not now. Write names and
+            is held and airs as that song starts, not now, read out EXACTLY
+            as you write it — the finished words, short, never an
+            instruction like "give Jen a shoutout". Write names and
             titles in their established Latin form (Ulfuls, Jay Chou) — the
             booth's voice does not read Han, kana or Hangul: those characters
             are dropped from the aired audio, not spoken."""
@@ -143,7 +145,13 @@ def build_on_air_tools(
                     # placed a SECOND birthday line before the same song.
                     return already_placed(title)
                 if qid:
-                    result = await station.dj_say(message, mode=mode,
+                    # RAW, whatever the model asked: a held line is the call
+                    # DJ's own words in the same persona, and styled let the
+                    # station's writer turn "Happy birthday to Jen! This
+                    # one's for you." into 28 seconds about the dog and a
+                    # glovebox, the birthday buried in the middle (live
+                    # drill, 2026-12-13).
+                    result = await station.dj_say(message, mode="raw",
                                                   kind="callin", before=qid)
                     if result.get("ok") and result.get("placed"):
                         actions.placed_before.add(qid)

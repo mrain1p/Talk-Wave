@@ -35,12 +35,14 @@ class _Station:
         self.rows = rows if rows is not None else []
         self.refuse = refuse
         self.said = []
+        self.modes = []
 
     async def state(self):
         return {"current": None, "upcoming": list(self.rows)}
 
     async def dj_say(self, message, mode="styled", kind="callin", before=""):
         self.said.append((message, before))
+        self.modes.append(mode)
         if before and self.refuse:
             return {"ok": False, "placement_refused": True,
                     "reason": self.refuse, "error": "nope"}
@@ -77,6 +79,15 @@ class TestADedicationWaitsForTheCallersSong(unittest.TestCase):
         # Nothing is on air yet, so the floor is NOT held.
         self.assertEqual([], guard.held)
         self.assertEqual(1, actions.count)
+
+    def test_a_held_line_is_read_as_written(self):
+        # Live drill, 2026-12-13: styled let the station's writer turn a
+        # one-line birthday wish into 28 seconds about the dog and a glovebox.
+        station = _Station(_ROWS)
+        tool, _, _ = _announce(station, {"id": "t1", "title": "Easy"})
+        asyncio.run(tool(message="Happy birthday, Jen!", mode="styled",
+                         before_their_record=True))
+        self.assertEqual(["raw"], station.modes)
 
     def test_without_the_flag_it_airs_now_as_ever(self):
         station = _Station(_ROWS)
@@ -214,6 +225,57 @@ class TestTheStationClientPlacesALine(unittest.TestCase):
         self.assertFalse(out["ok"])
         self.assertTrue(out["placement_refused"])
         self.assertEqual("airing", out["reason"])
+
+
+class TestAQueuedTrackCarriesTheStationsOwnRow(unittest.TestCase):
+    """/dj/queue-track airs its body as the track. The model passes a trimmed
+    copy of a row it was shown; the live drill (2026-12-13) aired "September
+    — undefined" because the artist was left out."""
+
+    ROW = {"id": "0GtO", "title": "September", "artist": "Earth, Wind & Fire",
+           "album": "Best of", "duration": 216, "blockedBy": None,
+           "likeCount": 3}
+
+    def _queue(self, sent):
+        import httpx
+        import json
+        import station_config
+        from station import StationClient
+
+        seen = {}
+
+        def handler(request):
+            if request.url.path.endswith("/dj/search"):
+                return httpx.Response(200, json={"results": [self.ROW]})
+            seen["body"] = json.loads(request.content)
+            return httpx.Response(200, json={"ok": True, "queuePosition": 2})
+
+        async def go():
+            c = StationClient(base_url="http://station.test")
+            c._client = httpx.AsyncClient(base_url="http://station.test",
+                                          transport=httpx.MockTransport(handler))
+            await c.search_library("September")
+            out = await c.queue_track(sent)
+            await c.aclose()
+            return out
+        orig = station_config.admin_credentials
+        station_config.admin_credentials = lambda: ("admin", "pw")
+        try:
+            asyncio.run(go())
+        finally:
+            station_config.admin_credentials = orig
+        return seen["body"]
+
+    def test_the_artist_comes_from_the_row_not_the_model(self):
+        body = self._queue({"id": "0GtO", "title": "September by EWF"})
+        self.assertEqual("Earth, Wind & Fire", body["artist"])
+        self.assertEqual("September", body["title"])
+        self.assertEqual(216, body["duration"])
+        self.assertNotIn("likeCount", body)
+
+    def test_an_id_never_read_is_sent_as_given(self):
+        body = self._queue({"id": "zzz", "title": "Other", "artist": "X"})
+        self.assertEqual({"id": "zzz", "title": "Other", "artist": "X"}, body)
 
 
 if __name__ == "__main__":
