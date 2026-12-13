@@ -175,14 +175,23 @@ def build_steer_tools(cfg: dict, station: StationClient,
         ended = (" This ENDED the show takeover that was running — the "
                  "schedule's own show is back under the steer. Say so."
                  if was_pinned else "")
+        warned = _warned(result)
+        # Out of Auto the lean is the opening tracks and no more: the usual
+        # "it keeps running after this call" would contradict the warning,
+        # and on the drill (2026-12-13) the DJ followed THAT, promising "a
+        # good while after you hang up".
+        reach = (" Everyone listening is affected — and it is only those "
+                 "opening records, so don't say it carries on after them."
+                 if "not on automatic" in warned else
+                 " Everyone listening is affected, and it keeps running after "
+                 "this call — say so in your own words.")
         return (
             f"Done — the station is steered toward \"{lean}\" {how_long}, "
-            f"then it lets go by itself.{corrected}{opening}{_warned(result)}"
+            f"then it lets go by itself.{corrected}{opening}{warned}"
             f"{ended} It takes "
             "hold at the end of the record playing now, not this second, so "
-            "don't say it has already changed. Everyone listening is affected, "
-            "and it keeps running after this call — say so in your own words, "
-            "and don't promise any particular track."
+            f"don't say it has already changed.{reach} Don't promise any "
+            "particular track."
         )
 
     tools.append(steer)

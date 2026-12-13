@@ -14,7 +14,8 @@ from station import StationClient, booth_spoken_text
 
 from ..actions import CallActions, one_copy
 from ..air import OnAirGuard, speaking_secs
-from .placed import caller_record_row, placed_reply, refused_why
+from .placed import (already_placed, caller_record_row, placed_reply,
+                     refused_why)
 from .shows import match_show, _show_miss
 
 log = logging.getLogger("callin.agent")
@@ -135,10 +136,17 @@ def build_on_air_tools(
             missed = ""
             if before_their_record:
                 qid, title, why = await caller_record_row(station, actions)
+                if qid and qid in actions.placed_before:
+                    # One held line per record. The drill (2026-12-13): asked
+                    # "so she'll hear it?", the DJ reassured, the promise guard
+                    # read the reassurance as a claim with no tool, and the DJ
+                    # placed a SECOND birthday line before the same song.
+                    return already_placed(title)
                 if qid:
                     result = await station.dj_say(message, mode=mode,
                                                   kind="callin", before=qid)
                     if result.get("ok") and result.get("placed"):
+                        actions.placed_before.add(qid)
                         actions.note("announcement",
                                      f"{message[:100]} (before {title[:40]})")
                         return placed_reply(title, result)
@@ -149,7 +157,8 @@ def build_on_air_tools(
                     if not result.get("placement_refused"):
                         return actions.station_refused(result, "That didn't go out") + " The caller has been shown the refusal on a card."
                     why = refused_why(result)
-                missed = f"It could not wait for their record ({why}), so "
+                missed = (f"The line could NOT be held for their song "
+                          f"({why}), so ")
             waited = await wait_for_clear_air()
             result = await station.dj_say(message, mode=mode, kind="callin")
             return after_announce(result, message, waited, missed)
@@ -179,8 +188,13 @@ def build_on_air_tools(
             if missed:
                 # Asked to wait for their record and couldn't: it airs NOW,
                 # and the caller must not be told it lands with their song.
-                out = (missed + "it went out now instead of with their song "
-                       "— say so, don't claim it waits for it. " + out)
+                # No "don't claim" here: spoken_rules reads that as a refusal,
+                # and the line DID go out — the live guard would then nudge
+                # the DJ for saying so (drill, 2026-12-13).
+                out = (missed + "it is going out NOW, on its own, AHEAD of "
+                       "their song — not with it. Tell the caller exactly "
+                       "that, in those terms: it's on air now rather than as "
+                       "their song starts. " + out)
             if aired != spoken:
                 # The station took the line, but part of it will not be heard
                 # — the caller must not be told their name went out in its

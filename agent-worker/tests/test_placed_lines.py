@@ -92,7 +92,7 @@ class TestADedicationWaitsForTheCallersSong(unittest.TestCase):
         tool, _, _ = _announce(station, {"id": "t1", "title": "Easy"})
         out = asyncio.run(tool(message="For Mum", before_their_record=True))
         self.assertEqual([("For Mum", "")], station.said)
-        self.assertIn("went out now instead of with their song", out)
+        self.assertIn("AHEAD of their song", out)
 
     def test_a_refused_placement_airs_now_and_says_why(self):
         station = _Station(_ROWS, refuse="airing")
@@ -101,6 +101,30 @@ class TestADedicationWaitsForTheCallersSong(unittest.TestCase):
         self.assertEqual([("For Mum", "q-easy"), ("For Mum", "")], station.said)
         self.assertIn("already started", out)
         self.assertEqual(1, len(guard.held))
+
+    def test_a_second_line_for_the_same_record_is_not_sent(self):
+        # Drill, 2026-12-13: "so she'll hear it?" — the DJ reassured, the
+        # promise guard read that as an unbacked claim, and a SECOND birthday
+        # line was placed before the same song.
+        station = _Station(_ROWS)
+        tool, actions, _ = _announce(station, {"id": "t1", "title": "Easy"})
+        asyncio.run(tool(message="Happy birthday Jen", before_their_record=True))
+        out = asyncio.run(tool(message="Happy birthday, Jen!",
+                               before_their_record=True))
+        self.assertEqual(1, len(station.said))
+        self.assertIn("ALREADY held", out)
+        self.assertEqual(1, actions.count)
+
+    def test_the_fallback_does_not_read_as_a_refusal(self):
+        # The line DID air. A result the shared refusal reader flags makes the
+        # live guard nudge the DJ for saying so truthfully.
+        import spoken_rules
+
+        station = _Station(_ROWS, refuse="airing")
+        tool, _, _ = _announce(station, {"id": "t1", "title": "Easy"})
+        out = asyncio.run(tool(message="For Mum", before_their_record=True))
+        self.assertIn("AHEAD of their song", out)
+        self.assertFalse(spoken_rules.reads_as_a_refusal(out))
 
     def test_it_waits_for_a_request_sent_in_the_same_turn(self):
         # The model sends the request and the dedication as one parallel

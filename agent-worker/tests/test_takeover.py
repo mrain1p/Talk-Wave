@@ -704,6 +704,9 @@ class TestSteeringTheStation(unittest.TestCase):
         self.assertIn("not on automatic", out)
         self.assertIn("Don't promise the whole stretch", out)
         self.assertIn("fewer than 3 tracks", out)
+        # Drill, 2026-12-13: the usual "keeps running after this call" sat
+        # beside the warning, and the DJ promised "a good while after".
+        self.assertNotIn("keeps running after this call", out)
 
     def test_a_steer_with_no_warnings_says_nothing_extra(self):
         tools, _ = _steer_tools(_SteerStation())

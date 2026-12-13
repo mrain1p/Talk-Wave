@@ -80,6 +80,16 @@ def refused_why(result: dict) -> str:
             or str(result.get("error") or "the station would not hold it"))
 
 
+def already_placed(title: str) -> str:
+    """A second line for a record that already has one held."""
+    song = f"\"{title}\"" if title else "their record"
+    return (
+        f"A line is ALREADY held for {song} and airs as it starts — nothing "
+        "more was sent and no action was spent. Don't send another; if they "
+        "are asking, just tell them it's set."
+    )
+
+
 def placed_reply(title: str, result: dict) -> str:
     """What the DJ is told when the line is held for the caller's record."""
     secs = (result.get("placed") or {}).get("durationSec")

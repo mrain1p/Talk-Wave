@@ -202,6 +202,9 @@ class CallActions:
         # (a request the station placed, or an exact queue), so a dedication
         # can be placed at the change into it (call/tools/placed.py).
         self.last_queued: dict | None = None
+        # Queue rows (qid) that already have a line held before them: one
+        # per record, so a reassurance cannot place a second one.
+        self.placed_before: set[str] = set()
         # Whether the "call limit reached" card has gone out. Once per call:
         # the 2026-08-19 chat hit the cap four times in twenty seconds, and
         # four identical warnings would bury the one that matters.
