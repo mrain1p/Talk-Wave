@@ -272,8 +272,16 @@ async def handle_guide(request: web.Request) -> web.Response:
     try:
         raw, playing = await asyncio.gather(station.schedule(), station.now_playing())
     except Exception as e:                                     # noqa: BLE001
+        # A read that FAILED is not a station with no schedule. This used to
+        # answer 200 with an empty week, and the card — which keeps a
+        # separate sentence for a failed read — said "The station hasn't
+        # published its week yet" over an eighteen-show grid whenever the
+        # station was slow (operator's phone, 2026-12-14). 503 is what the
+        # card's own `!r.ok` already listens for; it asks again on the next
+        # poll.
         log.info("guide: station read failed: %s", describe(e))
-        raw, playing = {}, {}
+        return _cors(request, web.json_response(
+            {"error": "station unreachable"}, status=503))
     finally:
         await station.aclose()
     data = shape(raw, playing)

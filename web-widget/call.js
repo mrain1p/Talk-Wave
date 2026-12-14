@@ -2402,6 +2402,15 @@
       // forgotten before anything else reads it, and the door re-locks.
       if (callKeyExpired(d.guestSessionMinutes)) rememberCallKey('');
       paintLive(preview ? Object.assign({}, d, preview) : d, first);
+      // A FIRST read that lands between two records names no record at all,
+      // and there is no held one to fall back on yet — so the player opened
+      // on "Live broadcast" with no title, art or queue tabs and stood like
+      // that until the ordinary poll came round twenty seconds later
+      // (operator's phone, 2026-12-14). Ask again shortly instead; the burst
+      // cancels itself.
+      if (first && d.onAir && !(d.nowPlaying && d.nowPlaying.title) && !d.track) {
+        burstLive(15, 3000);
+      }
     } catch (e) {
       if (seq < livePainted) return;           // a newer poll already answered
       // ONE failed poll against a card that answered seconds ago is a blip —
@@ -9424,6 +9433,79 @@
     $('meterYou').classList.toggle('muted', muted);
     setMicChip(muted ? 'muted' : 'live');
   };
+
+  // ---------------------------------------------------------- the Back button
+  // Installed, the card is one history entry, so the phone's Back button had
+  // exactly one thing it could do: close the app. With the ask list open, or
+  // a show unfolded on the guide, Back took the whole window away and the
+  // music with it (operator's phone, 2026-12-14 — twice in one sitting). Back
+  // now peels ONE layer: a dialog, then the portrait, then the ask list, then
+  // the walk back to the face the app opened on. A conversation holds the
+  // window — Back is not how a call ends, HANG UP is. With nothing left to
+  // peel there is no extra entry, so Back at home still leaves in one press.
+  //
+  // The mechanism is one spare history entry that exists exactly while there
+  // is something to peel. Chrome skips entries a page adds without a touch,
+  // so the entry is only ever added on the heels of one — every layer here is
+  // opened by a touch anyway. Installed only: in a browser tab Back belongs
+  // to the browser, and an embed has no history of its own to spend.
+  (function backButton() {
+    if (framed || !history.pushState) return;
+    const installed = ['standalone', 'minimal-ui', 'fullscreen'].some(
+      (m) => matchMedia('(display-mode: ' + m + ')').matches);
+    if (!installed) return;
+    let home = null, armed = false, ours = false;
+
+    // What Back would close right now, or null when it should leave the app.
+    function layer() {
+      const confirmPop = $('confirmPop');
+      if (confirmPop && !confirmPop.hidden) {
+        return () => { const no = $('confirmNo'); if (no) no.click(); };
+      }
+      const portrait = document.getElementById('portraitPop');
+      if (portrait && !portrait.hidden) return closePortrait;
+      if (askPop && !askPop.hidden && askClose) return askClose;
+      if (inConversation()) return () => {};
+      if (home && currentFace() !== home
+          && faceList().some((f) => f.id === home)) {
+        return () => showFace(home);
+      }
+      return null;
+    }
+    function sync() {
+      const want = !!layer();
+      if (want && !armed) {
+        history.pushState({ twBack: 1 }, '');
+        armed = true;
+      } else if (!want && armed) {
+        // Closed by its own button: take the spare entry back out, and do
+        // not mistake our own step for the caller's.
+        armed = false; ours = true;
+        history.back();
+      }
+    }
+    addEventListener('popstate', () => {
+      if (ours) { ours = false; return; }
+      armed = false;
+      const close = layer();
+      if (close) close();
+      // Something may still be open under what just closed (the ask list
+      // over the guide), or a call is holding the window.
+      setTimeout(sync, 0);
+    });
+    // The face the app opened on is read at the first touch, BEFORE that
+    // touch can turn the page; the entry is settled after each touch has
+    // done its work, and once more for what a touch only starts (the ask
+    // list opens 80ms after its button on the player and the guide).
+    ['pointerdown', 'pointerup', 'click', 'keyup'].forEach((type) => {
+      addEventListener(type, () => {
+        if (home === null) home = currentFace();
+        if (type === 'pointerdown') return;
+        setTimeout(sync, 0);
+        setTimeout(sync, 400);
+      }, true);
+    });
+  })();
 
   // ------------------------------------------------------------ installable
   // Only on the standalone page, and only over TLS. An embed installing a

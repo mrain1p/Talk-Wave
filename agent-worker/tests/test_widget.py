@@ -4564,6 +4564,39 @@ class TestTheGuideCardRidesItsOwnSwitch(_TempStores):
         with self.assertRaises(web.HTTPNotFound):
             asyncio.run(guide.handle_guide(_FakeRequest()))
 
+    def test_a_station_that_did_not_answer_is_not_an_empty_week(self):
+        # The handler swallowed a failed station read and answered 200 with
+        # no shows, so the card — which keeps "Couldn't reach the station's
+        # schedule" for exactly this — said "The station hasn't published
+        # its week yet" over an eighteen-show grid whenever the station was
+        # slow (operator's phone, 2026-12-14). A failed read is a 503, which
+        # is what the card's `!r.ok` listens for, and it is never cached.
+        import asyncio
+        from unittest import mock
+
+        from api import guide
+        from tests.support import _FakeRequest
+
+        class _Down:
+            async def schedule(self):
+                raise TimeoutError("station slow")
+
+            async def now_playing(self):
+                return {}
+
+            async def aclose(self):
+                pass
+
+        guide._guide_cache["data"] = None
+        with mock.patch.object(guide.settings_store, "load",
+                               return_value={"show_guide": True}), \
+                mock.patch.object(guide, "StationClient", _Down):
+            resp = asyncio.run(guide.handle_guide(_FakeRequest()))
+        self.assertEqual(resp.status, 503)
+        self.assertIsNone(guide._guide_cache["data"])
+        self.assertIn("if (!r.ok) throw new Error('guide ' + r.status);",
+                      self.js.split("async function loadGuide")[1][:900])
+
     def test_the_card_has_its_frames_and_its_tab(self):
         for el in ('id="guideView"', 'id="guideToday"', 'id="guideList"',
                    'id="guideEmpty"', 'id="faceGuide"'):
@@ -6450,3 +6483,75 @@ class TestTheCardCatchesUpWithTheStation(unittest.TestCase):
 
     def test_the_lyrics_tab_only_offers_itself_with_words(self):
         self.assertIn("tl.hidden = !lyrHas()", self.js)
+
+    def test_a_first_read_between_records_asks_again_soon(self):
+        # The player opened on "Live broadcast" — no title, art or queue
+        # tabs — and stood like that for the full twenty seconds whenever
+        # the page's FIRST /live landed between two records, because there
+        # is no held record to fall back on yet (operator's phone,
+        # 2026-12-14).
+        poll = self.js.split("async function refreshLive")[1][:3200]
+        self.assertIn(
+            "if (first && d.onAir && !(d.nowPlaying && d.nowPlaying.title) && !d.track) {",
+            poll)
+        self.assertIn("burstLive(15, 3000);", poll)
+
+
+class TestBackPeelsALayerInsteadOfClosingTheApp(unittest.TestCase):
+    """Installed, the card is one history entry, so the phone's Back button
+    closed the whole app — and the music — with the ask list open or a show
+    unfolded on the guide (operator's phone, 2026-12-14, twice). Back closes
+    one layer at a time and leaves in one press from home. Driven on the
+    phone; held here at the source."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.block = widget_js()["call.js"].split("(function backButton()")[1][:3200]
+
+    def test_only_the_installed_app_spends_history(self):
+        # In a tab Back is the browser's; an embed has no history to spend.
+        self.assertIn("if (framed || !history.pushState) return;", self.block)
+        self.assertIn("if (!installed) return;", self.block)
+
+    def test_the_layers_come_off_in_order(self):
+        order = [self.block.index(s) for s in (
+            "$('confirmPop')", "'portraitPop'", "askPop && !askPop.hidden",
+            "inConversation()", "showFace(home)")]
+        self.assertEqual(order, sorted(order))
+
+    def test_a_conversation_holds_the_window(self):
+        # Back is not how a call ends.
+        self.assertIn("if (inConversation()) return () => {};", self.block)
+
+    def test_the_spare_entry_exists_only_while_there_is_something_to_peel(self):
+        # No entry at home, so Back there still leaves in ONE press; and a
+        # layer closed by its own button takes its entry back out.
+        self.assertIn("if (want && !armed) {", self.block)
+        self.assertIn("} else if (!want && armed) {", self.block)
+        self.assertIn("history.back();", self.block)
+
+
+class TestAShortWindowKeepsWhatTheCallerNeeds(unittest.TestCase):
+    """Two faults of one shape, both found on the operator's phone
+    (2026-12-14): a window too short for the card's bands, and the band that
+    lost was the one the caller was using."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.css = (REPO / "web-widget" / "style.css").read_text(encoding="utf-8")
+
+    def test_a_landscape_call_keeps_hang_up_on_screen(self):
+        # 402px of card in a 330px window: HOLD TO TALK cut in half and
+        # HANG UP below the fold. On a call the two rows are one band.
+        rule = self.css.split(
+            'body:not(.compact):not(.panelpage) .card.faces[data-mode="call"] {')[1][:420]
+        self.assertIn('"meters talk act"', rule)
+        self.assertIn("318px minmax(0, 1fr) minmax(0, 1fr)", rule)
+
+    def test_the_keyboard_does_not_take_the_conversation(self):
+        # 399px left with the keyboard up, and the transcript was 19px.
+        block = self.css.split(
+            "@media (max-height: 480px) and (max-width: 500px) {")[1][:900]
+        self.assertIn('.card[data-mode="chat"] .stationrow', block)
+        self.assertIn('.card.faces[data-mode="chat"] .facebar', block)
+        self.assertIn("--portrait: 40px;", block)
