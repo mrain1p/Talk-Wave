@@ -6506,7 +6506,7 @@ class TestBackPeelsALayerInsteadOfClosingTheApp(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        cls.block = widget_js()["call.js"].split("(function backButton()")[1][:3200]
+        cls.block = widget_js()["call.js"].split("(function backButton()")[1][:3600]
 
     def test_only_the_installed_app_spends_history(self):
         # In a tab Back is the browser's; an embed has no history to spend.
@@ -6529,6 +6529,15 @@ class TestBackPeelsALayerInsteadOfClosingTheApp(unittest.TestCase):
         self.assertIn("if (want && !armed) {", self.block)
         self.assertIn("} else if (!want && armed) {", self.block)
         self.assertIn("history.back();", self.block)
+
+    def test_a_second_layer_is_stepped_back_onto_not_added(self):
+        # The first attempt added a fresh entry after each Back, and Chrome
+        # skips an entry added with no touch behind it — so the SECOND press
+        # closed the app anyway (measured on the phone, 2026-12-14). The
+        # spare entry is still one step ahead; go forward onto it.
+        pop = self.block.split("addEventListener('popstate'")[1][:900]
+        self.assertIn("if (layer()) { ours = true; history.forward(); }", pop)
+        self.assertNotIn("pushState", pop)
 
 
 class TestAShortWindowKeepsWhatTheCallerNeeds(unittest.TestCase):

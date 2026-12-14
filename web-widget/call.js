@@ -9486,12 +9486,16 @@
     }
     addEventListener('popstate', () => {
       if (ours) { ours = false; return; }
-      armed = false;
       const close = layer();
       if (close) close();
       // Something may still be open under what just closed (the ask list
-      // over the guide), or a call is holding the window.
-      setTimeout(sync, 0);
+      // over the guide), or a call is holding the window. The spare entry
+      // is still there, one step ahead — step back ONTO it. Adding a fresh
+      // one here was the first attempt and Chrome skipped it: Back has no
+      // touch behind it, so the second press closed the app after all
+      // (measured on the operator's phone, 2026-12-14).
+      if (layer()) { ours = true; history.forward(); }
+      else armed = false;
     });
     // The face the app opened on is read at the first touch, BEFORE that
     // touch can turn the page; the entry is settled after each touch has
