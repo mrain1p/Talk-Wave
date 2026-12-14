@@ -82,7 +82,7 @@ Nobody airs by accident. Any one of these alone says no:
 
 1. **Go live on the station** — off, anyone, guest code, or admin. Off means nobody, the admin included. The route is minted into the signed room name at pickup, so a caller cannot put themselves on air mid-call.
 2. **The two doors** — quick kills, one per door, so you can close one without touching the other. **Calls to air** needs the mixer's telnet ([The wiring](#the-wiring)); **Voicemails to air** needs nothing extra. A closed door just means private: callers still talk to the DJ.
-3. **The caller's own switch** — ON AIR / OFF AIR on the card's top edge. Defaults to OFF AIR, never remembered between visits, locks the moment anything is running. With it on, a call relays live and a recorded message goes to [the soundbite studio](VOICEMAIL.md) instead of the private machine.
+3. **The caller's own switch** — PRIVATE / ON AIR on the card's top edge. Defaults to PRIVATE, never remembered between visits, locks the moment anything is running. With it on, a call relays live and a recorded message goes to [the soundbite studio](VOICEMAIL.md) instead of the private machine.
 
 > Settings are re-read before **every push**, so flipping a door shut mid-broadcast stops the next clip, not the next caller.
 

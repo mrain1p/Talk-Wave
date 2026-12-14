@@ -6564,3 +6564,34 @@ class TestAShortWindowKeepsWhatTheCallerNeeds(unittest.TestCase):
         self.assertIn('.card[data-mode="chat"] .stationrow', block)
         self.assertIn('.card.faces[data-mode="chat"] .facebar', block)
         self.assertIn("--portrait: 40px;", block)
+
+
+class TestOnAirMeansTheCallAndNothingElse(unittest.TestCase):
+    """The header said ON AIR about the station directly above a switch that
+    said OFF AIR about the call, and idle nothing on the card was filled
+    (operator's phone, 2026-12-14). The header speaks for the station, the
+    switch for the call, and the private line's Call button is the one
+    filled thing."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.js = widget_js()["call.js"]
+        cls.html = (REPO / "web-widget" / "index.html").read_text(encoding="utf-8")
+        cls.css = (REPO / "web-widget" / "style.css").read_text(encoding="utf-8")
+
+    def test_the_header_speaks_for_the_station(self):
+        self.assertIn("$('eyebrowText').textContent = 'Station live';", self.js)
+        self.assertNotIn("$('eyebrowText').textContent = 'On air';", self.js)
+
+    def test_the_switch_and_the_in_call_chip_say_private(self):
+        self.assertIn("</span>PRIVATE</button>", self.html)
+        self.assertNotIn("</span>OFF AIR</button>", self.html)
+        self.assertIn("t.textContent = on ? 'ON AIR' : 'PRIVATE';", self.js)
+
+    def test_the_private_call_is_filled_in_the_callers_colour(self):
+        rule = self.css.split(
+            ".card.routed:not(.cta-live) .actionrow #callBtn:not([hidden]):not(:disabled) {")[1][:160]
+        self.assertIn("background: var(--cool-fill);", rule)
+        self.assertIn("color: var(--on-accent);", rule)
+        # Its own fill in every theme block that names the coral one.
+        self.assertEqual(self.css.count("--cool-fill:"), self.css.count("--coral-fill:"))

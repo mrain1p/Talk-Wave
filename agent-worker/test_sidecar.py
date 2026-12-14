@@ -102,6 +102,7 @@ from tests.test_widget import (
     TestTheCardCatchesUpWithTheStation,
     TestBackPeelsALayerInsteadOfClosingTheApp,
     TestAShortWindowKeepsWhatTheCallerNeeds,
+    TestOnAirMeansTheCallAndNothingElse,
     TestEveryStateChipHasAWriterAndEveryWriterAChip,
     TestTheFacesSitSideBySide,
     TestTheGuideCardRidesItsOwnSwitch,

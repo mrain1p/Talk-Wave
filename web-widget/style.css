@@ -80,6 +80,7 @@
        it too. Light's coral already carries white at 5.7:1, so light leaves
        it alone. */
     --coral-fill: color-mix(in srgb, var(--coral) 88%, #000);
+    --cool-fill: color-mix(in srgb, var(--cool) 72%, #000);
     --on-accent: #fff;
     /* The selected ground: a lit tab, the face you are on, a receipt. One
        value for all of them (they had drifted to 9%, 12% and 13%), solid
@@ -196,6 +197,7 @@
       --ok: #2f7d4f; --cool: #2f6f72;
       --shadow: 0 1px 2px rgba(0,0,0,.05);
       --coral-fill: var(--coral);
+      --cool-fill: var(--cool);
       /* 13% left coral labels at 4.3:1 on cream; 8% is 4.6. */
       --pick-live: color-mix(in srgb, var(--coral) 8%, var(--pine));
     }
@@ -210,6 +212,7 @@
     --ok: #47b877; --cool: #5a9fa1;
     --shadow: none;
     --coral-fill: color-mix(in srgb, var(--coral) 88%, #000);
+    --cool-fill: color-mix(in srgb, var(--cool) 72%, #000);
     --pick-live: color-mix(in srgb, var(--coral) 13%, var(--pine));
   }
   :root[data-theme="light"] {
@@ -221,6 +224,7 @@
     --ok: #2f7d4f; --cool: #2f6f72;
     --shadow: 0 1px 2px rgba(0,0,0,.05);
     --coral-fill: var(--coral);
+    --cool-fill: var(--cool);
     /* 13% left coral labels at 4.3:1 on cream; 8% is 4.6. */
     --pick-live: color-mix(in srgb, var(--coral) 8%, var(--pine));
   }
@@ -2289,13 +2293,20 @@
   /* The stage message the board paints while the switch is up. */
 
   /* The Call button wears the route: solid coral when the call is going
-     out live (the existing primary look), the cool outline when it is a
-     private line to the booth. */
+     out live, solid COOL when it is a private line to the booth. Private was
+     the cool outline until 2026-12-14 — the colour was right and the weight
+     was not: on the idle card, the state nearly every caller sees, nothing
+     was filled, so the one thing to press read as one of three outlined
+     boxes (operator, looking at the phone: agreed). Still exactly one filled
+     button per state, and still the caller's colour for the caller's line.
+     --cool-fill is --coral-fill's twin: white on the dark theme's --cool is
+     3.1:1, a step darker is 5.4. */
   .card.routed:not(.cta-live) .actionrow #callBtn:not([hidden]):not(:disabled) {
-    background: transparent; border: 1px solid var(--cool); color: var(--cool);
+    background: var(--cool-fill); border: 1px solid var(--cool-fill);
+    color: var(--on-accent);
   }
   .card.routed:not(.cta-live) .actionrow #callBtn:not([hidden]):not(:disabled):hover {
-    background: rgba(74, 139, 141, .12);
+    background: var(--cool-fill); filter: brightness(1.08);
   }
 
   /* The switch leaves with the doors the moment ANY mode starts — mid-flow

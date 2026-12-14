@@ -2620,7 +2620,11 @@
       // mark since the same day — the emoji-in-text version pushed the
       // number under the player's pull tab on a narrow phone, where it was
       // simply not visible.
-      $('eyebrowText').textContent = 'On air';
+      // "Station live", not "On air": the card's own switch says ON AIR
+      // about the CALL, one band down, and the two read as one fact said
+      // twice — or as a private call that was somehow on air (operator's
+      // phone, 2026-12-14). The header speaks for the station only.
+      $('eyebrowText').textContent = 'Station live';
       paintListeners('eyebrowListeners', 'eyebrowListenersN', d);
       // The NAME is never switchable: a call card that doesn't say who
       // answers isn't a call card. Everything below it is the operator's
@@ -3959,7 +3963,7 @@
     b.hidden = !(on || routed);
     b.classList.toggle('priv', !on);
     const t = $('onAirBadgeText');
-    if (t) t.textContent = on ? 'ON AIR' : 'OFF AIR';
+    if (t) t.textContent = on ? 'ON AIR' : 'PRIVATE';
   }
 
   async function startCall(asVoicemail) {
