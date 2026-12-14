@@ -114,7 +114,7 @@ class TestADedicationWaitsForTheCallersSong(unittest.TestCase):
         out = asyncio.run(tool(message="For Mum", before_their_record=True))
         self.assertEqual([("For Mum", "")], station.said)
         # The song is still coming: the line airs before it.
-        self.assertIn("before your song comes up", out)
+        self.assertIn("ahead of your song, not with it", out)
 
     def test_a_refused_placement_airs_now_and_says_why(self):
         station = _Station(_ROWS, refuse="airing")
@@ -170,7 +170,7 @@ class TestADedicationWaitsForTheCallersSong(unittest.TestCase):
         tool, _, _ = _announce(playing, {"id": "t1", "title": "Easy"})
         out = asyncio.run(tool(message="For Mum", before_their_record=True))
         self.assertIn("over your song", out)
-        self.assertNotIn("before your song", out)
+        self.assertNotIn("ahead of your song", out)
 
         from call.actions import CallActions
         from call.tools import placed

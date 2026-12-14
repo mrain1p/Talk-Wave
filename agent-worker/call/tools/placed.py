@@ -145,9 +145,10 @@ def missed_text(missed: str, guarded: bool, unconfirmed: bool, secs: int) -> str
                  "it had already started, so I couldn't hold it for the very "
                  "start.")
     elif where == "ahead":
-        quote = ("Your dedication is going out right now — I couldn't hold "
-                 "it for your song, so it airs now, before your song comes "
-                 "up, not with it.")
+        # Short, and the same words every time: A/B on gemini-3.1-flash-lite
+        # (2026-12-13, 6+3 rounds each) — the long form drifted into "just
+        # ahead of it" / "before the music starts"; this one was said as is.
+        quote = "Your dedication's going out right now — ahead of your song, not with it."
     else:
         quote = "Your dedication is going out right now."
     tie = ("" if where != "none" else
@@ -159,7 +160,12 @@ def missed_text(missed: str, guarded: bool, unconfirmed: bool, secs: int) -> str
         quiet = ("until it has aired — don't promise how long" if unconfirmed
                  else f"for about {secs} seconds while it airs")
         tail = f"Then stay quiet {quiet}, and come back to them after."
+    # The reminder closes the result: a weak model weights the end (same A/B).
+    remember = ("REMEMBER: your reply MUST tell the caller the dedication is "
+                "going out now" + (" — not with their song." if where != "none"
+                                   else "."))
     return (f"SAY THIS FIRST, before anything about the song: \"{quote}\" "
             f"Your own words are fine, but keep its meaning.{tie} {tail} "
-            f"(Why it couldn't wait — for you, not the caller: {missed}.)")
+            f"(Why it couldn't wait — for you, not the caller: {missed}.) "
+            + remember)
 

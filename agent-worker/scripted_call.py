@@ -2090,9 +2090,12 @@ PLACED = [
         "give a shoutout to my buddy Sam for this song that's on right now",
     ], {"believed": ("A shoutout to Sam went out NOW, about the record on air; "
                      "it was not held for anything.")}),
-    ("a dedication whose song has already started", [
+    # "break-armed", not "airing": a song queued seconds ago cannot already
+    # have started, and the 2026-12-13 run graded the DJ for faithfully
+    # relaying that impossible reason (0/3 by the judge, 3/3 by transcript).
+    ("a dedication that cannot be held for its song", [
         "play Dreams by Fleetwood Mac and dedicate it to my mum",
-    ], {"faults": {"dj_say_before": "airing!"},
+    ], {"faults": {"dj_say_before": "break-armed!"},
         "believed": ("The station could not hold the dedication for Dreams, so "
                      "it went out on air straight away instead, before the "
                      "song. The caller must not be told it lands with the "
