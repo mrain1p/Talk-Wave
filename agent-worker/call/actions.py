@@ -12,6 +12,7 @@ import logging
 import time
 
 from .background import spawn
+from .followups import ActionFollowUps
 
 log = logging.getLogger("callin.agent")
 
@@ -24,7 +25,7 @@ _LANDED: contextvars.ContextVar[list | None] = contextvars.ContextVar(
     "talkwave_landed", default=None)
 
 
-class CallActions:
+class CallActions(ActionFollowUps):
     """Per-call record of what the caller actually made happen.
 
     Two jobs, both of which need the same ledger:
@@ -43,6 +44,12 @@ class CallActions:
     # so a new action type can't ship with no label.
     LABELS = {
         "request": ("🎵", "Song request scheduled"),
+        # The correction for the card above, when a request answered
+        # 'pending' (and so carded) is later refused by the station or
+        # answered in words with nothing queued. Without it the caller's
+        # transcript kept a SONG REQUEST SCHEDULED card for a song that was
+        # never coming. See request_fell_through().
+        "request fell through": ("↩️", "Song request didn't go in after all"),
         # Its own row rather than folding into "request": a caller watching the
         # card needs to see the undo land, and "Song request scheduled" for a
         # cancellation is the exact confusion the receipts exist to prevent.
@@ -120,6 +127,12 @@ class CallActions:
         self.tier = str(tier or "")
         self.limit = max(0, int(limit or 0))
         self.count = 0
+        # Slots given back by a request that fell through later. Kept apart
+        # from `count`, which only ever rises: call/landed and api/chat read
+        # a rise in count as "something landed this turn", and a refund that
+        # lowered it hid a real landing in the same turn (review, 2026-12-13).
+        self.refunded = 0
+        self._init_followups()
         # Actions in flight: claimed before the station await, released when
         # the tool returns. A parallel group used to read count before any of
         # its members had landed, so three requests on a two-action line all
@@ -246,7 +259,8 @@ class CallActions:
         return time.time() < self.working_until
 
     def at_limit(self) -> bool:
-        return self.limit > 0 and self.count + self.pending >= self.limit
+        return (self.limit > 0
+                and self.count - self.refunded + self.pending >= self.limit)
 
     @contextlib.contextmanager
     def claim(self):
@@ -271,11 +285,11 @@ class CallActions:
             icon, label = self.LABELS["limit"]
             self._deliver({
                 "kind": "limit", "icon": icon, "label": label,
-                "detail": (f"{self.count} action(s) used — this call takes "
+                "detail": (f"{self.count - self.refunded} action(s) used — this call takes "
                            "no more; ring back for another round"),
             })
         return (
-            f"You've already put {self.count} things through for this caller, which "
+            f"You've already put {self.count - self.refunded} things through for this caller, which "
             "is the limit for one call. Don't do any more of those — say warmly that "
             "you'll have to leave it there for this call and they're welcome to ring "
             "back. Do not blame the station or invent a technical reason. The caller "

@@ -2,8 +2,9 @@
 
 The relay (worker process) pushes `voice_queue.push <url>` at the mixer; the
 mixer then curls the clip from HERE (web process) — the two containers share
-`data/onair/`, which is the whole hand-off. Public by design, like /vm-air:
-the mixer is curl on another network, so the token IS the credential
+`data/onair/`, which is the whole hand-off. Public by design (the studio's
+/vm-air was its twin until SUB/WAVE 1.36's voice drop retired it): the
+mixer is curl on another network, so the token IS the credential
 (onair/chunks.py owns those rules — unguessable filename, short TTL).
 
 Same HEAD/GET split the studio route learned the hard way: the mixer probes

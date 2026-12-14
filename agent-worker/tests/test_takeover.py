@@ -687,6 +687,75 @@ class TestSteeringTheStation(unittest.TestCase):
         self.assertIn(str(StationClient.STEER_MAX_MINUTES), out)
         self.assertIn("Say the real number", out)
 
+    def test_a_station_out_of_auto_is_not_promised_the_whole_stretch(self):
+        # SUB/WAVE 1.36 (#2473 station mode): out of Auto the station queues
+        # the steer's opening tracks and then picks nothing, and says so in
+        # `warnings`. "Steered for the next hour" would be five records.
+        station = _SteerStation()
+
+        async def warned(**_kw):
+            return {"ok": True, "queued": 5, "warnings": [
+                "the station is not in Auto: nothing is picked after the "
+                "opening tracks until it is", "fewer than 3 tracks: it will "
+                "loop freely"]}
+        station.steer = warned
+        cards = []
+        tools, actions = _steer_tools(station)
+        actions.on_note = cards.append
+        out = asyncio.run(tools["subwave_steer"](direction="mellow"))
+        # A count of records LEADS — appended as a BUT clause, a weak model
+        # kept "for the next 60 minutes, then it lets go" and dropped it.
+        self.assertTrue(out.startswith(
+            "Steered for 5 records only, not for the next 60 minutes"), out)
+        self.assertIn("not on automatic", out)
+        self.assertIn("I've lined up the next 5 records your way", out)
+        self.assertIn("Give the number of records, not a length of time", out)
+        self.assertIn("fewer than 3 tracks", out)
+        self.assertIn("Don't promise any particular track", out)
+        # Drill, 2026-12-13: the usual "keeps running after this call" sat
+        # beside the warning, and the DJ promised "a good while after".
+        self.assertNotIn("keeps running after this call", out)
+        for gone in ("lets go by itself", "stretch", "Done —"):
+            self.assertNotIn(gone, out)
+        # The caller's lean is not inside the line handed over to be said.
+        said = out.split('"')[1]
+        self.assertNotIn("mellow", said)
+        self.assertEqual(
+            "mellow — the next 5 records (station not on automatic)",
+            cards[-1]["detail"])
+
+    def test_out_of_auto_counts_are_said_as_counted(self):
+        # Review, 2026-12-13: queued 0 became "the next few records" (the
+        # station lined up NOTHING), and queued 1 became "1 records".
+        from call.tools.steer import _out_of_auto
+
+        none = _out_of_auto(0, "for the next 60 minutes", "", "")
+        self.assertIn("lined up NOTHING", none)
+        self.assertNotIn("I've lined up", none)
+        one = _out_of_auto(1, "for the next 60 minutes", "", "")
+        self.assertIn("I've lined up the next record your way", one)
+        self.assertNotIn("1 records", one)
+
+    def test_out_of_auto_with_no_count_says_a_few(self):
+        station = _SteerStation()
+
+        async def warned(**_kw):
+            return {"ok": True, "warnings": ["the station is not in Auto"]}
+        station.steer = warned
+        tools, _ = _steer_tools(station)
+        out = asyncio.run(tools["subwave_steer"](direction="mellow",
+                                                 minutes=5000))
+        self.assertTrue(out.startswith("Steered for a few records only"), out)
+        self.assertIn("I've lined up the next few records your way", out)
+        # The window correction belongs to a timed steer, not this one.
+        self.assertNotIn("Say the real number", out)
+
+    def test_a_steer_with_no_warnings_says_nothing_extra(self):
+        tools, _ = _steer_tools(_SteerStation())
+        out = asyncio.run(tools["subwave_steer"](direction="mellow"))
+        self.assertNotIn("automatic", out)
+        self.assertNotIn("also warned", out)
+
     def test_until_the_schedule_changes_sends_no_minutes(self):
         station = _SteerStation()
         tools, _ = _steer_tools(station)

@@ -189,6 +189,23 @@ def said_by_us(text: str) -> bool:
 # work" while the segment was audibly going out on air.
 ACTION_TIMEOUT = 45.0
 
+# A voice drop (POST /dj/drop, SUB/WAVE 1.36) is slower than any of those, and
+# not because the station is slow: it rides the SAME voice serialiser as
+# /dj/say, and its 200 arrives only once its handoff is written — after the
+# hold of whatever speech was queued ahead of it (an intro's length plus
+# ~1.5s). The line said after a drop answers after the drop's own hold, up to
+# ~90s. ACTION_TIMEOUT would read a perfectly good drop as a failure, and a
+# failure here is a fallback that airs the caller's message a second time.
+# The write leg is bounded separately: 20 MiB on a LAN is seconds, and a
+# body that cannot go out in 30 never reached the station at all.
+DROP_TIMEOUT = httpx.Timeout(150.0, write=30.0)
+DROP_PROBE_TIMEOUT = 6.0
+# The route's own limits (routes/dj.ts): multer's 20 MiB cap, and a format
+# chosen by the filename's extension and nothing else — a .wav body named
+# .bin is a 400. Checked here so a refusal we can predict costs no upload.
+DROP_MAX_BYTES = 20 * 1024 * 1024
+DROP_FORMATS = ("mp3", "wav", "ogg", "oga", "flac", "m4a", "aac", "opus")
+
 # /request is not one of those: it files the slip and answers with an id, and
 # the matching happens afterwards (request_status). 45s of a frozen station
 # was 45s of a caller in silence before "it's in" (review, 2026-11-28, E4).
@@ -317,6 +334,44 @@ def _recall_persona() -> dict | None:
     except Exception:                                         # noqa: BLE001
         pass
     return None
+
+
+# What a library read handed back, by track id, so a later queue-by-id can
+# send the WHOLE row. /dj/queue-track pushes its body as the track itself —
+# title, artist, album, duration, genres — and never re-reads the library, so
+# a row the model trimmed to an id and a title aired with no artist: the
+# 2026-12-13 live drill played "September — undefined", and the caller's card
+# read "by ?". Bounded, per client.
+_ROWS_KEPT = 400
+
+
+def _rows_in(found) -> list:
+    """The track rows in a read's answer: a list of rows, or a dict holding
+    one under rows / tracks / results."""
+    if isinstance(found, dict):
+        for key in ("rows", "tracks", "results"):
+            if isinstance(found.get(key), list):
+                return found[key]
+        return []
+    return found if isinstance(found, list) else []
+
+
+def _remembers_rows(fn):
+    """Keep every row a library read returned, for StationClient.full_row."""
+    import functools
+
+    @functools.wraps(fn)
+    async def wrapper(self, *args, **kwargs):
+        found = await fn(self, *args, **kwargs)
+        kept = self.__dict__.setdefault("_rows", {})
+        for row in _rows_in(found):
+            if isinstance(row, dict) and row.get("id") and row.get("title"):
+                kept.pop(str(row["id"]), None)
+                kept[str(row["id"])] = row
+        while len(kept) > _ROWS_KEPT:
+            kept.pop(next(iter(kept)))
+        return found
+    return wrapper
 
 
 class StationClient:
@@ -735,7 +790,8 @@ class StationClient:
         return left if 0 < left <= 3600 else 0.0
 
     async def dj_say(self, text: str, mode: str = "styled", kind: str = "callin",
-                     hold_for_gap: bool = False) -> dict:
+                     hold_for_gap: bool = False, before: str = "",
+                     timeout: float | None = None) -> dict:
         """Hand a line to the on-air DJ. `styled` lets the station rewrite it in
         the persona's own voice before speaking it, so the call-in agent's
         phrasing doesn't have to match the broadcast voice exactly.
@@ -748,6 +804,21 @@ class StationClient:
         `said_by_us`'s job, fed below.
 
         Admin-only (the endpoint 401s without credentials).
+
+        `before` (SUB/WAVE 1.36, #2520) is a queued row's `qid` from /state:
+        the line WAITS in the queue and airs at the change into that track,
+        in place of its link — a dedication said as the caller's record
+        starts, not minutes before it. The answer then carries `placed`
+        ({id, before, durationSec}). A station older than 1.36 ignores the
+        field and airs the line at once, which is why callers only send a qid
+        that /state gave them (1.35 rows have none). A row that can no longer
+        take it answers 409 with a `reason` (not-queued, airing, break-armed)
+        and the mixer 503 mixer-busy: `placement_refused`, nothing aired.
+
+        `timeout` overrides ACTION_TIMEOUT for this one POST. The only caller
+        that needs it is the line said after a voice drop: the station answers
+        it once the drop's hold has passed, which a long message puts past
+        45s (see DROP_TIMEOUT).
         """
         from station_config import admin_credentials
 
@@ -772,13 +843,23 @@ class StationClient:
         if hold_for_gap:
             await self._wait_for_gap()
 
+        body = {"text": text, "mode": mode, "kind": kind}
+        if before:
+            body["before"] = str(before)
         try:
             r = await self._client.post(
                 "/dj/say",
-                json={"text": text, "mode": mode, "kind": kind},
+                json=body,
                 auth=httpx.BasicAuth(user, password),
-                timeout=ACTION_TIMEOUT,
+                timeout=timeout or ACTION_TIMEOUT,
             )
+            if before and r.status_code in (400, 409, 503):
+                said = _body(r)
+                if said.get("reason") or r.status_code == 409:
+                    return {"ok": False, "placement_refused": True,
+                            "reason": str(said.get("reason") or ""),
+                            "error": said.get("error")
+                            or "the station could not place that line"}
             r.raise_for_status()
             body = _body(r)
             # What actually aired (styled mode rewrites `text`), so the next
@@ -796,6 +877,145 @@ class StationClient:
             log.warning("on-air handoff failed: %s", describe(e))
             return {"ok": False, "error": str(e)[:140]}
 
+    async def drop_capability(self) -> dict | None:
+        """GET /dj/drop (SUB/WAVE 1.36): {available, maxSec, formats,
+        reason?, places} — whether this station will air an uploaded voice
+        clip right now, and how long one may run.
+
+        None means "no drops here, for a reason this side cannot fix": no
+        credentials, a station older than 1.36 (the controller's catch-all
+        404), credentials it refuses, or a read that failed. The caller of
+        this treats every None the same way — the DJ reads the message — so
+        telling them apart would only feed a log line. `available: false`
+        is different and passed through: the station has the route and says
+        why it is off (no ffmpeg), which the receipt can repeat."""
+        from station_config import admin_credentials
+
+        user, password = admin_credentials()
+        if not (user and password):
+            return None
+        try:
+            r = await self._client.get(
+                "/dj/drop", auth=httpx.BasicAuth(user, password),
+                timeout=DROP_PROBE_TIMEOUT)
+            if self._route_missing(r) or r.status_code in (401, 403):
+                return None
+            r.raise_for_status()
+            return _body(r)
+        except Exception as e:                                # noqa: BLE001
+            log.info("voice-drop capability read failed: %s", describe(e))
+            return None
+
+    async def dj_drop(self, audio: bytes, filename: str = "soundbite.wav",
+                      before: str = "") -> dict:
+        """Air an audio clip on the station's voice channel — POST /dj/drop
+        (SUB/WAVE 1.36), the official door for what the studio did over the
+        mixer's telnet from 2026-08-17: a tokened URL pushed onto
+        voice_queue, which needed Talk Wave on the station's docker network,
+        a public fetch route of our own, and a 0.8s sleep to out-wait the
+        mixer's say.txt poll so the clip could not air ahead of its intro.
+
+        None of that survives here. The station transcodes the upload (44.1k
+        mono, -18 LUFS, its own 800ms lead-in) and airs it through the SAME
+        serialiser as /dj/say, so awaited say → drop → say keeps FIFO order
+        with no sleeps. The cost is the wait: this answers only once the
+        drop's handoff is written, i.e. after earlier speech's hold — hence
+        DROP_TIMEOUT. A drop is an operator press on the station's side
+        (booth line 'Voice drop (m:ss)', resets its auto-return clock), the
+        same as /dj/say already is.
+
+        Multipart, the field named exactly `file` (anything else is a 400
+        'Unexpected field'); the format is the filename's extension and
+        nothing else. `before` (a queued row's qid) places the clip at that
+        track's change — passed only when given; a 409 or a reasoned 503
+        then means the placement was refused and nothing aired.
+
+        Returns {ok, status, error, reason, durationSec, deferred, placed,
+        refused, unconfirmed} — only the keys that apply. A ReadTimeout is
+        {ok: True, unconfirmed: True}: the body went out and the station
+        almost certainly took it, and the one wrong answer here is "failed",
+        because the fallback for a failed drop is the DJ reading the same
+        message — twice on air.
+        """
+        from station_config import admin_credentials
+
+        user, password = admin_credentials()
+        if not (user and password):
+            return {"ok": False, "error": "no station admin credentials"}
+        refusal = self._drop_preflight(audio, filename)
+        if refusal:
+            return {"ok": False, "refused": True, "error": refusal}
+        ext = filename.rsplit(".", 1)[-1].lower()
+        mime = "audio/wav" if ext == "wav" else "application/octet-stream"
+        try:
+            r = await self._client.post(
+                "/dj/drop",
+                files={"file": (filename, bytes(audio), mime)},
+                data={"before": str(before)} if before else None,
+                auth=httpx.BasicAuth(user, password),
+                timeout=DROP_TIMEOUT,
+            )
+        except Exception as e:                                # noqa: BLE001
+            if _sent_but_unconfirmed(e):
+                log.warning("voice drop slow to confirm (%s) — treating as "
+                            "sent", e)
+                return {"ok": True, "unconfirmed": True}
+            log.warning("voice drop failed: %s", describe(e))
+            return {"ok": False, "error": str(e)[:140]}
+        return self._drop_answer(r, bool(before))
+
+    @staticmethod
+    def _drop_preflight(audio: bytes, filename: str) -> str:
+        """The refusals the station would make that we can see coming — an
+        empty clip, a format it does not take, a body over multer's cap.
+        '' when the upload is worth sending."""
+        if not audio:
+            return "there is no audio to drop"
+        name = str(filename or "")
+        ext = name.rsplit(".", 1)[-1].lower() if "." in name else ""
+        if ext not in DROP_FORMATS:
+            return f"the station does not take '.{ext}' drops"
+        if len(audio) > DROP_MAX_BYTES:
+            return "the clip is over the station's 20 MB drop limit"
+        return ""
+
+    @staticmethod
+    def _drop_answer(r: httpx.Response, placing: bool) -> dict:
+        """The station's answer to a drop, as the studio needs to read it.
+        Every 400 is a refused upload (no file, too big, wrong format,
+        undecodable, too short or long); a 503 WITHOUT a reason is a station
+        with no ffmpeg, which no retry fixes; a reason on a 409/503 belongs
+        to placement only. 502 means nothing aired."""
+        said = _body(r)
+        status = r.status_code
+        if 200 <= status < 300:
+            out = {"ok": True, "status": status,
+                   "durationSec": said.get("durationSec"),
+                   "deferred": bool(said.get("deferred"))}
+            if said.get("placed") is not None:
+                out["placed"] = said.get("placed")
+            return out
+        reason = str(said.get("reason") or "")
+        defaults = {
+            400: "the station refused the clip",
+            401: "the station refused the admin credentials",
+            429: "the station's admin login is locked",
+            502: "nothing aired, see the booth log",
+            503: ("the station is busy" if reason
+                  else "the station has no ffmpeg to take drops"),
+        }
+        out = {"ok": False, "status": status,
+               "error": str(said.get("error") or said.get("code") or "")
+               or defaults.get(status, f"the station answered {status}")}
+        if reason:
+            out["reason"] = reason
+        if status == 400:
+            out["refused"] = True
+        if placing and reason and status in (409, 503):
+            out["placement_refused"] = True
+        return out
+
+    @_remembers_rows
     async def search_library(self, q: str, offset: int = 0,
                              limit: int = 30) -> list[dict] | None:
         """Term search over the library. Admin-gated.
@@ -841,6 +1061,7 @@ class StationClient:
             log.warning("library search failed: %s", describe(e))
             return None
 
+    @_remembers_rows
     async def search_by_sound(self, description: str, limit: int = 12) -> list[dict]:
         """"Sounds like" search: a description, matched against how tracks
         actually sound. Admin-gated; empty list on failure.
@@ -884,6 +1105,7 @@ class StationClient:
             log.warning("sound search failed: %s", describe(e))
             return []
 
+    @_remembers_rows
     async def tracks_like(self, track_id: str) -> list[dict]:
         """The station's own "what mixes well after this" neighbours.
 
@@ -930,6 +1152,7 @@ class StationClient:
         said = str(d.get("error") or "").strip().lower()
         return said in ("", "not found")
 
+    @_remembers_rows
     async def mixes_after(self, track_id: str, limit: int = 12) -> dict | None:
         """What MIXES out of a track — `GET /library/mixes?after=` (upstream
         #2468, after 1.35): measured tracks within 12% of its tempo (half and
@@ -1046,6 +1269,7 @@ class StationClient:
             log.warning("album lookup for %r failed: %s", name, describe(e))
             return None
 
+    @_remembers_rows
     async def album_tracks(self, album_id: str) -> list | None:
         """One album's tracks in the order its block airs in — `GET
         /library/albums/:id` (#2464). Browse rows with `blockedBy`, plus disc
@@ -1068,6 +1292,7 @@ class StationClient:
             log.warning("album %s read failed: %s", album_id, describe(e))
             return None
 
+    @_remembers_rows
     async def similar_tracks(self, track_id: str = "", query: str = "",
                              limit: int = 12) -> dict:
         """The station's CLAP audio neighbours — GET /similar-tracks (#1578).
@@ -1101,6 +1326,7 @@ class StationClient:
                         track_id or query, describe(e))
             return {}
 
+    @_remembers_rows
     async def browse_library(self, moods: str = "", energy: str = "",
                              genre: str = "", year_from=None, year_to=None,
                              vocal: str = "", limit: int = 12) -> dict:
@@ -1350,6 +1576,27 @@ class StationClient:
             msg = f"{msg} — {named}" if msg else named
         return msg[:240]
 
+    # Row fields that are display or call-side bookkeeping, not the track:
+    # never forwarded as if the library had said them.
+    _NOT_TRACK_FIELDS = ("blockedBy", "liked", "likeCount", "score", "why",
+                         "fit", "reason")
+
+    def full_row(self, track: dict) -> dict:
+        """The station's own row for this id, with the caller's fields on top
+        only where the row has none. What the model passed is a trimmed copy
+        of a row it was shown: "Dreams by Fleetwood Mac" in the title slot and
+        no artist is the usual shape, and the station would air exactly that.
+        The row's title wins too — the model's is a paraphrase."""
+        row = (self.__dict__.get("_rows") or {}).get(str(track.get("id") or ""))
+        if not isinstance(row, dict):
+            return track
+        out = {k: v for k, v in row.items()
+               if k not in self._NOT_TRACK_FIELDS and v not in (None, "")}
+        for k, v in track.items():
+            if v not in (None, "") and out.get(k) in (None, ""):
+                out[k] = v
+        return out
+
     async def queue_track(self, track: dict) -> dict:
         """Push an exact track from a search result onto the queue.
 
@@ -1368,6 +1615,7 @@ class StationClient:
             return {"ok": False, "error": "no station admin credentials"}
         if not (track.get("id") and track.get("title")):
             return {"ok": False, "error": "need the track id and title from a search"}
+        track = self.full_row(track)
         try:
             r = await self._client.post(
                 "/dj/queue-track",

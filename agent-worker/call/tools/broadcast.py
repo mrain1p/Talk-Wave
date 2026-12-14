@@ -14,6 +14,8 @@ from station import StationClient, booth_spoken_text
 
 from ..actions import CallActions, one_copy
 from ..air import OnAirGuard, speaking_secs
+from .placed import (already_placed, caller_record_row, missed_text,
+                     placed_reply, refused_why)
 from .shows import match_show, _show_miss
 
 log = logging.getLogger("callin.agent")
@@ -68,14 +70,18 @@ def build_on_air_tools(
             return 0.0
         return await guard.wait_until_clear(timeout=20.0)
 
-    def after_action(
-        what: str, waited: float, unconfirmed: bool = False, secs: int = 25
-    ) -> str:
+    def waited_note(waited: float, unconfirmed: bool = False) -> str:
         note = f"Waited {waited:.0f}s for the air to clear. " if waited >= 2 else ""
         # A slow confirmation is not a failure: the station took the action,
         # it just hadn't finished answering. Say it went through.
         if unconfirmed:
             note += "The station was slow to confirm, but it has gone through. "
+        return note
+
+    def after_action(
+        what: str, waited: float, unconfirmed: bool = False, secs: int = 25
+    ) -> str:
+        note = waited_note(waited, unconfirmed)
         if not guarded:
             return (
                 f"{note}{what} has been HANDED TO THE BOOTH and airs in a moment, "
@@ -121,15 +127,63 @@ def build_on_air_tools(
     if cfg.get("allow_announcements"):
         @lk_llm.function_tool(name="subwave_dj_announce")
         @one_copy(actions, "announce", "message")
-        async def announce(message: str, mode: str = "styled") -> str:
+        async def announce(message: str, mode: str = "styled",
+                           before_their_record: bool = False) -> str:
             """Put a short line on air, read by the on-air DJ in its own voice.
             Use for shoutouts, dedications, or anything from the call worth
-            sharing with listeners. Write names and titles in their
-            established Latin form (Ulfuls, Jay Chou) — the booth's voice
-            does not read Han, kana or Hangul: those characters are dropped
-            from the aired audio, not spoken."""
+            sharing with listeners. Pass `before_their_record=True` for a
+            dedication that goes WITH the record this call just queued: it
+            is held and airs as that song starts, not now, read out EXACTLY
+            as you write it — the finished words, short, never an
+            instruction like "give Jen a shoutout". Write names and
+            titles in their established Latin form (Ulfuls, Jay Chou) — the
+            booth's voice does not read Han, kana or Hangul: those characters
+            are dropped from the aired audio, not spoken."""
+            missed = ""
+            if before_their_record:
+                qid, title, why = await caller_record_row(station, actions)
+                if qid and qid in actions.placed_before:
+                    # One held line per record. The drill (2026-12-13): asked
+                    # "so she'll hear it?", the DJ reassured, the promise guard
+                    # read the reassurance as a claim with no tool, and the DJ
+                    # placed a SECOND birthday line before the same song.
+                    return already_placed(title)
+                if qid:
+                    # RAW, whatever the model asked: a held line is the call
+                    # DJ's own words in the same persona, and styled let the
+                    # station's writer turn "Happy birthday to Jen! This
+                    # one's for you." into 28 seconds about the dog and a
+                    # glovebox, the birthday buried in the middle (live
+                    # drill, 2026-12-13).
+                    result = await station.dj_say(message, mode="raw",
+                                                  kind="callin", before=qid)
+                    if result.get("ok") and result.get("placed"):
+                        actions.placed_before.add(qid)
+                        actions.note("announcement",
+                                     f"{message[:100]} (before {title[:40]})")
+                        return placed_reply(title, result)
+                    if result.get("ok"):
+                        # Accepted but not held: it is airing now.
+                        return after_announce(
+                            result, message, 0.0,
+                            "the station took it but did not hold it")
+                    if not result.get("placement_refused"):
+                        return actions.station_refused(result, "That didn't go out") + " The caller has been shown the refusal on a card."
+                    why = refused_why(result)
+                missed = why or "the station could not place it"
             waited = await wait_for_clear_air()
             result = await station.dj_say(message, mode=mode, kind="callin")
+            return after_announce(result, message, waited, missed)
+
+        def missed_reply(missed: str, waited: float, unconfirmed: bool,
+                         secs: int) -> str:
+            """A dedication that could not wait for the caller's song and
+            airs now — the wording is placed.missed_text's."""
+            return (missed_text(missed, guarded, unconfirmed, secs) + " "
+                    + waited_note(waited, unconfirmed)).rstrip()
+
+        def after_announce(result: dict, message: str, waited: float,
+                           missed: str = "") -> str:
             if not result.get("ok"):
                 return actions.station_refused(result, "That didn't go out") + " The caller has been shown the refusal on a card."
             actions.note("announcement", message[:120])
@@ -148,8 +202,21 @@ def build_on_air_tools(
             aired = booth_spoken_text(spoken)
             secs = speaking_secs(aired or spoken, 25)
             hold_the_floor(result, secs, spoken)
-            out = after_action(
-                "Your announcement", waited, result.get("unconfirmed"), secs)
+            if missed:
+                out = missed_reply(missed, waited,
+                                   bool(result.get("unconfirmed")), secs)
+            else:
+                out = after_action("Your announcement", waited,
+                                   result.get("unconfirmed"), secs)
+                # The drill (2026-12-13), 2 runs of 3: told the line had gone
+                # to the booth, the DJ promised it "as this track starts to
+                # fade". It goes out over the record playing. No exception
+                # for a station that talks between tracks: a line from this
+                # call is a manual trigger, exempt from that window (the
+                # briefing's own talk-window line says so), and naming the
+                # exception sent the model straight back to "as it fades".
+                out += (" It airs over the record playing now, not when the "
+                        "song ends.")
             if aired != spoken:
                 # The station took the line, but part of it will not be heard
                 # — the caller must not be told their name went out in its

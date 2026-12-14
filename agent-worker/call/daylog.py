@@ -51,6 +51,10 @@ KINDS = frozenset((
     # the whole receipt printer: "favorited, skipped, queued, dj change,
     # on air announce") — every one an action kind a tool actually emits.
     "like", "unlike", "announcement", "skill", "segment",
+    # The correction to a "request" entry when the station later did not
+    # place it (CallActions.request_fell_through) — or a ring-back caller
+    # is told a request is coming that never was. Neutral label only.
+    "request fell through",
 ))
 
 #: Kinds whose DETAIL is the caller's own words (a shoutout message is a

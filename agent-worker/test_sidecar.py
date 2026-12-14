@@ -365,6 +365,11 @@ from tests.test_withheld import (  # noqa: F401
 )
 from tests.test_late_match import (  # noqa: F401
     TestALateMatchStillReachesTheCaller,
+    TestALateNoCorrectsTheScheduledCard,
+    TestATextCallersCorrectionWaitsForTheirNextTurn,
+)
+from tests.test_play_time import (  # noqa: F401
+    TestAPlayTimeIsTheStationsOwn,
 )
 from tests.test_music_tools import (  # noqa: F401
     TestARefusalIsNotAskedTwice,
@@ -490,6 +495,11 @@ from tests.test_station import (  # noqa: F401
     TestTheGenreShelvesTheStationComputesItself,
     TestTheNeverPlayWrites,
 )
+from tests.test_placed_lines import (  # noqa: F401
+    TestADedicationWaitsForTheCallersSong,
+    TestTheStationClientPlacesALine,
+    TestAQueuedTrackCarriesTheStationsOwnRow,
+)
 from tests.test_tools_logic import (  # noqa: F401
     TestOnlyThisDJsSegmentsCanBeRun,
     TestTheStationsOwnSkillGatesHoldOnTheCallLine,
@@ -588,6 +598,9 @@ from tests.test_voicemail import (  # noqa: F401
     TestMasteringMakesAClipTheAirCanCarry,
     TestADraftIsHeldBrieflyAndLeavesNoOrphans,
     TestTheSoundbiteAirsWithReceipts,
+    TestTheCallersOwnVoiceAirsAsAVoiceDrop,
+    TestTheReviewCardSaysWhenTheStationKeepsTheTake,
+    TestTheStationClientTakesAVoiceDrop,
     TestTheStudioGreetingIsRenderedOnceNotPerVisit,
     TestResamplingDoesNotAlias,
 )

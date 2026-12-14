@@ -169,16 +169,46 @@ def outcome_note(st: dict) -> str:
     return ""
 
 
-def _when_it_plays(position) -> str:
+def _minutes_until(airs_at) -> float | None:
+    """Minutes from now to an ISO instant the station gave, or None when
+    there is no usable answer (absent, unparseable, past, or absurd)."""
+    from datetime import datetime, timezone
+
+    try:
+        at = datetime.fromisoformat(str(airs_at).replace("Z", "+00:00"))
+    except (TypeError, ValueError):
+        return None
+    if at.tzinfo is None:
+        return None
+    mins = (at - datetime.now(timezone.utc)).total_seconds() / 60.0
+    return mins if 0 <= mins <= 180 else None
+
+
+def _when_it_plays(position, airs_at=None) -> str:
     """Turn a queue position into something a DJ would actually say.
 
     The station returns one; without it the DJ could only say "soon", which is
     how a caller ends up being told their song is on when it is four tracks
-    away. A position is roughly 3-4 minutes a track.
+    away. With `airs_at` — the row's own forecast start on /state, the
+    station's running-order clock (SUB/WAVE #2472 makes it the fade-start in
+    1.36) — the time is the station's, not a guess. Without it, a position is
+    roughly 3-4 minutes a track.
     """
     try:
         pos = int(position)
     except (TypeError, ValueError):
+        pos = None
+    mins = _minutes_until(airs_at)
+    if mins is not None:
+        where = ("It's next up" if pos == 1 else
+                 f"It's number {pos} in the queue" if pos else "It's queued")
+        n = round(mins)
+        when = ("in under a minute" if n < 1 else
+                f"in about {n} minute{'' if n == 1 else 's'}")
+        return (f"{where}, and the station's own running order has it "
+                f"starting {when}. You may tell them that — a skip or a "
+                "queue change can still move it.")
+    if pos is None:
         return "You don't know how far down the queue it is, so don't guess at a time."
     if pos <= 1:
         return "It's next up, so it plays after the current track."
@@ -186,6 +216,51 @@ def _when_it_plays(position) -> str:
         f"It's number {pos} in the queue — roughly {pos * 3}-{pos * 4} minutes away. "
         "You may tell them that."
     )
+
+
+# How long the play-time read may hold the tool's answer. The forecast is a
+# nicety on top of a receipt the caller is waiting for: at a show boundary
+# the station stalls ~20s (station-slowness, 2026-10-02), and the default
+# 4.5s read would be dead air on a live call for the sake of a minute count.
+_FORECAST_READ_SECS = 1.5
+
+
+async def _airs_at(station, position, track_id) -> tuple:
+    """(the queued row's forecast start `airsAt`, its 1-based place) off the
+    public /state, or (None, None). The row at the station's queue position
+    is preferred — the queue allows duplicates — then the first row with that
+    track id; the place returned is the row's OWN, so the position and the
+    minutes the DJ says come from one read (review, 2026-12-13)."""
+    import asyncio
+
+    tid = str(track_id or "")
+    if not tid:
+        return None, None
+    try:
+        snap = await asyncio.wait_for(station.state(), _FORECAST_READ_SECS)
+        rows = (snap or {}).get("upcoming") or []
+    except Exception:                                          # noqa: BLE001
+        return None, None
+    rows = [r for r in rows if isinstance(r, dict)] if isinstance(rows, list) else []
+
+    def same(r) -> bool:
+        return str(r.get("subsonic_id") or r.get("id") or "") == tid
+    try:
+        at = int(position)
+    except (TypeError, ValueError):
+        at = 0
+    if 1 <= at <= len(rows) and same(rows[at - 1]) and rows[at - 1].get("airsAt"):
+        return rows[at - 1]["airsAt"], at
+    for n, r in enumerate(rows, start=1):
+        if same(r) and r.get("airsAt"):
+            return r["airsAt"], n
+    return None, None
+
+
+async def when_it_plays(station, position, track_id="") -> str:
+    """_when_it_plays with the station's own forecast, when /state has one."""
+    airs_at, place = await _airs_at(station, position, track_id)
+    return _when_it_plays(place or position, airs_at)
 
 
 # One quick look before the tool answers — a station that resolves fast gets
@@ -637,11 +712,12 @@ def build_library_tools(cfg: dict, station: StationClient, actions: CallActions,
                 # The refusal as a CARD as well as a receipt: the caller sees
                 return actions.station_refused(res, "That didn't go into the queue") + " The caller has been shown the station's refusal on a card, so the reason is already public."
             actions.queued_ids.add(str(id))
+            actions.remember_queued({"id": id, "title": title})
             actions.note("request", _fmt_track({"title": title, "artist": artist}))
             return (
                 f"\"{title}\" is in the queue — that exact recording, no stand-in. It "
                 "is NOT playing yet: it comes up after what's already ahead of it. "
-                f"{_when_it_plays(res.get('queuePosition'))} "
+                f"{await when_it_plays(station, res.get('queuePosition'), id)} "
                 "There's no auto-intro on this one, so introduce it yourself if you "
                 "want it introduced. And once you've said it's in, don't go flat: "
                 "leave something real in the air — what's on before it, where that "
@@ -804,13 +880,14 @@ def build_library_tools(cfg: dict, station: StationClient, actions: CallActions,
                     )
                 if verdict == "queued":
                     actions.note("request", _fmt_track(track))
+                    actions.remember_queued(track)
                     note = outcome_note(st)
                     out = (
                         f"Added to the queue: {_fmt_track(track)}. "
                         + (note + " " if note else "")
                         + "It is NOT playing "
                         "yet — it comes up later in the running order, after what's "
-                        f"on now. {_when_it_plays(position)} "
+                        f"on now. {await when_it_plays(station, position, track.get('id'))} "
                         "Tell the caller it's lined up, not that it's on — then "
                         "leave something real in the air, in your own voice, "
                         "rather than going flat."
@@ -834,6 +911,9 @@ def build_library_tools(cfg: dict, station: StationClient, actions: CallActions,
                     # match just hasn't landed here yet. (Security sitting,
                     # 2026-08-28.)
                     actions.note("request", "a caller's song request")
+                    # Carded before the station decided: a late no corrects
+                    # this card (CallActions.request_fell_through).
+                    actions.carded_rids.add(str(rid))
                     return f"It's in the queue, not on air yet. Station says: {ack}"
             elif record:
                 # No id means no way to ever ask what was matched — the
@@ -849,6 +929,8 @@ def build_library_tools(cfg: dict, station: StationClient, actions: CallActions,
             # day-log takes no caller content, and here the station has not
             # said what it matched, so there is no station label to use.
             actions.note("request", "a caller's song request")
+            if rid:
+                actions.carded_rids.add(str(rid))
             return (
                 "Request is in — the station is lining something up. It plays later "
                 "in the running order, not now. You don't know yet which track the "

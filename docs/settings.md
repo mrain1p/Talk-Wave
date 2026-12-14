@@ -241,7 +241,7 @@ A **Voicemail** master switch — the control is the dashboard's Voicemail line,
 
 Greetings are **staged** — rendered once per persona in their own voice, re-rendered only when the text, voice or backend changes — or **fresh each call**, written in persona at pickup with the staged clip as the backup. The greeting text takes `{station}`, `{dj}` and `{show}`, and with nobody on air the machine answers as the station itself in your default voice.
 
-> **Every message lands in the panel's list whatever the delivery mode.** Nothing is recorded as audio; the transcript is the message.
+> **Every message lands in the panel's list whatever the delivery mode.** The transcript is the message. The classic machine keeps no audio; a soundbite's audio is deleted here once it is sent, and when it airs in the caller's own voice (a SUB/WAVE voice drop) the station keeps its copy until its own clean-up.
 
 The machine's **beep** is set with the other five sounds under [Call sounds](#call-sounds), because the six moments are one board. It is the only one of the six the server plays rather than the card, and deliberately the only one not governed by *Play call sounds* — it tells the caller to start talking.
 
@@ -280,7 +280,7 @@ Where the ✅ receipt cards land is the booth-wide **Action receipts** setting u
 
 The phone-in's two quick kills — **Calls may go on air** and **Voicemails may go on air** — one per door, so one closes without touching the other. The dashboard's Live-on-air cluster flips the same two switches.
 
-**A soundbite airs as** either the DJ reading it (works on any deployment) or the caller's own voice (needs the mixer wiring from [the on-air page](on-air.md)).
+**A soundbite airs as** either the DJ reading it (works on any deployment) or the caller's own voice, as a voice drop (needs SUB/WAVE 1.36 or later with ffmpeg; see [the voicemail page](VOICEMAIL.md)).
 
 Who may use the route at all — and the on-air window and delay around it — stays under Caller permissions, greyed while both doors here are shut.
 

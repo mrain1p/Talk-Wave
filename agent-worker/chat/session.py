@@ -345,9 +345,8 @@ class ChatSession:
                     int(cfg.get("max_actions_per_call") or 0),
                     tier=self.tier)
             actions = self.actions
-            # Re-pointed every message: the receipt sink belongs to THIS
-            # request's websocket, while the ledger behind it does not.
-            actions.on_note = on_note
+            # Sink re-pointed per message (+ late cards: call/followups.py)
+            actions.begin_turn(on_note)
             # Disabled guard: a typed DJ never needs holding off the air, but
             # the broadcast wrappers still want the shared clear-air API.
             guard = OnAirGuard(station, {"avoid_on_air_overlap": False})
@@ -434,6 +433,7 @@ class ChatSession:
             # In the finally on purpose: a reply that failed AFTER a tool ran
             # still owes the caller the receipt for what actually happened.
             flush_cards()
+            self.actions and self.actions.end_turn()
             await station.aclose()
 
     async def _tool_loop(self, model, ctx, tools, on_event) -> str:

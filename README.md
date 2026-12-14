@@ -116,7 +116,7 @@ copy livekit.example.yaml livekit.yaml
 **Two things worth knowing as an operator:**
 
 - **Caller audio** is processed by whichever speech and AI providers *you* configure — fully local with Ollama and the bundled Whisper, or on your own cloud keys.
-- **Calls are transcribed and stored** on your own server by default, with configurable retention — *Keep transcripts* in the settings panel turns it off or bounds how many are kept. Transcript only — a call's audio is never written to disk. (The one exception is the voicemail soundbite, which holds a caller's clip just long enough to air it, then deletes it.)
+- **Calls are transcribed and stored** on your own server by default, with configurable retention — *Keep transcripts* in the settings panel turns it off or bounds how many are kept. Transcript only — a call's audio is never written to disk. (The one exception is the voicemail soundbite, which holds a caller's clip just long enough to air it, then deletes it. Aired in the caller's own voice, the clip is uploaded to the station, which keeps its copy until its hourly voice sweep.)
 
 And no caller reaches the broadcast stream unless you open the [on-air doors](docs/on-air.md) — shipped shut, chosen per caller, running a turn behind the room, with a pull-off-air button in your hand.
 

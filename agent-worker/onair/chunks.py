@@ -5,8 +5,9 @@ the call, and the WEB process serves them to the mixer at `/on-air/<token>`.
 The two containers already share `data/` (the call records cross the same
 way), so the store is a directory — and the filename IS the token, because a
 sidecar per three-second clip would be bookkeeping for its own sake. The URL
-is the credential, same as the studio's `/vm-air/`: unguessable, short-lived,
-and gone the moment it has served its one fetch.
+is the credential, as the studio's old `/vm-air/` route was before 1.36's
+voice drop retired it: unguessable, short-lived, and gone the moment it has
+served its one fetch.
 
 Burning is the caller's job, not the lookup's. The studio learned this the
 hard way (three silent takes, 2026-08-17): the mixer probes with a HEAD

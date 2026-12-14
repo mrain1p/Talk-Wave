@@ -40,11 +40,6 @@ DRAFT_TTL_SECS = 15 * 60
 # fill the volume the settings live on. Oldest drafts fall off first.
 MAX_DRAFTS = 40
 
-# How long a minted air URL stays claimable. The mixer fetches within a second
-# of the push; two minutes covers a slow adapter without leaving a standing
-# public URL to a stranger's voice.
-AIR_TOKEN_TTL_SECS = 120
-
 
 def _sidecar(draft_id: str) -> Path:
     return DRAFTS_DIR / f"{draft_id}.json"
@@ -92,10 +87,10 @@ def create(mastered_wav: Path, stats: dict, tier: str) -> dict:
     shutil.move(str(mastered_wav), str(audio_path(draft_id)))
     try:
         # 0600, like the sidecar beside it and the delivered message: this is
-        # a stranger's recorded voice, and nothing reads it off disk — air.py
-        # hands the mixer a minted URL, never a path. It shipped 0644 while
-        # its own transcript was 0600 (0.99.11 fixed the sidecar and missed
-        # the audio, though the CHANGELOG claimed both).
+        # a stranger's recorded voice, and only this process reads it — the
+        # caller's own playback route, and air.py's one upload at send. It
+        # shipped 0644 while its own transcript was 0600 (0.99.11 fixed the
+        # sidecar and missed the audio, though the CHANGELOG claimed both).
         os.chmod(audio_path(draft_id), 0o600)
     except OSError:
         pass
@@ -174,65 +169,3 @@ def sweep(ttl_secs: float = DRAFT_TTL_SECS) -> int:
         removed += 1
     return removed
 
-
-# --- the air URL -----------------------------------------------------------
-# The mixer fetches the clip unauthenticated (it is curl on another network),
-# so the URL is the credential: unguessable, short-lived, and burned by the
-# first claim. Modeled on the station's own Navidrome stream tokens — the
-# pattern its mixer already trusts.
-
-def mint_air_token(draft_id: str) -> str | None:
-    data = get(draft_id)
-    if not data:
-        return None
-    token = secrets.token_urlsafe(18)
-    data["airToken"] = token
-    data["airTokenAt"] = time.time()
-    _write_sidecar(draft_id, data)
-    return token
-
-
-def peek_air_token(token: str) -> Path | None:
-    """Is this token valid, WITHOUT spending it. The mixer probes the URL
-    with a HEAD before it downloads — and a HEAD that burned the token left
-    the real GET a 404 six milliseconds later (2026-08-17, the operator's
-    third silent take). Read-only: same checks as the claim, no mutation."""
-    if not token:
-        return None
-    try:
-        entries = list(DRAFTS_DIR.glob("*.json"))
-    except (FileNotFoundError, OSError):
-        return None
-    for sidecar in entries:
-        data = get(sidecar.stem)
-        if not data or data.get("airToken") != token:
-            continue
-        if time.time() - float(data.get("airTokenAt") or 0) > AIR_TOKEN_TTL_SECS:
-            return None
-        path = audio_path(sidecar.stem)
-        return path if path.is_file() else None
-    return None
-
-
-def claim_air_token(token: str) -> Path | None:
-    """One fetch, then the URL is dead. Returns the audio path on the single
-    valid claim, None for everything else — expired, reused, invented."""
-    if not token:
-        return None
-    try:
-        entries = list(DRAFTS_DIR.glob("*.json"))
-    except (FileNotFoundError, OSError):
-        return None
-    for sidecar in entries:
-        data = get(sidecar.stem)
-        if not data or data.get("airToken") != token:
-            continue
-        minted = float(data.get("airTokenAt") or 0)
-        data.pop("airToken", None)
-        data.pop("airTokenAt", None)
-        _write_sidecar(sidecar.stem, data)          # burned either way
-        if time.time() - minted > AIR_TOKEN_TTL_SECS:
-            return None
-        path = audio_path(sidecar.stem)
-        return path if path.is_file() else None
-    return None

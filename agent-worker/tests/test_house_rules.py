@@ -306,6 +306,89 @@ class TestTheParallelRunnerRunsTheSameSuite(unittest.TestCase):
         self.assertEqual(discovered, on_disk)
         self.assertIn("tests.test_house_rules", discovered)
 
+    def test_the_slowest_go_first_and_none_go_missing(self):
+        # Started last, test_station (186s on 2026-12-13) set the wall time
+        # alone while seven workers sat idle.
+        import run_tests
+
+        modules = run_tests._modules()
+        order = run_tests._slowest_first(modules)
+        self.assertEqual(sorted(order), modules)
+        self.assertEqual(order[0], "tests.test_station")
+
+    def test_a_deadline_kills_the_workers_and_their_children(self):
+        # The hook's `timeout` killed only the venv's python.exe LAUNCHER on
+        # Windows; the interpreter under it ran on, eating the CPU the next
+        # attempt needed (2026-12-13). The runner's own deadline kills the
+        # whole tree and exits 124 — the code the hook reads as "too slow".
+        import run_tests
+
+        pids = []
+
+        def _sleeper(module):
+            with run_tests._live_lock:
+                proc = subprocess.Popen(
+                    [sys.executable, "-c", "import os, time; "
+                     "print(os.getpid(), flush=True); time.sleep(120)"],
+                    stdout=subprocess.PIPE, text=True)
+                run_tests._live[module] = proc
+            pids.append(int(proc.stdout.readline()))
+            proc.communicate()
+            with run_tests._live_lock:
+                run_tests._live.pop(module, None)
+            return module, proc.returncode, ""
+
+        saved = (run_tests._run_one, run_tests._modules)
+        old_env = os.environ.get("RUN_TESTS_DEADLINE")
+        run_tests._run_one = _sleeper
+        run_tests._modules = lambda: ["tests.test_house_rules"]
+        os.environ["RUN_TESTS_DEADLINE"] = "3"
+        try:
+            import contextlib
+            import io
+
+            with contextlib.redirect_stdout(io.StringIO()) as said:
+                code = run_tests.main()
+        finally:
+            run_tests._run_one, run_tests._modules = saved
+            run_tests._stopping.clear()
+            if old_env is None:
+                os.environ.pop("RUN_TESTS_DEADLINE", None)
+            else:
+                os.environ["RUN_TESTS_DEADLINE"] = old_env
+        self.assertEqual(run_tests.DEADLINE_EXIT, code)
+        self.assertIn("tests.test_house_rules", said.getvalue())
+        self.assertEqual(1, len(pids), "the sleeper never started")
+        # The pid the INTERPRETER printed — under the launcher on Windows.
+        self.assertFalse(self._alive(pids[0]),
+                         "the interpreter under the launcher survived")
+
+    @staticmethod
+    def _alive(pid: int) -> bool:
+        if os.name == "nt":
+            out = subprocess.run(
+                ["tasklist", "/FI", f"PID eq {pid}", "/NH"],
+                capture_output=True, text=True).stdout
+            return str(pid) in out
+        try:
+            os.kill(pid, 0)
+        except OSError:
+            return False
+        return True
+
+    def test_no_deadline_unless_asked(self):
+        import run_tests
+
+        old = os.environ.pop("RUN_TESTS_DEADLINE", None)
+        try:
+            self.assertIsNone(run_tests._deadline())
+            os.environ["RUN_TESTS_DEADLINE"] = "690"
+            self.assertEqual(690.0, run_tests._deadline())
+        finally:
+            os.environ.pop("RUN_TESTS_DEADLINE", None)
+            if old is not None:
+                os.environ["RUN_TESTS_DEADLINE"] = old
+
 
 class TestNewCodeDoesNotArriveUntested(unittest.TestCase):
     """A new module with no tests is the way coverage rots — quietly, one file
@@ -794,6 +877,28 @@ class TestTheCommitGateIsStillWiredUp(unittest.TestCase):
         # restrict, so without this the gate runs on every single Bash call.
         self.assertIn("git commit", gate[0],
                       "the hook does not check that the command is a commit")
+
+    def test_the_gates_clocks_are_nested(self):
+        # Inner to outer: the runner's own deadline (which kills the worker
+        # trees), then GNU timeout, then Claude Code's hook timeout. Out of
+        # that order, the outer clock fires first and the commit is blocked
+        # with no verdict, or the workers outlive it (2026-12-13: the suite
+        # took 221-352s against a 420s timeout).
+        path = self._settings()
+        if not path.is_file():
+            self.skipTest(".claude/ not in this checkout (not copied into the image)")
+        data = json.loads(path.read_text(encoding="utf-8"))
+        hooks = [hook for entry in data.get("hooks", {}).get("PreToolUse", [])
+                 for hook in entry.get("hooks", [])
+                 if "run_tests.py" in hook.get("command", "")]
+        self.assertEqual(1, len(hooks))
+        cmd = hooks[0]["command"]
+        deadline = int(re.search(r"RUN_TESTS_DEADLINE=(\d+)", cmd).group(1))
+        inner = int(re.search(r"\$TO (\d+)\}", cmd).group(1))
+        self.assertLess(deadline, inner)
+        self.assertLess(inner, int(hooks[0]["timeout"]))
+        self.assertIn(f"FINISH in {inner}s", cmd,
+                      "the deny message names a different timeout")
 
 
 class TestNoFileGrowsWithoutSomebodyDeciding(unittest.TestCase):
@@ -1518,7 +1623,11 @@ class TestNoFileGrowsWithoutSomebodyDeciding(unittest.TestCase):
         # call that rings in mid-restore is not left with the station talking
         # over it. Both on the hush side of the three-way split this entry
         # already describes, which the next pass through here should make.
-        "agent-worker/tests/test_onair.py": (1133, "the chunk-store half "
+        # 1159 (SUB/WAVE 1.36's voice drop): the air_base_url test moved in
+        # from test_voicemail.py when the studio stopped reading it — the
+        # relay is that function's only consumer now, so the test follows
+        # its subject. Relay side of the seam; the split is no harder.
+        "agent-worker/tests/test_onair.py": (1159, "the chunk-store half "
                                                    "split from the relay "
                                                    "half"),
         # 0.10.121 pushed it over with the ducking timeline. The seam was
@@ -2270,7 +2379,6 @@ class TestNoFunctionGrowsTooComplex(unittest.TestCase):
         "agent-worker/chat/session.py::ChatSession._tool_loop": (33, "Batch 6 — hand-rolled chat tool loop"),
         "agent-worker/voicemail/deliver.py::_triage": (32, "Batch 6 — voicemail triage dispatch"),
         "agent-worker/openlines/quiz.py::facts_from": (28, "Batch 6 — quiz fact extraction"),
-        "agent-worker/voicemail/air.py::deliver": (25, "Batch 6 — voicemail delivery branches"),
     }
 
     @classmethod

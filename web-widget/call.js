@@ -5472,7 +5472,16 @@
       addSystemLine(act.kind === 'queue' || act.kind === 'request' ? '♪'
                     : act.kind === 'takeover' ? '📻' : '✉',
                     act.label || 'No station action — the message just plays',
-                    '');
+                    // In their own voice the take itself goes to the
+                    // station, which keeps it past our draft: said before
+                    // send, not after (data.ownVoice, by tier, as send reads).
+                    data.ownVoice
+                      ? word('vm_keeps', 'If it airs in your own voice, the '
+                             + 'station keeps a copy until its hourly clean-up')
+                      : '',
+                    // Forced: the consent line must show even with captions
+                    // off — it is said BEFORE send (review, 2026-12-13).
+                    !!data.ownVoice);
       vmPaintButtons('review');
       vmSetChip('idle', word('vm_chip_review', 'Ready to send'));
       setStatus('Play it, send it, or record another take.', 'connected');

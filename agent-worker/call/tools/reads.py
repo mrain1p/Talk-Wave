@@ -31,7 +31,7 @@ from brain.briefing import _listener_count
 from ..actions import CallActions
 from station import StationClient
 
-from .music import _when_it_plays, read_receipt
+from .music import read_receipt, when_it_plays
 from .registry import library_search_needs_mcp
 from .rows import _fmt_track, _has_words, _txt
 
@@ -334,6 +334,14 @@ def request_status_tool(station: StationClient,
                 "was lost, say you can't see it from here just now."
             )
         verdict, track, ack, position = read_receipt(st)
+        if verdict in ("failed", "answered") and actions is not None:
+            # Handed to the DJ now: the late follower must not say it again.
+            actions.settled_rids.add(str(rid))
+            # ...and its SCHEDULED card is corrected, once, whichever of
+            # the two learned the no first.
+            actions.request_fell_through(
+                rid, ack if verdict == "failed"
+                else "the booth replied instead of queueing a song")
         if verdict == "failed":
             return (
                 "That request did not go in: "
@@ -364,7 +372,7 @@ def request_status_tool(station: StationClient,
             return (
                 "That request is matched: " + _fmt_track(track) + ". "
                 "It is queued, not playing yet. "
-                + _when_it_plays(position)
+                + await when_it_plays(station, position, track.get("id"))
             )
         if verdict == "pending":
             return (

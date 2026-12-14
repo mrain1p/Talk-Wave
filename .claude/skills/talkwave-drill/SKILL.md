@@ -110,8 +110,9 @@ what became of the message.
 press Leave a message, record a request naming a REAL library track, and check the review card
 before sending — the transcript must carry the track's name and the action line must name THAT
 track ("Queue: …"), because send executes the previewed record, not a re-read of the words.
-Send, and listen for the segment: DJ intro → the caller's own voice (if the mixer doors are
-wired; the DJ reading it back is the documented fallback and the receipt says which happened)
+Send, and listen for the segment: DJ intro → the caller's own voice (a SUB/WAVE 1.36 voice
+drop, when `GET /dj/drop` answers available; otherwise the DJ reads it back and the receipt says
+why — older station, refused credentials, drops off, or over the station's length limit)
 → the DJ's close. Two honesty cases worth one take each: a message asking for a track the
 library does not hold must preview as a request, not a queue; and if the queue is refused at
 send time the close must not claim the track is coming. The receipt lands under Voicemail →

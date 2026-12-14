@@ -950,6 +950,51 @@ class TestTheDJKnowsWhenTheBroadcastIsNotNormal(unittest.TestCase):
         self.assertIn("STARVED", out)
         self.assertIn("emergency loop", out)
 
+    def test_a_station_on_manual_promises_no_name_read_out(self):
+        # SUB/WAVE 1.36 (#2473): out of Auto a listener request still queues
+        # but gets no intro and no name read out — the request rule's
+        # promise is false, and the line says so.
+        from brain.briefing import _fmt_station_mode
+
+        out = _fmt_station_mode({"mode": {"mode": "manual", "runsAs": "manual"}})
+        self.assertIn("MANUAL", out)
+        self.assertIn("NOT read the requester's name", out)
+        self.assertIn("switch back", out)
+        self.assertIn("MANUAL", _fmt_station_mode({"mode": "manual"}))
+
+    def test_the_mode_line_rides_the_briefing(self):
+        # The line is only worth anything if station_context carries it,
+        # from the /state the snapshot already read (review, 2026-12-13).
+        from brain import briefing
+
+        class _Station:
+            async def schedule(self):
+                return {}
+        snap = {"now_playing": {}, "session": {}, "skills": [], "schedule": {},
+                "state": {"mode": {"mode": "manual", "runsAs": "manual"}}}
+        text = asyncio.run(briefing.station_context(_Station(), {}, snap, {"id": "s0"}))
+        self.assertIn("MANUAL", text)
+        self.assertIn("don't ask for it just for that", text)
+
+    def test_auto_and_older_stations_add_nothing(self):
+        from brain.briefing import _fmt_station_mode
+
+        self.assertEqual("", _fmt_station_mode({}))
+        self.assertEqual("", _fmt_station_mode({"mode": None}))
+        self.assertEqual("", _fmt_station_mode(
+            {"mode": {"mode": "auto", "runsAs": "auto"}}))
+
+    def test_assist_is_read_by_what_it_runs_as(self):
+        from brain.briefing import _fmt_station_mode
+
+        out = _fmt_station_mode({"mode": {"mode": "assist", "runsAs": "manual",
+                                          "assistAvailable": False}})
+        self.assertIn("Assist", out)
+        # A working Assist runs as Auto: no line.
+        self.assertEqual("", _fmt_station_mode(
+            {"mode": {"mode": "assist", "runsAs": "auto",
+                      "assistAvailable": True}}))
+
 
 class TestAnotherHostsLinesAreNotOurs(unittest.TestCase):
     """The booth window is headed "things YOU said", and the station's session
