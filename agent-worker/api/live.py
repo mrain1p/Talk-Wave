@@ -17,6 +17,7 @@ import settings as settings_store
 import station as station_mod
 import tune_in
 import voice_effects
+from api.booth import _booth_about
 from api.auth import _write_allowed, caller_tier
 from api.env import LIVEKIT_PUBLIC_URL
 from api.live_cache import _live_cache, build_lock, live_ttl
@@ -443,6 +444,7 @@ async def _build_live(request: web.Request) -> web.Response:
                         booth_line = _booth(m)
                         if booth_line:
                             break
+            booth_line = _booth_about(booth_line, track, up_next, just_played)
         # The header's weather readout, from the context the station already
         # sends with /now-playing — same source its own player reads.
         wx = (now.get("context") or {}).get("weather") or {}
