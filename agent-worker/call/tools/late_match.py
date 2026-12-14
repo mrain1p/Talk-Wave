@@ -150,6 +150,17 @@ async def _settled_late(kind, st, rid, session, air, record, actions) -> None:
                      if kind == "answered" else
                      "turned down after the tool returned: ")
                     + (ack or "no reason given"))
+    # The card first, and before the early return below: a call with no
+    # session to speak through (and the text line) still had a SONG REQUEST
+    # SCHEDULED card up for this, and the card is the half that outlives
+    # what the DJ says. Once per id, and only if it was carded. On the text
+    # line between turns it waits on the ledger and rides the next turn's
+    # cards (CallActions.in_turn) — a typed caller who never sends another
+    # message never sees it.
+    fell = getattr(actions, "request_fell_through", None)
+    if fell is not None:
+        fell(rid, ack if kind == "refused"
+             else "the booth replied instead of queueing a song")
     if session is None or str(rid) in getattr(actions, "settled_rids", ()):
         return
     if actions is not None:

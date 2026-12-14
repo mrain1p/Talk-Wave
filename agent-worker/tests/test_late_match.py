@@ -223,3 +223,172 @@ class TestALateMatchStillReachesTheCaller(unittest.TestCase):
         params = inspect.signature(build_library_tools).parameters
         for name in ("get_session", "air", "record"):
             self.assertIn(name, params)
+
+
+class TestALateNoCorrectsTheScheduledCard(unittest.TestCase):
+    """A request the station took as 'pending' put up SONG REQUEST SCHEDULED
+    and spent an action on the promise of a match. When the station later
+    refused it (or the booth answered in words and queued nothing), the DJ
+    said so — and the card stayed up, a receipt for a song that was never
+    coming, with the slot still spent. One correcting card per carded
+    request, the slot refunded, and nothing for a request that never carded.
+    """
+
+    _REFUSED = {"status": "failed", "outcome": "no-match",
+                "message": "Nothing close enough in the crates."}
+
+    def _station(self, final):
+        class _Station:
+            async def submit_request(self, text, requester):
+                return {"requestId": "r1"}
+
+            async def request_status(self, rid):
+                return dict(final)
+        return _Station()
+
+    def _request_pending(self, actions):
+        """Drive subwave_request_song down its 'pending' (ack-only) path,
+        with the background follower held back so the test runs it."""
+        from unittest import mock
+
+        from call.tools import music
+
+        class _Pending:
+            async def submit_request(self, text, requester):
+                return {"requestId": "r1"}
+
+            async def request_status(self, rid):
+                return {"status": "pending", "ack": "got it"}
+
+        def _hold(coro):
+            coro.close()
+
+        with mock.patch.object(music, "_INLINE_POLL_SECS", 0), \
+                mock.patch.object(music, "spawn", _hold), \
+                mock.patch.object(music, "library_search_needs_mcp",
+                                  lambda: False):
+            tools = music.build_library_tools(
+                {"allow_requests": True}, _Pending(), actions)
+            tool = next(t for t in tools
+                        if t.info.name == "subwave_request_song")
+            asyncio.run(tool(request="Africa by Toto"))
+        return tools
+
+    def _cards(self, actions):
+        cards = []
+        actions.on_note = cards.append
+        return cards
+
+    def _follow(self, actions, final):
+        from call.tools import late_match
+
+        asyncio.run(late_match._surface_late_match(
+            self._station(final), "r1", get_session=lambda: None,
+            delays=(0.01,), actions=actions))
+
+    def test_a_late_refusal_posts_one_correction_and_refunds(self):
+        from call.actions import CallActions
+
+        actions = CallActions(5)
+        cards = self._cards(actions)
+        self._request_pending(actions)
+        self.assertEqual(["request"], [c["kind"] for c in cards])
+        self.assertEqual(1, actions.count)
+
+        # No session to speak through: the card must still go up.
+        self._follow(actions, self._REFUSED)
+        self.assertEqual(["request", "request fell through"],
+                         [c["kind"] for c in cards])
+        self.assertIn("crates", cards[-1]["detail"])
+        self.assertEqual(1, actions.refunded, "the refused request kept its slot")
+        self.assertFalse(actions.at_limit())
+        # `count` only rises: a rise is how call/landed and api/chat tell a
+        # landing happened this turn (review, 2026-12-13).
+        self.assertEqual(1, actions.count)
+
+    def test_a_booth_reply_corrects_without_quoting_it_as_a_reason(self):
+        from call.actions import CallActions
+
+        actions = CallActions(5)
+        cards = self._cards(actions)
+        self._request_pending(actions)
+        self._follow(actions, {"status": "resolved", "track": None,
+                               "ack": "Love it, something like it later."})
+        self.assertEqual("request fell through", cards[-1]["kind"])
+        self.assertIn("booth replied", cards[-1]["detail"])
+
+    def test_the_status_read_then_the_follower_is_still_one_card(self):
+        from call.actions import CallActions
+        from call.tools import reads
+
+        actions = CallActions(5)
+        cards = self._cards(actions)
+        self._request_pending(actions)
+        status = reads.request_status_tool(self._station(self._REFUSED),
+                                           actions)
+        out = asyncio.run(status())
+        self.assertIn("did not go in", out)
+        self._follow(actions, self._REFUSED)
+        self.assertEqual(1, sum(c["kind"] == "request fell through"
+                                for c in cards))
+        self.assertEqual(1, actions.refunded, "refunded twice, or not at all")
+
+    def test_a_request_that_never_carded_gets_no_correction(self):
+        # Refused inline: the tool said so and noted nothing, so there is
+        # no SCHEDULED card to take back and no slot to return.
+        from call.actions import CallActions
+
+        actions = CallActions(5)
+        actions.note("album", "Hounds of Love")        # an unrelated slot
+        cards = self._cards(actions)
+        self._follow(actions, self._REFUSED)
+        self.assertEqual([], cards)
+        self.assertEqual(1, actions.count)
+
+
+class TestATextCallersCorrectionWaitsForTheirNextTurn(unittest.TestCase):
+    """Review, 2026-12-13: on the text line the per-turn card sink is stale
+    once the reply has flushed, so a late correction posted then was lost.
+    Between turns it waits on the ledger; the next turn delivers it."""
+
+    def test_a_card_raised_between_turns_waits(self):
+        from call.actions import CallActions
+
+        actions = CallActions(5)
+        seen = []
+        actions.on_note = seen.append          # a stale sink from last turn
+        actions.carded_rids.add("r1")
+        actions.in_turn = False
+        actions.request_fell_through("r1", "No match.")
+        self.assertEqual([], seen)
+        self.assertEqual(["request fell through"],
+                         [c["kind"] for c in actions.late_cards])
+
+    def test_the_next_turn_delivers_it_once(self):
+        # call/followups.py: begin_turn hands waiting cards to the new
+        # turn's sink, then end_turn parks the next ones again.
+        from call.actions import CallActions
+        from call.followups import ActionFollowUps
+
+        actions = CallActions(5)
+        self.assertIsInstance(actions, ActionFollowUps)
+        actions.carded_rids.add("r1")
+        actions.end_turn()
+        actions.request_fell_through("r1", "No match.")
+        seen = []
+        actions.begin_turn(seen.append)
+        actions.begin_turn(seen.append)
+        self.assertEqual(["request fell through"], [c["kind"] for c in seen])
+        self.assertTrue(actions.in_turn)
+
+    def test_on_a_call_it_goes_straight_out(self):
+        from call.actions import CallActions
+
+        actions = CallActions(5)
+        seen = []
+        actions.on_note = seen.append
+        actions.carded_rids.add("r1")          # in_turn None: a call
+        actions.request_fell_through("r1", "No match.")
+        self.assertEqual(["request fell through"], [c["kind"] for c in seen])
+        self.assertEqual([], actions.late_cards)
+

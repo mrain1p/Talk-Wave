@@ -74,6 +74,30 @@ async def caller_record_row(station: StationClient, actions: CallActions,
     return "", title, "their record is no longer waiting in the queue"
 
 
+# Where an un-held line lands relative to the caller's song, by why it could
+# not be held (review, 2026-12-13): "ahead" — the song is still coming;
+# "over" — the song has started and the line airs on top of it; "none" — no
+# song to tie it to (never queued, gone, or unknown). The must-say quote the
+# DJ is handed depends on it: "ahead of your song" for a song that will never
+# play, or one already playing, is the lie the quote exists to prevent.
+_RELATION = {
+    "airing": "over",
+    "break-armed": "ahead",
+    "mixer-busy": "ahead",
+    "this station's software can't hold a line for later": "ahead",
+    "the station took it but did not hold it": "ahead",
+}
+
+
+def song_relation(reason: str) -> str:
+    """'ahead', 'over' or 'none' for a station reason or a why-clause."""
+    reason = str(reason or "")
+    if reason in _RELATION:
+        return _RELATION[reason]
+    back = {v: k for k, v in _REFUSED.items()}
+    return _RELATION.get(back.get(reason, ""), "none")
+
+
 def refused_why(result: dict) -> str:
     """The station's placement refusal as a clause."""
     return (_REFUSED.get(str(result.get("reason") or ""))
@@ -102,3 +126,40 @@ def placed_reply(title: str, result: dict) -> str:
         "caller it goes out just before their song plays. Nothing is on air "
         "this second, so keep talking with them; don't say it has been heard."
     )
+
+
+def missed_text(missed: str, guarded: bool, unconfirmed: bool, secs: int) -> str:
+    """What the DJ is told when a dedication could not be held and airs now.
+
+    The must-say LEADS and replaces the generic "you're on air" tail: as a
+    prefix on it, a weak model (gemini-3.1-flash-lite) kept the tail and
+    dropped the dedication (drill, 2026-12-13). The quote follows WHERE the
+    line lands (song_relation): one fixed "ahead of their song" was false for
+    a song never queued, gone, or already playing (review, 2026-12-13). No
+    "don't claim": the line DID go out, and spoken_rules reads that phrase as
+    a refusal. Unguarded (the text line) gets no "stay quiet and come back":
+    a typed turn has no air to keep quiet over."""
+    where = song_relation(missed)
+    if where == "over":
+        quote = ("Your dedication is going out right now, over your song — "
+                 "it had already started, so I couldn't hold it for the very "
+                 "start.")
+    elif where == "ahead":
+        quote = ("Your dedication is going out right now — I couldn't hold "
+                 "it for your song, so it airs now, before your song comes "
+                 "up, not with it.")
+    else:
+        quote = "Your dedication is going out right now."
+    tie = ("" if where != "none" else
+           " Don't tie it to a song — there isn't one waiting for it.")
+    if not guarded:
+        tail = ("It has been HANDED TO THE BOOTH and airs in a moment — it "
+                "has NOT been heard yet.")
+    else:
+        quiet = ("until it has aired — don't promise how long" if unconfirmed
+                 else f"for about {secs} seconds while it airs")
+        tail = f"Then stay quiet {quiet}, and come back to them after."
+    return (f"SAY THIS FIRST, before anything about the song: \"{quote}\" "
+            f"Your own words are fine, but keep its meaning.{tie} {tail} "
+            f"(Why it couldn't wait — for you, not the caller: {missed}.)")
+

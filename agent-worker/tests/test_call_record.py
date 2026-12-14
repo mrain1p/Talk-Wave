@@ -1607,6 +1607,26 @@ class TestTheDayLogRemembersActionsNotPeople(unittest.TestCase):
         # (2026-09-01) — these are all kinds a tool actually emits.
         for live in ("like", "unlike", "announcement", "skill", "segment"):
             self.assertIn(live, daylog.KINDS, f"{live} would be dropped")
+        # The correction to a carded request the station later refused
+        # (CallActions.request_fell_through): without it a ring-back caller
+        # is told a request is coming that never was.
+        self.assertIn("request fell through", daylog.KINDS)
+
+    def test_a_fallen_through_request_logs_no_station_words(self):
+        # The station's refusal sentence can quote the caller ("No match
+        # for 'something for June'"): the card may carry it, the 48h log
+        # read back to LATER callers may not.
+        from call import daylog
+        from call.actions import CallActions
+
+        actions = CallActions(9, tier="open")
+        actions.note("request", "a caller's song request")
+        actions.carded_rids.add("r1")
+        actions.request_fell_through("r1", "No match for 'a song for June'")
+        entries = daylog.recent()
+        self.assertEqual(["request fell through", "request"],
+                         [e["kind"] for e in entries])
+        self.assertNotIn("June", " ".join(e["what"] for e in entries))
 
     def test_a_shoutouts_words_never_reach_the_day_log(self):
         # An announcement's detail IS the caller's own dedication, and the

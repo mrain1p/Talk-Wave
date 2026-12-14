@@ -1945,3 +1945,74 @@ class TestTheApprovalLineNamesTheRecordABanIsFor(unittest.TestCase):
         for args in ({}, {"title": "", "artist": ""}):
             self.assertEqual(_label_for("subwave_never_play_track", args),
                              "Never play the current track again")
+
+
+class TestTheReviewCardSaysWhenTheStationKeepsTheTake(_SoundbiteDrafts):
+    """In the caller's own voice the take itself goes to the station (POST
+    /dj/drop) and stays there until the station's hourly clean-up — the
+    one case where the recording outlives our draft store. The review card
+    says so before send, and it learns which case it is from the draft
+    response: ownVoice, by the caller's tier, the way send will decide."""
+
+    def _create(self, cfg: dict) -> dict:
+        import json
+        from unittest import mock
+
+        import api.auth
+        import api.voicemail as api_vm
+        from voicemail import master as vm_master
+        from voicemail import preview as vm_preview
+
+        class _Body:
+            async def iter_chunked(self, n):
+                yield b"RIFFfake-take"
+
+        class _Req:
+            headers: dict = {}
+            content = _Body()
+
+        class _Station:
+            def __init__(self, **kw):
+                pass
+
+            async def aclose(self):
+                pass
+
+        def _master(raw, mastered, ceiling, sound):
+            Path(mastered).write_bytes(b"RIFFmastered")
+            return {"seconds": 1.0}
+
+        async def _transcribe(cfg, path):
+            return "say hi to danny"
+
+        async def _resolve(station, cfg, transcript, tier):
+            return {}
+
+        with mock.patch.object(api_vm, "_draft_gate", lambda r: True), \
+                mock.patch.object(api.auth, "caller_tier", lambda r: "open"), \
+                mock.patch.object(api_vm.settings_store, "load",
+                                  lambda: dict(cfg)), \
+                mock.patch.object(api_vm, "StationClient", _Station), \
+                mock.patch.object(vm_master, "master", _master), \
+                mock.patch.object(vm_preview, "transcribe", _transcribe), \
+                mock.patch.object(vm_preview, "resolve", _resolve):
+            resp = asyncio.run(api_vm.handle_vm_draft_create(_Req()))
+        return json.loads(resp.text)
+
+    def test_own_voice_is_flagged(self):
+        data = self._create({"vm_air_backend": "caller-voice"})
+        self.assertIs(True, data["ownVoice"])
+
+    def test_the_dj_reading_it_is_not(self):
+        self.assertIs(False,
+                      self._create({"vm_air_backend": "dj-reads"})["ownVoice"])
+        self.assertIs(False, self._create({})["ownVoice"])
+
+    def test_the_card_reads_it(self):
+        # The other half: the review card shows the line only on ownVoice.
+        from tests.support import REPO
+
+        js = (REPO / "web-widget" / "call.js").read_text(encoding="utf-8")
+        card = js.split("vmLine('vm-take'")[1].split("vmPaintButtons(")[0]
+        self.assertIn("data.ownVoice", card)
+        self.assertIn("word('vm_keeps'", card)

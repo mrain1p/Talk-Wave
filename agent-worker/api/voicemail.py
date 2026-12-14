@@ -413,6 +413,11 @@ async def handle_vm_draft_create(request: web.Request) -> web.Response:
         "sttOk": bool(transcript),
         "stats": draft.get("stats") or {},
         "action": action,
+        # The take airs as the recording itself, so the station holds a
+        # copy (POST /dj/drop) until its own clean-up — the review card says
+        # so before send. Per tier: permissions_for() is what send reads.
+        "ownVoice": settings_store.permissions_for(
+            cfg, caller_tier(request)).get("vm_air_backend") == "caller-voice",
     }))
 
 

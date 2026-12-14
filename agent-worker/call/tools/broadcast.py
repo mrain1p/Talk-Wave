@@ -14,8 +14,8 @@ from station import StationClient, booth_spoken_text
 
 from ..actions import CallActions, one_copy
 from ..air import OnAirGuard, speaking_secs
-from .placed import (already_placed, caller_record_row, placed_reply,
-                     refused_why)
+from .placed import (already_placed, caller_record_row, missed_text,
+                     placed_reply, refused_why)
 from .shows import match_show, _show_miss
 
 log = logging.getLogger("callin.agent")
@@ -70,14 +70,18 @@ def build_on_air_tools(
             return 0.0
         return await guard.wait_until_clear(timeout=20.0)
 
-    def after_action(
-        what: str, waited: float, unconfirmed: bool = False, secs: int = 25
-    ) -> str:
+    def waited_note(waited: float, unconfirmed: bool = False) -> str:
         note = f"Waited {waited:.0f}s for the air to clear. " if waited >= 2 else ""
         # A slow confirmation is not a failure: the station took the action,
         # it just hadn't finished answering. Say it went through.
         if unconfirmed:
             note += "The station was slow to confirm, but it has gone through. "
+        return note
+
+    def after_action(
+        what: str, waited: float, unconfirmed: bool = False, secs: int = 25
+    ) -> str:
+        note = waited_note(waited, unconfirmed)
         if not guarded:
             return (
                 f"{note}{what} has been HANDED TO THE BOOTH and airs in a moment, "
@@ -160,16 +164,23 @@ def build_on_air_tools(
                         return placed_reply(title, result)
                     if result.get("ok"):
                         # Accepted but not held: it is airing now.
-                        return after_announce(result, message, 0.0,
-                                              "It could not be held, so ")
+                        return after_announce(
+                            result, message, 0.0,
+                            "the station took it but did not hold it")
                     if not result.get("placement_refused"):
                         return actions.station_refused(result, "That didn't go out") + " The caller has been shown the refusal on a card."
                     why = refused_why(result)
-                missed = (f"The line could NOT be held for their song "
-                          f"({why}), so ")
+                missed = why or "the station could not place it"
             waited = await wait_for_clear_air()
             result = await station.dj_say(message, mode=mode, kind="callin")
             return after_announce(result, message, waited, missed)
+
+        def missed_reply(missed: str, waited: float, unconfirmed: bool,
+                         secs: int) -> str:
+            """A dedication that could not wait for the caller's song and
+            airs now — the wording is placed.missed_text's."""
+            return (missed_text(missed, guarded, unconfirmed, secs) + " "
+                    + waited_note(waited, unconfirmed)).rstrip()
 
         def after_announce(result: dict, message: str, waited: float,
                            missed: str = "") -> str:
@@ -191,9 +202,12 @@ def build_on_air_tools(
             aired = booth_spoken_text(spoken)
             secs = speaking_secs(aired or spoken, 25)
             hold_the_floor(result, secs, spoken)
-            out = after_action(
-                "Your announcement", waited, result.get("unconfirmed"), secs)
-            if not missed:
+            if missed:
+                out = missed_reply(missed, waited,
+                                   bool(result.get("unconfirmed")), secs)
+            else:
+                out = after_action("Your announcement", waited,
+                                   result.get("unconfirmed"), secs)
                 # The drill (2026-12-13), 2 runs of 3: told the line had gone
                 # to the booth, the DJ promised it "as this track starts to
                 # fade". It goes out over the record playing. No exception
@@ -203,16 +217,6 @@ def build_on_air_tools(
                 # exception sent the model straight back to "as it fades".
                 out += (" It airs over the record playing now, not when the "
                         "song ends.")
-            if missed:
-                # Asked to wait for their record and couldn't: it airs NOW,
-                # and the caller must not be told it lands with their song.
-                # No "don't claim" here: spoken_rules reads that as a refusal,
-                # and the line DID go out — the live guard would then nudge
-                # the DJ for saying so (drill, 2026-12-13).
-                out = (missed + "it is going out NOW, on its own, AHEAD of "
-                       "their song — not with it. Tell the caller exactly "
-                       "that, in those terms: it's on air now rather than as "
-                       "their song starts. " + out)
             if aired != spoken:
                 # The station took the line, but part of it will not be heard
                 # — the caller must not be told their name went out in its

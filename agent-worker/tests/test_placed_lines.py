@@ -113,7 +113,8 @@ class TestADedicationWaitsForTheCallersSong(unittest.TestCase):
         tool, _, _ = _announce(station, {"id": "t1", "title": "Easy"})
         out = asyncio.run(tool(message="For Mum", before_their_record=True))
         self.assertEqual([("For Mum", "")], station.said)
-        self.assertIn("AHEAD of their song", out)
+        # The song is still coming: the line airs before it.
+        self.assertIn("before your song comes up", out)
 
     def test_a_refused_placement_airs_now_and_says_why(self):
         station = _Station(_ROWS, refuse="airing")
@@ -144,8 +145,65 @@ class TestADedicationWaitsForTheCallersSong(unittest.TestCase):
         station = _Station(_ROWS, refuse="airing")
         tool, _, _ = _announce(station, {"id": "t1", "title": "Easy"})
         out = asyncio.run(tool(message="For Mum", before_their_record=True))
-        self.assertIn("AHEAD of their song", out)
+        self.assertIn("over your song", out)
         self.assertFalse(spoken_rules.reads_as_a_refusal(out))
+
+    def test_the_fallback_leads_with_the_dedication(self):
+        # gemini-3.1-flash-lite, 2026-12-13: with the miss PREFIXED onto
+        # "tell the caller briefly that you're on air for a moment, then
+        # stay quiet", it kept the tail and never mentioned the dedication.
+        # The must-say leads now, and the generic tail is gone.
+        station = _Station(_ROWS, refuse="airing")
+        tool, _, _ = _announce(station, {"id": "t1", "title": "Easy"})
+        out = asyncio.run(tool(message="For Mum", before_their_record=True))
+        self.assertTrue(out.startswith("SAY THIS FIRST"), out)
+        self.assertIn("Your dedication is going out right now", out)
+        self.assertNotIn("on air for a moment", out)
+        self.assertNotIn("airs over the record playing now", out)
+        self.assertIn("seconds while it airs", out)
+
+    def test_the_quote_follows_where_the_line_lands(self):
+        # Review, 2026-12-13: one fixed "just AHEAD of their song" was false
+        # for a song never queued (nothing to be ahead of) and for one
+        # already playing (the line goes out over it).
+        playing = _Station(_ROWS, refuse="airing")
+        tool, _, _ = _announce(playing, {"id": "t1", "title": "Easy"})
+        out = asyncio.run(tool(message="For Mum", before_their_record=True))
+        self.assertIn("over your song", out)
+        self.assertNotIn("before your song", out)
+
+        from call.actions import CallActions
+        from call.tools import placed
+        from call.tools.broadcast import build_on_air_tools
+
+        orig = placed._RECEIPT_WAITS
+        placed._RECEIPT_WAITS = ()
+        try:
+            built = build_on_air_tools({"allow_announcements": True},
+                                       _Station(_ROWS), CallActions(5),
+                                       _Guard(), guarded=True)
+            tool = {t.info.name: t for t in built}["subwave_dj_announce"]
+            out = asyncio.run(tool(message="For Mum", before_their_record=True))
+        finally:
+            placed._RECEIPT_WAITS = orig
+        self.assertIn("Don't tie it to a song", out)
+        self.assertNotIn("your song", out.split("Don't tie")[0])
+
+    def test_the_text_line_is_not_told_to_go_quiet(self):
+        # Review, 2026-12-13: guarded=False (the chat line) got the phone's
+        # "stay quiet for N seconds and come back" — a typed turn can't.
+        from call.actions import CallActions
+        from call.tools.broadcast import build_on_air_tools
+
+        actions = CallActions(5)
+        actions.last_queued = {"id": "t1", "title": "Easy"}
+        built = build_on_air_tools({"allow_announcements": True},
+                                   _Station(_ROWS, refuse="airing"), actions,
+                                   _Guard(), guarded=False)
+        tool = {t.info.name: t for t in built}["subwave_dj_announce"]
+        out = asyncio.run(tool(message="For Mum", before_their_record=True))
+        self.assertIn("HANDED TO THE BOOTH", out)
+        self.assertNotIn("stay quiet", out)
 
     def test_it_waits_for_a_request_sent_in_the_same_turn(self):
         # The model sends the request and the dedication as one parallel

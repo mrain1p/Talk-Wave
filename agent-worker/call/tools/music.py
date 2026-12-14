@@ -911,6 +911,9 @@ def build_library_tools(cfg: dict, station: StationClient, actions: CallActions,
                     # match just hasn't landed here yet. (Security sitting,
                     # 2026-08-28.)
                     actions.note("request", "a caller's song request")
+                    # Carded before the station decided: a late no corrects
+                    # this card (CallActions.request_fell_through).
+                    actions.carded_rids.add(str(rid))
                     return f"It's in the queue, not on air yet. Station says: {ack}"
             elif record:
                 # No id means no way to ever ask what was matched — the
@@ -926,6 +929,8 @@ def build_library_tools(cfg: dict, station: StationClient, actions: CallActions,
             # day-log takes no caller content, and here the station has not
             # said what it matched, so there is no station label to use.
             actions.note("request", "a caller's song request")
+            if rid:
+                actions.carded_rids.add(str(rid))
             return (
                 "Request is in — the station is lining something up. It plays later "
                 "in the running order, not now. You don't know yet which track the "
