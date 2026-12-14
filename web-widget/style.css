@@ -80,6 +80,7 @@
        it too. Light's coral already carries white at 5.7:1, so light leaves
        it alone. */
     --coral-fill: color-mix(in srgb, var(--coral) 88%, #000);
+    --cool-fill: color-mix(in srgb, var(--cool) 72%, #000);
     --on-accent: #fff;
     /* The selected ground: a lit tab, the face you are on, a receipt. One
        value for all of them (they had drifted to 9%, 12% and 13%), solid
@@ -196,6 +197,7 @@
       --ok: #2f7d4f; --cool: #2f6f72;
       --shadow: 0 1px 2px rgba(0,0,0,.05);
       --coral-fill: var(--coral);
+      --cool-fill: var(--cool);
       /* 13% left coral labels at 4.3:1 on cream; 8% is 4.6. */
       --pick-live: color-mix(in srgb, var(--coral) 8%, var(--pine));
     }
@@ -210,6 +212,7 @@
     --ok: #47b877; --cool: #5a9fa1;
     --shadow: none;
     --coral-fill: color-mix(in srgb, var(--coral) 88%, #000);
+    --cool-fill: color-mix(in srgb, var(--cool) 72%, #000);
     --pick-live: color-mix(in srgb, var(--coral) 13%, var(--pine));
   }
   :root[data-theme="light"] {
@@ -221,6 +224,7 @@
     --ok: #2f7d4f; --cool: #2f6f72;
     --shadow: 0 1px 2px rgba(0,0,0,.05);
     --coral-fill: var(--coral);
+    --cool-fill: var(--cool);
     /* 13% left coral labels at 4.3:1 on cream; 8% is 4.6. */
     --pick-live: color-mix(in srgb, var(--coral) 8%, var(--pine));
   }
@@ -2289,13 +2293,20 @@
   /* The stage message the board paints while the switch is up. */
 
   /* The Call button wears the route: solid coral when the call is going
-     out live (the existing primary look), the cool outline when it is a
-     private line to the booth. */
+     out live, solid COOL when it is a private line to the booth. Private was
+     the cool outline until 2026-12-14 — the colour was right and the weight
+     was not: on the idle card, the state nearly every caller sees, nothing
+     was filled, so the one thing to press read as one of three outlined
+     boxes (operator, looking at the phone: agreed). Still exactly one filled
+     button per state, and still the caller's colour for the caller's line.
+     --cool-fill is --coral-fill's twin: white on the dark theme's --cool is
+     3.1:1, a step darker is 5.4. */
   .card.routed:not(.cta-live) .actionrow #callBtn:not([hidden]):not(:disabled) {
-    background: transparent; border: 1px solid var(--cool); color: var(--cool);
+    background: var(--cool-fill); border: 1px solid var(--cool-fill);
+    color: var(--on-accent);
   }
   .card.routed:not(.cta-live) .actionrow #callBtn:not([hidden]):not(:disabled):hover {
-    background: rgba(74, 139, 141, .12);
+    background: var(--cool-fill); filter: brightness(1.08);
   }
 
   /* The switch leaves with the doors the moment ANY mode starts — mid-flow
@@ -5786,6 +5797,33 @@
     body:not(.compact):not(.panelpage) .card.faces .chatrow { grid-area: chat; }
     body:not(.compact):not(.panelpage) .card.faces .vmstudio { grid-area: vm; }
     body:not(.compact):not(.panelpage) .card.faces .actionrow { grid-area: act; }
+    /* A CALL KEEPS ITS WAY OUT ON SCREEN. The talk row and the action row
+       were stacked under the line, and the left column's four bands set the
+       height they were stacked beneath — so on a call the card ran to 402px
+       of a 330px window, HOLD TO TALK was cut in half and HANG UP was below
+       the fold, reachable only by scrolling a page that should not scroll
+       (operator's phone, 756x330, 2026-12-14). On a call the two rows are
+       one band instead, side by side under the line, and the levels take the
+       corner the idle switch has just left — the switch is idle-only, so the
+       floor of the left column is free exactly when this needs it. 304px of
+       330 at the short end, measured. */
+    body:not(.compact):not(.panelpage) .card.faces[data-mode="call"] {
+      grid-template-columns: 318px minmax(0, 1fr) minmax(0, 1fr);
+      grid-template-rows: auto auto auto auto minmax(0, 1fr) auto;
+      grid-template-areas:
+        "head   head head"
+        "who    line line"
+        "sta    line line"
+        "rail   line line"
+        ".      line line"
+        "meters talk act";
+    }
+    body:not(.compact):not(.panelpage) .card.faces[data-mode="call"] .meters {
+      align-self: center; margin: 0;
+    }
+    body:not(.compact):not(.panelpage) .card.faces[data-mode="call"] .talkrow {
+      align-self: start;
+    }
     /* The portrait at the size the column has: the older landscape block
        compressed it to 44px for a card that had nowhere to put it. */
     body:not(.compact):not(.panelpage) .card.faces .avatar {
@@ -6097,6 +6135,30 @@
   @media (display-mode: standalone) and (min-width: 501px),
          (display-mode: minimal-ui) and (min-width: 501px) {
     body:not(.compact) .card .plscroll { overflow-y: auto; scrollbar-width: thin; }
+  }
+  /* THE KEYBOARD TAKES HALF THE PHONE, AND THE HERO KEPT ITS HALF OF THE
+     REST. Typing to the booth on a 360x754 screen leaves 399px, and the
+     portrait, the station row and the faces row went on spending 250 of
+     them — the conversation was 19px tall, one clipped line, so the reply
+     being answered could not be read while answering it (operator's phone,
+     2026-12-14). While the text line is open on a window this short the
+     identity is a one-line strip, and the station row and the faces row
+     stand down (neither can be used mid-conversation anyway); the box gets
+     181px. A height, never a device: it is true of any narrow window with a
+     keyboard over it, and stops being true the moment the keyboard closes. */
+  @media (max-height: 480px) and (max-width: 500px) {
+    body:not(.compact):not(.panelpage) .card[data-mode="chat"] {
+      --portrait: 40px; --ident-h: auto;
+    }
+    body:not(.compact):not(.panelpage) .card[data-mode="chat"] .stationrow,
+    body:not(.compact):not(.panelpage) .card[data-mode="chat"] .who-row .tagline,
+    body:not(.compact):not(.panelpage) .card.faces[data-mode="chat"] .facebar {
+      display: none;
+    }
+    body:not(.compact):not(.panelpage) .card.faces[data-mode="chat"] { padding-bottom: 0; }
+    body:not(.compact):not(.panelpage) .card[data-mode="chat"] .who-row {
+      height: auto; min-height: 0; padding: 6px 0;
+    }
   }
   /* The embed answers with the smallest set that still reads as the same
      design: the bands and the rules are there, the room they are drawn at
