@@ -4,9 +4,19 @@ Release notes for operators. One entry per release to `main`; work in flight on
 `dev` sits under Unreleased until then, and the version bumps once at release
 (the full commit-by-commit detail is in git history).
 
-## 1.0.10
+## 1.0.11
 
-Talk Wave catches up with SUB/WAVE 1.36.
+A session with the installed app on a phone, on top of the same day's SUB/WAVE 1.36 catch-up.
+
+- **Back closes one thing, not the app.** In the installed app, the phone's Back button now closes the help list, the DJ's portrait or a dialog, then returns to the tab the app opened on. It used to close the whole app and stop the music. During a call or a text chat Back does nothing, so a stray press can't drop the conversation.
+- **Hang up stays on screen in landscape.** On a rotated phone the talk bar was cut in half during a call and Hang up was below the fold. The two now sit side by side under the transcript.
+- **You can read the chat while you type.** With the keyboard up, the conversation was squeezed to one clipped line. The DJ's header now shrinks to a strip and the conversation keeps the room.
+- **The guide no longer says the week is unpublished when the station is just slow.** It says it couldn't reach the schedule, and tries again.
+- **The player fills in sooner after launch.** Opened between two records, it could sit on "Live broadcast" with no title or artwork for twenty seconds. It now asks again within a few seconds.
+- **"On air" means the call.** The card's header reads "Station live", the caller's switch reads "Private | On air", and the in-call chip says "Private".
+- **Call is the one filled button.** On a private line the Call button is filled in the caller's teal instead of outlined. It still turns coral when the call is going on air.
+
+From 1.0.10, released the same morning:
 
 - **A dedication airs with the caller's song.** "Play Easy for my mum" used to put the shoutout on air straight away, minutes before the song. On SUB/WAVE 1.36 the DJ can hold the line, and it airs as the caller's record starts. On an older station, or once the song has already started, it goes out at once as before, and the DJ says so.
 - **A held dedication is said as written.** It goes out in the DJ's own short words, not reworded by the station into a long ramble.
@@ -17,6 +27,10 @@ Talk Wave catches up with SUB/WAVE 1.36.
 - **The DJ knows when the station is on manual.** With the station out of Auto, requests still play but the station reads no intro and no name, so the DJ no longer promises the caller they'll hear their name.
 - **Soundbites in the caller's own voice use the station's voice drops.** The "Their own voice" option now uploads the recording to the station (SUB/WAVE 1.36) instead of pushing it into the mixer directly. It no longer needs the special network wiring, and the station keeps the DJ's intro, the caller and the close in order by itself. On an older station, or one without drops, the DJ reads the message instead and the receipt says so. The recording now sits on the station until its hourly clean-up, and the caller is told so before they send.
 - **A steer is not oversold.** If the station isn't on automatic, a steer only lines up its opening tracks. The DJ now says how many records it lined up rather than promising the whole hour, and passes on the station's other steer warnings.
+
+## 1.0.10
+
+Released the same morning; its notes are part of 1.0.11.
 
 ## 1.0.9
 
