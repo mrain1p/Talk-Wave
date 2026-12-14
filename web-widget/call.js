@@ -6319,6 +6319,41 @@
     return row;
   }
 
+  // THE BOOTH NOTE, UNDER THE RECORD IT IS ABOUT (operator, 2026-12-14: the
+  // sheet "is getting crowded", take the booth box out and fold it into the
+  // lists). The note is the DJ's comment on a pick, and the pick is usually
+  // the record coming up or the one just played, so in a box of its own it
+  // read as a comment on the wrong song. The server names the record
+  // (booth.about); a note about the record on air, or one that names none,
+  // heads the list instead.
+  function boothNote(who, text, tail) {
+    const n = document.createElement('div');
+    n.className = 'plnote';
+    const w = document.createElement('span');
+    w.className = 'plnotewho';
+    w.textContent = [who, tail].filter(Boolean).join(' \u00b7 ');
+    n.appendChild(w);
+    n.appendChild(document.createTextNode(text));
+    return n;
+  }
+  // { head, under(row) } for one paint: `head` is the note that leads the
+  // list (or null), `under` answers whether a row is the one it belongs to.
+  function boothPlan(d) {
+    const b = d.booth && d.booth.text ? d.booth : null;
+    if (!b) return { sig: '', head: () => null, under: () => null };
+    const a = b.about || null, who = d.name || '';
+    const same = (row) => a && row.title === a.title
+      && (row.artist || null) === (a.artist || null);
+    return {
+      sig: [b.text, a && a.where, a && a.title, who].join('|'),
+      head: () => (!a ? boothNote(who, b.text, '')
+        : a.where === 'now' ? boothNote(who, b.body || b.text, 'on now')
+        : null),
+      under: (where, row) => (a && a.where === where && same(row)
+        ? boothNote(who, b.body || b.text, '') : null),
+    };
+  }
+
   // THE SONG'S NAME, SIZED TO THE ROOM IT HAS. It was a flat 25px with a
   // two-line clamp, so a long name wrapped and a short one did not, and the
   // size said nothing about either. The largest step that keeps it to ONE
@@ -6536,11 +6571,14 @@
     // Rebuilt only when the rows changed. Emptying the list on every poll
     // threw a reader scrolling the queue back to the top each time, every
     // 4s during a burst (review, 2026-11-28).
-    const nextSig = JSON.stringify(list.map(
-      (nx) => [nx.title, nx.artist, nx.requestedBy]));
+    const note = boothPlan(d);
+    const nextSig = JSON.stringify([note.sig, list.map(
+      (nx) => [nx.title, nx.artist, nx.requestedBy])]);
     if (nextBody && nextBody.dataset.sig !== nextSig) {
       nextBody.dataset.sig = nextSig;
       nextBody.innerHTML = '';
+      const lead = note.head();
+      if (lead) nextBody.appendChild(lead);
       if (list.length) {
         list.forEach((nx, i) => {
           nextBody.appendChild(queueRow(
@@ -6548,9 +6586,14 @@
             [nx.artist, nx.requestedBy ? 'for ' + nx.requestedBy : '']
               .filter(Boolean).join(' · '),
             String(i + 1)));
+          const mine = note.under('next', nx);
+          if (mine) nextBody.appendChild(mine);
         });
       } else {
-        nextBody.textContent = 'Nothing queued — send a request below.';
+        const none = document.createElement('div');
+        none.className = 'plnone';
+        none.textContent = 'Nothing queued — send a request below.';
+        nextBody.appendChild(none);
       }
     }
     // JUST PLAYED: the queue's short memory, newest first — the answer to
@@ -6558,10 +6601,13 @@
     // the tab only offers itself while there is history to stand behind it.
     const past = d.justPlayed || [];
     const pastBody = $('plPastBody');
-    const pastSig = JSON.stringify(past.map((px) => [px.title, px.artist]));
+    const pastSig = JSON.stringify(
+      [note.sig, past.map((px) => [px.title, px.artist])]);
     if (pastBody && pastBody.dataset.sig !== pastSig) {
       pastBody.dataset.sig = pastSig;
       pastBody.innerHTML = '';
+      const lead = note.head();
+      if (lead) pastBody.appendChild(lead);
       past.forEach((px) => {
         // No number on a played record: its place in a queue is over, and
         // counting backwards from the top would read as one.
@@ -6569,53 +6615,15 @@
         // point; a played record's em-dash was a 16px column and a 10px
         // gutter spent on a glyph that says nothing (operator, 2026-09-06).
         pastBody.appendChild(queueRow(px.title, px.artist || '', ''));
+        const mine = note.under('played', px);
+        if (mine) pastBody.appendChild(mine);
       });
     }
     plQueueCounts = { next: list.length, past: past.length };
     paintQueueTabs();
     syncLyrics(d, np);
-    // IN THE BOOTH: what the DJ is SAYING — the newest turn of the live
-    // session, straight from the station's own booth feed (the operator's
-    // correction: the panel restated the identity header, which is already
-    // at the top of the card). The DJ's name rides the sub line; the show
-    // stands in only while the booth has said nothing yet.
-    const boothBody = $('plBoothBody');
-    if (boothBody) {
-      // WHO is in the booth, beside the label (operator, 2026-09-01: the
-      // sheet never said, and "live" was a word the pip already carries).
-      // The NAME rides the header line; the SHOW gets the line under it,
-      // always; the booth's own words follow. A real fault outranks the
-      // name — a dead stream is worth that room.
-      // NAME AND SHOW ON ONE LINE, in the well's own header opposite the
-      // label — the handoff's FRANCESCA · THE PIAZZA. They were two rows,
-      // and the second of them sat beside the DJ's words rather than above
-      // them the moment the well started centring what it carries.
-      $('plBoothMeta').textContent = playerDead
-        ? 'stream unavailable'
-        : (d.onAir
-            ? [d.name, String(d.show || '').split('·')[0].trim()]
-              .filter(Boolean).join(' · ')
-            : 'off air');
-      boothBody.innerHTML = '';
-      const line = d.booth && d.booth.text;
-      if (line) {
-        // The words alone — the DJ's name and show were a third statement
-        // of what the header already says (operator's cut).
-        const q = document.createElement('div');
-        q.className = 'plquote'; q.textContent = line;
-        boothBody.appendChild(q);
-      }
-      // Nothing stands in when the booth has said nothing: the panel is
-      // the DJ, the show, and their words — the tagline was a fourth line
-      // nobody asked for (operator, 2026-09-01).
-      //
-      // AND THE PANEL STAYS EITHER WAY. Hiding it while the booth was quiet
-      // meant the first line the DJ spoke pushed Up next, Just played and
-      // Requests down the sheet under whoever was reading them (operator,
-      // 2026-09-04). The reflow was the fault, not the empty box, so the
-      // height is reserved from the first paint — the same promise the card
-      // itself makes.
-    }
+    // IN THE BOOTH had a box of its own here until 2026-12-14; the note now
+    // rides the lists above (boothNote), under the record it is about.
     refreshHeart(np.title || '');
     paintPlayerButtons();
     paintSegBtn();

@@ -6595,3 +6595,68 @@ class TestOnAirMeansTheCallAndNothingElse(unittest.TestCase):
         self.assertIn("color: var(--on-accent);", rule)
         # Its own fill in every theme block that names the coral one.
         self.assertEqual(self.css.count("--cool-fill:"), self.css.count("--coral-fill:"))
+
+
+class TestTheBoothNoteSitsUnderItsRecord(unittest.TestCase):
+    """The player's IN THE BOOTH box is gone (operator, 2026-12-14: the sheet
+    "is getting crowded"). The DJ's note is a comment on a pick, usually the
+    record coming up or the one just played, and in a box of its own it read
+    as a comment on the record on air. The server names the record; the
+    lists carry the note under it."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.js = widget_js()["call.js"]
+        cls.html = (REPO / "web-widget" / "index.html").read_text(encoding="utf-8")
+        cls.css = (REPO / "web-widget" / "style.css").read_text(encoding="utf-8")
+
+    def _about(self, text, track, up_next=(), played=()):
+        from api.booth import _booth_about
+        return _booth_about({"text": text, "kind": "pick"}, track,
+                            list(up_next), list(played))
+
+    def test_a_note_about_the_last_record_says_so(self):
+        out = self._about(
+            "\u201cHead Over Heels\u201d by Tears for Fears \u2014 its gentle textures carry on.",
+            {"title": "Lovely", "artist": "Lemongrass"},
+            played=[{"title": "Head Over Heels", "artist": "Tears for Fears"}])
+        self.assertEqual(out["about"], {"where": "played",
+                                        "title": "Head Over Heels",
+                                        "artist": "Tears for Fears"})
+        # The row already names the record; the note does not say it again.
+        self.assertEqual(out["body"], "Its gentle textures carry on.")
+
+    def test_the_record_on_air_and_the_queue_are_found_too(self):
+        now = self._about("\u201cLovely\u201d by Lemongrass \u2014 a soft one.",
+                          {"title": "Lovely", "artist": "Lemongrass"})
+        self.assertEqual(now["about"]["where"], "now")
+        nxt = self._about("\u201cGr 1 B\u201d by Nils Frahm \u2014 next up.",
+                          {"title": "Lovely"},
+                          up_next=[{"title": "Gr 1 B", "artist": "Nils Frahm"}])
+        self.assertEqual(nxt["about"]["where"], "next")
+
+    def test_a_short_title_in_passing_is_not_a_match(self):
+        out = self._about("What a lovely evening, home at last.",
+                          {"title": "Lovely"}, up_next=[{"title": "Home"}])
+        self.assertNotIn("about", out)
+
+    def test_no_note_stays_no_note(self):
+        from api.booth import _booth_about
+        self.assertIsNone(_booth_about(None, {}, [], []))
+
+    def test_the_box_is_gone_and_the_lists_carry_the_note(self):
+        self.assertNotIn("plBoothBody", self.html)
+        self.assertNotIn("plBoothBody", self.js)
+        self.assertNotIn("plBoothMeta", self.js)
+        self.assertIn("note.under('next', nx)", self.js)
+        self.assertIn("note.under('played', px)", self.js)
+        self.assertIn(".plqgroup .plpanelbody .plnote {", self.css)
+
+    def test_a_note_changes_the_list_it_is_painted_in(self):
+        # Both lists rebuild only when their signature changes, so the note
+        # has to be part of it or a new note never reaches the screen.
+        self.assertIn("JSON.stringify([note.sig, list.map(", self.js)
+        self.assertIn("[note.sig, past.map(", self.js)
+
+    def test_an_empty_queue_with_a_note_is_not_centred_beside_it(self):
+        self.assertIn(":not(:has(.plrow)):not(:has(.plnote))", self.css)

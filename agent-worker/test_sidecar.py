@@ -103,6 +103,7 @@ from tests.test_widget import (
     TestBackPeelsALayerInsteadOfClosingTheApp,
     TestAShortWindowKeepsWhatTheCallerNeeds,
     TestOnAirMeansTheCallAndNothingElse,
+    TestTheBoothNoteSitsUnderItsRecord,
     TestEveryStateChipHasAWriterAndEveryWriterAChip,
     TestTheFacesSitSideBySide,
     TestTheGuideCardRidesItsOwnSwitch,

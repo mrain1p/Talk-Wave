@@ -4868,6 +4868,25 @@
      (operator's phone, 2026-09-05). Written at the specificity that wins,
      because the same declaration one rule up did not. */
   .plqgroup .plpanelbody .plrow + .plrow { margin-top: 0; }
+  /* THE BOOTH NOTE, UNDER ITS RECORD (2026-12-14). The DJ's comment on a
+     pick sits beneath the row it is about, on the station's coral rule, and
+     heads the list when it is about the record on air. It had a box of its
+     own above the tabs, which cost the lists a third of their room and read
+     as a comment on whatever was playing. No top rule: it belongs to the
+     row above it, and the next row draws its own. */
+  .plqgroup .plpanelbody .plnote {
+    margin: 0 0 9px; padding: 1px 0 1px 10px;
+    border-left: 2px solid var(--coral);
+    font: 12px/1.5 var(--font-body); color: var(--sage);
+    white-space: normal; overflow-wrap: anywhere;
+  }
+  .plqgroup .plpanelbody .plnote:first-child { margin-top: 9px; }
+  .plqgroup .plpanelbody .plnote .plnotewho {
+    display: block; margin-bottom: 1px;
+    font: 700 10px/1.4 var(--font-mono); letter-spacing: .14em;
+    text-transform: uppercase; color: var(--coral);
+  }
+  .plqgroup .plpanelbody .plnone { padding: 9px 0; }
   /* The player's dock: the strip, the request row, the transport. */
   .pldock {
     background: var(--granite); border-top: 1px solid var(--hairline);
@@ -6218,7 +6237,7 @@
      station with nothing queued. Centred, it reads as the answer it is.
      Not the Lyrics window: it holds lines, not .plrow rows, and as a
      centred flex ROW every lyric became a column one word wide. */
-  .plscroll .plqgroup .plpanel.plqueue .plpanelbody:not([hidden]):not(.pllyrics):not(:has(.plrow)) {
+  .plscroll .plqgroup .plpanel.plqueue .plpanelbody:not([hidden]):not(.pllyrics):not(:has(.plrow)):not(:has(.plnote)) {
     display: flex; align-items: center; justify-content: center;
     text-align: center; padding: 0 16px;
   }
