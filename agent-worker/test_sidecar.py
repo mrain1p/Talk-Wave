@@ -485,6 +485,7 @@ from tests.test_takeover import (  # noqa: F401
     TestTheGenreLockIsRetired,
 )
 from tests.test_station import (  # noqa: F401
+    TestARecordPickedUpAgainCountsFromThePickUp,
     TestThePlayersLyricsRead,
     TestAQueueChangeIsSeenInSeconds,
     TestTheGuideShapesTheStationsWeek,

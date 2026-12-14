@@ -3092,3 +3092,44 @@ class TestTheCredentialCheckCountsTheTriesLeft(unittest.TestCase):
         (ok, _), asked = self._probe({"/listeners": (200, {})})
         self.assertTrue(ok)
         self.assertEqual(["/admin-auth", "/listeners"], asked)
+
+
+class TestARecordPickedUpAgainCountsFromThePickUp(unittest.TestCase):
+    """On air 2026-12-14: the station paused with nobody listening and later
+    resumed the same 8-minute record. /now-playing still carried the first
+    start, two hours old, so the player showed no clock, no progress line and
+    lyrics that could not follow. /state carries the resumed start."""
+
+    def _start(self, track, snap):
+        from api.live import _track_start
+        return _track_start(track, snap)
+
+    def test_the_resumed_start_wins_for_the_same_record(self):
+        got = self._start(
+            {"title": "On the Street Where You Live", "subsonic_id": "abc",
+             "timestamp": 1797236114},
+            {"current": {"subsonic_id": "abc",
+                         "startedAt": "2026-12-14T10:08:35.126Z"}})
+        self.assertAlmostEqual(got, 1797242915.126, places=2)
+
+    def test_another_record_in_state_changes_nothing(self):
+        got = self._start(
+            {"title": "A", "subsonic_id": "abc", "timestamp": 1797236114},
+            {"current": {"subsonic_id": "zzz", "title": "B",
+                         "startedAt": "2026-12-14T10:08:35.126Z"}})
+        self.assertEqual(got, 1797236114)
+
+    def test_an_older_or_missing_state_start_changes_nothing(self):
+        track = {"title": "A", "subsonic_id": "abc", "timestamp": 1797236114}
+        self.assertEqual(self._start(track, {}), 1797236114)
+        self.assertEqual(self._start(track, {"current": {"subsonic_id": "abc"}}),
+                         1797236114)
+        self.assertEqual(self._start(
+            track, {"current": {"subsonic_id": "abc",
+                                "startedAt": "2026-12-14T08:00:00Z"}}),
+            1797236114)
+
+    def test_a_record_without_ids_is_matched_by_title(self):
+        got = self._start({"title": "A"},
+                          {"current": {"title": "A", "startedAt": 1797242915}})
+        self.assertEqual(got, 1797242915)
