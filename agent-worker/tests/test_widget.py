@@ -4522,6 +4522,16 @@ class TestTheFacesSitSideBySide(unittest.TestCase):
         self.assertIn(".card.faces .player, .card.faces .guide { bottom: 38px; }",
                       self.css)
 
+    def test_the_first_card_is_called_lines(self):
+        # The operator renamed the Phone tab "Lines" (2026-12-15): it is where
+        # calls, texts and voicemail live, not only the phone. The id stays
+        # facePhone — the scripts and the drill harness key on it — and the
+        # word is what dressFace lifts into the label under the icon.
+        self.assertIn('id="facePhone" aria-current="true">Lines</button>',
+                      self.html)
+        self.assertNotIn(">Phone</button>", self.html)
+        self.assertIn('aria-label="To Lines — calls and texts"', self.html)
+
     def test_the_swipe_owns_one_axis_for_the_whole_gesture(self):
         # A scroll through the queue must never turn into a page turn
         # halfway down: the axis is decided once, in the first pixels.
