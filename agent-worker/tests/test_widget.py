@@ -3497,6 +3497,51 @@ class TestASkinCannotReachPastItsTokens(unittest.TestCase):
                               f"{skin} asks for an animation nothing defines")
 
 
+class TestALabelsCaseAndTrackingAreTheHostsToSet(unittest.TestCase):
+    """A host in sentence case could recolour the card and change its font,
+    but its labels still came out in spaced capitals: the words were typed
+    in capitals in the markup and every letter-spacing was a literal, so no
+    token could reach either (home.yosemite.my, 2026-12-15). Labels are now
+    written in normal case and DRAWN in capitals by --skin-label-case, and
+    every label's tracking reads --skin-label-tracking with its own shipped
+    value as the fallback — so the default card is unchanged and a host
+    sending `{"--skin-label-case": "none", "--skin-label-tracking": "0"}`
+    gets "Private", "On air" at normal spacing."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.js = widget_js()["call.js"]
+        cls.html = (REPO / "web-widget" / "index.html").read_text(encoding="utf-8")
+        cls.css = (REPO / "web-widget" / "style.css").read_text(encoding="utf-8")
+
+    def test_the_tracking_token_falls_through_to_each_rules_own_value(self):
+        # `initial` is the guaranteed-invalid value: every var() fallback
+        # applies, which is what keeps the default card pixel-identical. A
+        # real value here would flatten .03em-.3em into one.
+        self.assertIn("--skin-label-tracking: initial;", self.css)
+        self.assertIn("--skin-label-case: uppercase;", self.css)
+
+    def test_no_label_spacing_is_a_bare_literal(self):
+        # The skin's own drawn word (.skinword) is artwork, not a label.
+        css = re.sub(r"/\*.*?\*/", "", self.css, flags=re.S)
+        css = re.sub(r"\.skinword \{.*?\}", "", css, flags=re.S)
+        bare = re.findall(r"letter-spacing:\s*(\.\d+em)", css)
+        self.assertEqual(bare, [], "a positive letter-spacing no host can "
+                         "reach — write var(--skin-label-tracking, <value>)")
+
+    def test_the_route_switch_capitals_come_from_the_token(self):
+        rule = self.css.split(".routeswitch .rcell {")[1].split("}")[0]
+        self.assertIn("text-transform: var(--skin-label-case);", rule)
+        self.assertNotIn("text-transform: uppercase", rule)
+
+    def test_the_labels_are_not_typed_in_capitals(self):
+        for shouted in ("</span>PRIVATE</button>", "</span>ON AIR</button>",
+                        ">ON AIR</span>"):
+            self.assertNotIn(shouted, self.html)
+        self.assertNotIn("'ON AIR'", self.js)
+        self.assertNotIn("'PRIVATE'", self.js)
+
+
 class TestEverySkinOfferedActuallyExists(unittest.TestCase):
     """The offer and the stylesheet, in both directions.
 
@@ -6711,9 +6756,12 @@ class TestOnAirMeansTheCallAndNothingElse(unittest.TestCase):
         self.assertNotIn("$('eyebrowText').textContent = 'On air';", self.js)
 
     def test_the_switch_and_the_in_call_chip_say_private(self):
-        self.assertIn("</span>PRIVATE</button>", self.html)
+        # Written in normal case; --skin-label-case draws the capitals
+        # (TestALabelsCaseAndTrackingAreTheHostsToSet).
+        self.assertIn("</span>Private</button>", self.html)
+        self.assertNotIn("</span>Off air</button>", self.html)
         self.assertNotIn("</span>OFF AIR</button>", self.html)
-        self.assertIn("t.textContent = on ? 'ON AIR' : 'PRIVATE';", self.js)
+        self.assertIn("t.textContent = on ? 'On air' : 'Private';", self.js)
 
     def test_the_private_call_is_filled_in_the_callers_colour(self):
         rule = self.css.split(

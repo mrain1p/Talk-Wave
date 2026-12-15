@@ -127,6 +127,7 @@ from tests.test_widget import (
     TestAHostThemeIsADefaultNotADecree,
     TestAssetVersioning,
     TestASkinCannotReachPastItsTokens,
+    TestALabelsCaseAndTrackingAreTheHostsToSet,
     TestASkinCannotLoseTheStateChannel,
     TestTheCornerControlsAreAllOneSize,
     TestWhoYouAreTalkingToDoesNotChangeUnderYou,
