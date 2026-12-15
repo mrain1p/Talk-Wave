@@ -650,8 +650,9 @@ FIELDS: dict[str, tuple[str | tuple[str, ...] | None, Any]] = {
     "show_corner_link":    (None, True),
     "embed_corner_link":   (None, True),
     # The station player: the ribbon at the card's top edge pulls it down
-    # over the phone (full page and the installed app only, never an embed —
-    # the host page there usually IS a player), playing the same stream
+    # over the phone (full page and the installed app; an embed only when its
+    # snippet asks, data-cards — the host page there usually IS a player),
+    # playing the same stream
     # tune-in uses. Off by default, twice over: a gesture surface appearing
     # on every deployed card unasked is the 0.9.61 shape again, and without
     # a public https tune_in_url the player would open onto silence behind

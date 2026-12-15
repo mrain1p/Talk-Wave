@@ -2842,6 +2842,18 @@
     paintEmbedSnippet();
   }
 
+  // Which cards the embed carries beside the phone (data-cards). Empty is
+  // the compact phone; anything else is the full card, which is why the
+  // preview and the pop-out both read it rather than assuming compact.
+  function embedCards() {
+    return ($('embedCards') && $('embedCards').value) || '';
+  }
+  function embedPreviewUrl(base) {
+    const cards = embedCards();
+    return base + (cards ? 'compact=0&cards=' + encodeURIComponent(cards)
+                         : 'compact=1');
+  }
+
   function paintEmbedSnippet() {
     if (!$('embedSnippet')) return;
     // The attributes belong on the DIV — embed.js reads its mount element,
@@ -2851,7 +2863,9 @@
     const mode = $('embedMode') && $('embedMode').value;
     const theme = $('embedTheme') && $('embedTheme').value;
     const caps = $('embedCaptions') && $('embedCaptions').value;
+    const cards = embedCards();
     if (mode) attrs.push(' data-mode="' + mode + '"');
+    if (cards) attrs.push(' data-cards="' + cards + '"');
     if (theme) attrs.push(' data-theme="' + theme + '"');
     if (caps) attrs.push(' data-captions="' + caps + '"');
     $('embedSnippet').value =
@@ -2870,6 +2884,19 @@
       && (mode === 'launcher' || mode === 'dock' || mode === 'button');
     stage.dataset.shape = shaped ? mode : 'inline';
     stage.classList.toggle('shaped', shaped);
+    // A full-card embed (data-cards) opens the page's card, not the compact
+    // one, and squeezed into the compact pop-up it would read as broken: its
+    // pop-up follows the card's own reported height, as embed.js's panel
+    // does. The compact pop-up is the stylesheet's fixed box, so a height
+    // left behind by the inline frame must not ride into it — that clipped
+    // the card's top edge off under the mock page (2026-12-15).
+    const full = shaped && !!embedCards();
+    stage.classList.toggle('full', full);
+    const frame = $('previewFrame');
+    if (frame) {
+      frame.style.height = shaped && !full ? ''
+        : previewPx ? Math.min(previewPx, full ? FULL_POPUP_MAX : 760) + 'px' : '';
+    }
     // A shape starts CLOSED (the trigger showing), so the operator sees the
     // resting state first; the frame appears when they press it. Inline is
     // always "open" — there is nothing to press.
@@ -2907,6 +2934,15 @@
     };
     $('embedTheme').onchange = paintEmbedSnippet;
     $('embedCaptions').onchange = paintEmbedSnippet;
+  }
+  if ($('embedCards')) {
+    // Cards change what the frame IS (compact or full, which faces), and the
+    // widget reads that at load — so this reloads the Embed preview, and
+    // jumps to it, the way picking a shape does.
+    $('embedCards').onchange = () => {
+      paintEmbedSnippet();
+      setPreviewSurface('embed');
+    };
   }
 
   // The "Start here" banner and the first-run password card both retired at
@@ -4354,6 +4390,12 @@
 
   let previewSurface = 'page';
   let previewTimer = null;
+  // The preview card's last reported height, kept so a change of shape can
+  // put it back without waiting for a report that only comes on a change.
+  let previewPx = 0;
+  // The full card's pop-up on the mock page: .previewstage.shaped.full is
+  // 700px tall and the launcher's pop-up sits 58px off its floor.
+  const FULL_POPUP_MAX = 630;
 
   function previewFrame() {
     const f = $('previewFrame');
@@ -4401,8 +4443,9 @@
     const f = $('previewFrame');
     if (!f) return;
     // compact=1 is what makes the widget render as an embed, and it is read
-    // at load, so this is a reload rather than a message.
-    f.src = which === 'embed' ? '/?preview=1&compact=1' : '/?preview=1';
+    // at load, so this is a reload rather than a message. An embed that
+    // carries the player or the guide (data-cards) is the full card instead.
+    f.src = which === 'embed' ? embedPreviewUrl('/?preview=1&') : '/?preview=1';
     // The frame pushes nothing on its own; it paints from its own /live and
     // then waits. The load event is the earliest it can be told about the
     // unsaved changes.
@@ -4426,17 +4469,24 @@
       if (!f || !e.data || e.data.type !== 'subwave-callin:height') return;
       if (e.source !== f.contentWindow) return;
       // A shaped stage sizes the frame itself (the pop-up panel is a fixed box
-      // on a mock page), so the frame's own height report must not override it.
+      // on a mock page), so the frame's own height report must not override
+      // it — except the full card's pop-up, which grows with the card the way
+      // embed.js's panel does, up to what the mock page can hold.
       const stage = $('previewStage');
-      if (stage && stage.classList.contains('shaped')) return;
+      const shaped = stage && stage.classList.contains('shaped');
+      const full = shaped && stage.classList.contains('full');
       // The PAGE surface's floor is the card's own fixed height: the card
       // fills the frame and the frame sized itself from the card, so the
       // two settled short together (~490px) and the squeezed card painted
       // its route switch over the idle board — the operator's "weirdly
       // sized, some overlaps" (2026-09-01). An embed still floors low; a
       // compact card really is small.
-      const floor = previewSurface === 'embed' ? 220 : 560;
-      f.style.height = Math.max(floor, Math.min(760, e.data.px | 0)) + 'px';
+      // A full-card embed (data-cards) is the page's card, so it floors
+      // like the page does.
+      const floor = previewSurface === 'embed' && !embedCards() ? 220 : 560;
+      previewPx = Math.max(floor, Math.min(760, e.data.px | 0));
+      if (shaped && !full) return;
+      f.style.height = Math.min(previewPx, full ? FULL_POPUP_MAX : 760) + 'px';
     });
   }
 
@@ -6787,7 +6837,8 @@
     catch (e) { $('embedSnippet').select(); btn.textContent = 'Press Ctrl+C'; }
     setTimeout(() => { btn.textContent = 'Copy snippet'; }, 2200);
   };
-  $('previewEmbedBtn').onclick = () => window.open('/?compact=1', '_blank', 'width=430,height=430');
+  $('previewEmbedBtn').onclick = () => window.open(embedPreviewUrl('/?'), '_blank',
+    embedCards() ? 'width=430,height=640' : 'width=430,height=430');
 
   // This used to hang off the gear button, because the panel was a section of
   // the call page that slid open over it. On its own page there is nothing to

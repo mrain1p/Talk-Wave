@@ -1984,6 +1984,8 @@
   // isn't looking at would size itself late.
   let lastPosted = 0;
   let measuring = false;
+  // The desktop card's fixed height — style.css `.card { height: 544px }`.
+  const FULL_CARD_PX = 544;
 
   function notifyHeight() {
     // Silent while the ask list has the frame overlaid: the frame is
@@ -2004,9 +2006,17 @@
     // ResizeObserver that watches this element from re-entering.
     measuring = true;
     document.body.classList.add('measuring');
-    const h = Math.ceil(document.body.getBoundingClientRect().height);
+    let h = Math.ceil(document.body.getBoundingClientRect().height);
     document.body.classList.remove('measuring');
     measuring = false;
+    // THE FULL CARD HAS A FLOOR in a frame (data-cards, or data-compact=
+    // "false"). Under 600px wide the page's card is the viewport — 100dvh —
+    // and inside a frame the viewport IS the frame, so the content height
+    // measured here came back as the frame's next height: 338px, a frame
+    // wider than tall, and the rotated-phone layout with a scrollbar where
+    // the player should be (found driving it, 2026-12-15). The page's own
+    // card height (style.css .card, 544) is the least this ever reports.
+    if (!compact && !previewMode) h = Math.max(h, FULL_CARD_PX);
     if (h > 0 && h !== lastPosted) {
       lastPosted = h;
       window.parent.postMessage({ type: 'subwave-callin:height', px: h }, '*');
@@ -5922,9 +5932,32 @@
   // effect keeps gating on playerSurface.
   const playerVisual = !compact;
 
+  // WHICH CARDS A HOST ASKED FOR. An embed was the phone and nothing else
+  // until a host wanted the whole page's experience in a frame (operator,
+  // 2026-12-15: "options for the full player experience — calls and
+  // guide"). `?cards=player,guide` is embed.js's data-cards: the player
+  // and/or the guide beside the phone. A host can only ASK — the operator's
+  // own switches (swipePlayer, guideCard) still decide whether each card
+  // exists at all. No param keeps every surface as it was: the page and the
+  // settings preview offer both, an embed neither. That last part is new
+  // too: a data-compact="false" embed used to show a player face whose PLAY
+  // did nothing, because the sound gate below refused every frame.
+  const hostCards = params.has('cards')
+    ? new Set(String(params.get('cards')).toLowerCase().split(/[\s,]+/))
+    : null;
+  function cardAsked(id) {
+    return hostCards ? hostCards.has(id) : (!framed || previewMode);
+  }
+  // SOUND, apart from the handoff. An embed that asked for the player really
+  // plays — it is the player, on somebody's page — but it still never votes
+  // on the cross-page handoff: that intent is for this server's own two
+  // pages in one tab, and a frame is neither. Preview stays a picture.
+  const playerSound = playerVisual && !previewMode && cardAsked('player');
+
   function playerOffered() {
     const d = shown || live || {};
-    return playerVisual && !!d.swipePlayer && !!(d.stream && d.stream.url);
+    return playerVisual && cardAsked('player')
+      && !!d.swipePlayer && !!(d.stream && d.stream.url);
   }
 
   // Which face the page OPENS on (operator's "Opens on"): the phone, or
@@ -6028,8 +6061,9 @@
   function startPlayerAudio() {
     // A preview sheet is a picture of a player: pressing PLAY inside the
     // settings page must not start the broadcast under the operator's
-    // editing (the panel has its own transport for listening).
-    if (!playerSurface) return;
+    // editing (the panel has its own transport for listening). An embed
+    // plays only when its host asked for the player card (playerSound).
+    if (!playerSound) return;
     if (playerEl) return;
     const s = ((shown || live || {}).stream) || {};
     if (!s.url) return;
@@ -7171,7 +7205,7 @@
   // and a const this far down the file would still be unassigned.
   function guideOffered() {
     const d = shown || live || {};
-    return playerVisual && !!d.guideCard;
+    return playerVisual && cardAsked('guide') && !!d.guideCard;
   }
   function faceDefs() {
     return [
@@ -7228,13 +7262,13 @@
     if (guideOpen && !guideOffered()) closeGuide();
     const list = faceList();
     // Looks, not sound: the settings preview shows the row like it shows
-    // the sheet (playerVisual), and a compact card or an embed never has
-    // a second face to name.
+    // the sheet (playerVisual), and a compact card never has a second face
+    // to name — nor does an embed whose host did not ask for one (cardAsked).
     const many = playerVisual && list.length > 1;
     bar.hidden = !many;
     // The card's foot makes room only while the row is there — a phone-
-    // only card keeps its 16px, and the height the embed reports never
-    // moves (an embed is compact, so it never gets the row at all).
+    // only card keeps its 16px, and the height a compact embed reports
+    // never moves (it never gets the row at all).
     card.classList.toggle('faces', many);
     const now = currentFace();
     const idle = cardMode() === 'idle';

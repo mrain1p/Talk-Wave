@@ -4,6 +4,11 @@ Release notes for operators. One entry per release to `main`; work in flight on
 `dev` sits under Unreleased until then, and the version bumps once at release
 (the full commit-by-commit detail is in git history).
 
+## Unreleased
+
+- **The embed can carry the whole player.** A new **Cards** choice in **Embed frame** puts the station player, the programme guide, or both beside the phone in an embed, as on the call page: swipe across, or tap the row at the card's foot. The player plays inside the frame, and a call still stops the music. The snippet carries it as `data-cards="player,guide"`. Your own **Station player card** and **Programme guide card** switches still decide whether each card shows at all. Phone only stays the default.
+- **A full-size embed keeps its shape in a narrow column.** An embed set to the full card (`data-compact="false"`) in a column under 600px wide used to shrink to its content and fall into the rotated-phone layout, with scrollbars. It now keeps the page card's height. Its player tab, which showed but could not play, is gone unless the snippet asks for it.
+
 ## 1.0.12
 
 A session with the installed app on a phone, on top of the same day's SUB/WAVE 1.36 catch-up.

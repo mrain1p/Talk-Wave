@@ -67,18 +67,38 @@
   }
 
   /**
+   * A host's data-cards, as the list the frame will take: which cards sit
+   * beside the phone. "player", "guide", both, or "all" for both — commas or
+   * spaces between. The phone is always there, so it is never sent. Only the
+   * two names that exist pass, in one fixed order, so a typo or a repeat can
+   * neither reach the widget's URL nor reorder the row at the card's foot.
+   */
+  function cardList(raw) {
+    var asked = String(raw || "").trim().toLowerCase().split(/[\s,]+/);
+    var all = asked.indexOf("all") !== -1;
+    return ["player", "guide"].filter(function (c) {
+      return all || asked.indexOf(c) !== -1;
+    }).join(",");
+  }
+
+  /**
    * The frame both modes share. One factory, because the microphone allow
    * attribute and the transparent backdrop are load-bearing and were about
    * to exist in two places.
    */
-  function makeIframe(origin, compact, theme, lockTheme, captions, skin) {
+  function makeIframe(origin, compact, theme, lockTheme, captions, skin, cards) {
     var iframe = document.createElement("iframe");
     iframe.src = origin + "/?compact=" + (compact ? "1" : "0")
       + (theme ? (lockTheme ? "&theme=" : "&themeDefault=")
                  + encodeURIComponent(theme) : "")
       + (captions ? "&captions=" + encodeURIComponent(captions) : "")
-      + (skin ? "&skin=" + encodeURIComponent(skin) : "");
-    iframe.setAttribute("allow", "microphone");
+      + (skin ? "&skin=" + encodeURIComponent(skin) : "")
+      + (cards ? "&cards=" + encodeURIComponent(cards) : "");
+    // The player card plays the station in the frame, so it asks for
+    // autoplay too: a cross-origin frame needs it delegated for audio that
+    // starts after the press that asked for it (back on after a call).
+    iframe.setAttribute("allow", /player/.test(cards || "")
+      ? "microphone; autoplay" : "microphone");
     iframe.setAttribute("title", "Call the SUB/WAVE DJ");
     iframe.style.border = "none";
     iframe.setAttribute("allowtransparency", "true");
@@ -105,7 +125,7 @@
    * The trigger reads /live so it says who answers, or that the line is closed,
    * before it is pressed.
    */
-  function mountPanel(el, origin, compact, theme, lockTheme, captions, shape, skin) {
+  function mountPanel(el, origin, compact, theme, lockTheme, captions, shape, skin, cards) {
     var left = el.getAttribute("data-position") === "left";
     var isModal = shape === "button";
     var isDock = shape === "dock";
@@ -162,7 +182,9 @@
       p.boxShadow = "0 18px 48px rgba(0,0,0,.45)";
     }
 
-    var iframe = null, frameHeight = 480, overlaid = false;
+    // The full card (data-cards) is the page's 544px card, not the compact
+    // one's; start the panel there so it does not open short and then grow.
+    var iframe = null, frameHeight = compact ? 480 : 544, overlaid = false;
     // What the widget last asked for, kept so a resize can re-answer it.
     var overlayWant = 0;
     var maxHeight = function () { return Math.max(240, window.innerHeight - (isModal ? 120 : 110)); };
@@ -195,7 +217,7 @@
     }
 
     function makeAndWire() {
-      iframe = makeIframe(origin, compact, theme, lockTheme, captions, skin);
+      iframe = makeIframe(origin, compact, theme, lockTheme, captions, skin, cards);
       applyHeight();
       panel.appendChild(iframe);
       // A modal has a backdrop but no visible trigger behind it, so it carries
@@ -365,17 +387,25 @@
     var skin = skinName(el.getAttribute("data-skin"));
     // data-height="260px" overrides the frame height for tight layouts.
     var height = el.getAttribute("data-height") || "";
+    // data-cards="player,guide" is the full player experience: the station
+    // player and/or the programme guide beside the phone, as on the page —
+    // swipe across, or tap the row at the card's foot. A compact card has no
+    // room for a second face, so asking for one means the full card whatever
+    // data-compact says. The operator's own switches still decide whether
+    // each card exists; a host can only ask.
+    var cards = cardList(el.getAttribute("data-cards"));
+    if (cards) compact = false;
 
     // data-mode picks a shape that OPENS on a press — launcher (corner pill),
     // dock (bottom bar) or button (inline button + centred modal) — instead of
     // the inline card. Everything below this line is the inline card.
     var mode = el.getAttribute("data-mode") || "";
     if (mode === "launcher" || mode === "dock" || mode === "button") {
-      mountPanel(el, origin, compact, theme, lockTheme, captions, mode, skin);
+      mountPanel(el, origin, compact, theme, lockTheme, captions, mode, skin, cards);
       return;
     }
 
-    var iframe = makeIframe(origin, compact, theme, lockTheme, captions, skin);
+    var iframe = makeIframe(origin, compact, theme, lockTheme, captions, skin, cards);
     // An iframe is inline by default, which leaves a few px of baseline gap
     // under it (makeIframe sets display:block) — restoring the frame to its
     // CONTAINER's height once compounded 3px per open-and-close of the ask
