@@ -3542,6 +3542,91 @@ class TestALabelsCaseAndTrackingAreTheHostsToSet(unittest.TestCase):
         self.assertNotIn("'PRIVATE'", self.js)
 
 
+class TestTheNarrowEmbedInCallHoldsItsColumn(unittest.TestCase):
+    """home.yosemite.my embeds the card at ~315px with Inter and a 10px
+    control radius (2026-12-15). Mid-call the state chip read "Reaching the
+    …", "Hold to talk" ran past the column the boxes above and Hang up below
+    kept, and the Vol box, the meter box and the chips stayed square while
+    the buttons took the host's radius."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.css = (REPO / "web-widget" / "style.css").read_text(encoding="utf-8")
+
+    def _rule(self, selector):
+        return self.css.split("\n  " + selector + " {")[1].split("}")[0]
+
+    def test_the_talk_row_keeps_the_bands_side_padding(self):
+        # The dock bleeds with a negative margin and pays it back as side
+        # padding; a `padding:` shorthand on an embed row zeroes that.
+        self.assertNotIn("body.compact .talkrow { padding: 5px 0 0; }", self.css)
+        self.assertIn("body.compact .talkrow { padding-top: 5px; padding-bottom: 0; }",
+                      self.css)
+
+    def test_the_state_chips_take_a_second_row_before_truncating(self):
+        chips = self._rule(".nprail .chips")
+        self.assertIn("flex-wrap: wrap", chips)
+        self.assertNotIn("flex-wrap: nowrap", chips)
+        rail = self._rule(".nprail")
+        self.assertIn("min-height: 30px", rail)
+        self.assertNotRegex(rail, r"(?<!-)height: 30px")
+
+    def test_every_in_call_box_takes_the_control_radius(self):
+        for selector in (".pill", ".routeswitch", ".duplex",
+                         ".rig.on .meters .vol", ".chatrow input",
+                         ".guestgate input"):
+            self.assertIn("border-radius: var(--skin-radius-ctl)",
+                          self._rule(selector), selector)
+
+    def test_no_label_is_capitalised_past_the_token(self):
+        # .skinword is the skin's own drawn word, artwork rather than a label.
+        css = re.sub(r"/\*.*?\*/", "", self.css, flags=re.S)
+        css = re.sub(r"\.skinword \{.*?\}", "", css, flags=re.S)
+        self.assertNotIn("text-transform: uppercase", css)
+
+
+class TestTheCompactCardFillsTheFrameItIsGiven(unittest.TestCase):
+    """home.yosemite.my gives the compact card a fixed ~424px slot at ~315px
+    wide (2026-12-15): the card stopped at 400 with a gap under it, the dock
+    drew a darker band 14px wider than the column on both sides, and the
+    song line sat flush on the Private / On air switch."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.css = (REPO / "web-widget" / "style.css").read_text(encoding="utf-8")
+        cls.js = widget_js()["call.js"]
+
+    def test_the_card_grows_into_a_taller_frame_but_reports_its_own_height(self):
+        self.assertIn("body.compact { min-height: 100vh; }", self.css)
+        self.assertIn("body.compact .card { flex: 1 0 auto; }", self.css)
+        # The 400 it asks for is still the basis, and what is measured.
+        base = self.css.split("\n  body.compact .card {")[1].split("}")[0]
+        self.assertIn("height: 400px", base)
+        # Measuring drops the stretch, so the report never echoes the frame.
+        self.assertIn("body.measuring { min-height: 0 !important; }", self.css)
+        self.assertIn("body.measuring .card { flex: 0 0 auto; }", self.css)
+        # Same specificity, so source order decides: the stretch must come
+        # before the measuring rule, or a measured card would still fill the
+        # frame and report the frame's height back to it.
+        self.assertLess(self.css.index("body.compact .card { flex: 1 0 auto; }"),
+                        self.css.index("body.measuring .card { flex: 0 0 auto; }"))
+
+    def test_a_borrowed_overlay_height_is_not_filled(self):
+        self.assertIn("body.compact.overlaid .card { flex-grow: 0; }", self.css)
+        self.assertIn("document.body.classList.toggle('overlaid', px > 0);", self.js)
+
+    def test_the_embeds_dock_sits_in_the_column(self):
+        rule = self.css.split("body.compact .rig > .vmstudio {")[1].split("}")[0]
+        for decl in ("background: transparent",
+                     "margin-left: 0; margin-right: 0; padding-left: 0; padding-right: 0"):
+            self.assertIn(decl, rule)
+
+    def test_the_song_line_has_room_above_the_switch(self):
+        self.assertIn(
+            'body.compact .card.routed[data-mode="idle"] .routeswitch { margin-top: 8px; }',
+            self.css)
+
+
 class TestEverySkinOfferedActuallyExists(unittest.TestCase):
     """The offer and the stylesheet, in both directions.
 

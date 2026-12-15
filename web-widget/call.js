@@ -600,6 +600,9 @@
     askRoom = px;
     document.documentElement.style.setProperty('--overlay-px', px + 'px');
     document.body.classList.toggle('overlay-up', px > 0 && up);
+    // Either direction: the frame is the overlay's size just now, not the
+    // host's slot, so a compact card that fills its frame must not fill it.
+    document.body.classList.toggle('overlaid', px > 0);
   }
 
   function requestOverlay(px) {

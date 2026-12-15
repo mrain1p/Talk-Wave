@@ -164,7 +164,7 @@ sends them in the same token map as the colours — `swtv:theme`, or `setCallinT
 |---|---|---|
 | `--skin-label-case` | `uppercase` | `text-transform` of every label, chip, switch and button. `none` shows them as written: "Private", "On air", "Station live" |
 | `--skin-label-tracking` | *unset* | `letter-spacing` of the same labels. Unset, each label keeps its own shipped spacing (.03em–.3em); any value (`0`, `.02em`) replaces all of them |
-| `--skin-radius`, `--skin-radius-ctl` | `16px`, `0` | The card's corner, and every control's |
+| `--skin-radius`, `--skin-radius-ctl` | `16px`, `0` | The card's corner, and every control's: buttons, inputs, chips, the route switch, the Vol and level boxes, the line box. An embedded card is square at its own edge, and the host's frame gives it its corner |
 
 ```js
 el.setCallinTheme({
@@ -403,6 +403,11 @@ frame must not resize *per line of speech*.
   caption row across the seam.
 - Stack sections as bands separated by `1px dashed var(--hairline)`, full-bleed to the
   widget's edges — not as nested cards with their own margins.
+- **The compact embed fills its frame.** It asks for 400px and always reports 400, but if the
+  host makes the frame taller (`data-height`, or a fixed slot) the card grows to fill it, and
+  the extra height goes to the conversation box, so the card sits flush top and bottom. A
+  frame shorter than 400 clips. In an embed the dock rows (meters, talk bar, doors) sit in
+  the card's column with no band of their own, and the eyebrow is 30px, not 38.
 
 ---
 
