@@ -3916,8 +3916,12 @@
      caption row) under that 400, so every band gets a pinned height, cut to
      what it shows. Pinned also means a call cannot change any of them: the
      in-call controls appear INSIDE these fixed rows, never as new ones. */
-  body.compact .card { padding-bottom: 10px; }
-  body.compact .eyebrow { font-size: 10px; }
+  /* No floor under the dock: the action row's own --dock-pad is the card's
+     last 8px, so the doors sit near the frame's foot rather than 18px above
+     it. And a 30px eyebrow, not 38: the extra was air over "Station live"
+     at the top of somebody else's column (home.yosemite.my, 2026-12-15). */
+  body.compact .card { padding-bottom: 0; }
+  body.compact .eyebrow { font-size: 10px; height: 30px; }
   /* Two lines, at EVERY width: name + show inline on the first, the track
      clamped to one on the second. The row's height must never depend on how
      wide the host made the frame — at 300px the track used to wrap under
@@ -4024,6 +4028,17 @@
      preview sat pinned at the 300px placeholder with a third of the card
      behind a scrollbar (operator's screenshot, 2026-08-18). */
   body.measuring { min-height: 0 !important; }
+  /* THE COMPACT CARD FILLS A TALLER FRAME. 400 is what it asks for and what
+     notifyHeight reports (measuring drops the stretch below), but a host
+     that pins the frame taller — data-height, or a fixed slot — used to get
+     a 400px card and a gap under it (home.yosemite.my's 424px column,
+     2026-12-15). The body takes the frame's height and the card grows into
+     it; the growth lands in the line box, the card's one elastic band. A
+     frame SHORTER than 400 still clips, as data-height always has. Not while
+     the ask list has the frame overlaid: that height is borrowed. */
+  body.compact { min-height: 100vh; }
+  body.compact .card { flex: 1 0 auto; }
+  body.compact.overlaid .card { flex-grow: 0; }
   body.measuring .card { flex: 0 0 auto; }
   /* Non-compact only: the phone rules being neutralized are all
      :not(.compact) themselves, and the COMPACT card's height is fixed by
@@ -4364,6 +4379,11 @@
     text-transform: var(--skin-label-case); font-weight: 700; color: var(--sage);
   }
   body.compact .card .stationrow .nplike { width: 18px; height: 16px; border: 0; }
+  /* The song line and the switch under it were flush — the switch's own
+     margin is 0 once it is routed — and the record read as squeezed onto
+     the control (home.yosemite.my, 2026-12-15). The room comes out of the
+     line box, the one band that flexes. */
+  body.compact .card.routed[data-mode="idle"] .routeswitch { margin-top: 8px; }
 
   /* -- 1a. the route switch ----------------------------------------------
      Two cells, full width, shared borders, square — the same control the
@@ -4562,6 +4582,18 @@
     margin-right: calc(-1 * var(--card-pad-r));
     padding-left: var(--card-pad-l);
     padding-right: var(--card-pad-r);
+  }
+  /* AN EMBED HAS NO BAND. In someone else's column the darker full-bleed
+     strip read as a second, wider panel: the doors ran 14px past the line
+     box on both sides and the band's fill drew a box the sections above
+     do not have (home.yosemite.my, 2026-12-15). The rows keep their
+     hairline and their rhythm and sit in the column the rest of the card
+     uses. */
+  body.compact .rig > .meters, body.compact .rig > .talkrow,
+  body.compact .rig > .chatrow, body.compact .rig > .actionrow,
+  body.compact .rig > .vmstudio {
+    background: transparent;
+    margin-left: 0; margin-right: 0; padding-left: 0; padding-right: 0;
   }
   /* The band opens at the meters — the first dock row on every mode that
      has one — and the row above it is the stage. */

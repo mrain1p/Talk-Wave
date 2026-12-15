@@ -3585,6 +3585,48 @@ class TestTheNarrowEmbedInCallHoldsItsColumn(unittest.TestCase):
         self.assertNotIn("text-transform: uppercase", css)
 
 
+class TestTheCompactCardFillsTheFrameItIsGiven(unittest.TestCase):
+    """home.yosemite.my gives the compact card a fixed ~424px slot at ~315px
+    wide (2026-12-15): the card stopped at 400 with a gap under it, the dock
+    drew a darker band 14px wider than the column on both sides, and the
+    song line sat flush on the Private / On air switch."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.css = (REPO / "web-widget" / "style.css").read_text(encoding="utf-8")
+        cls.js = widget_js()["call.js"]
+
+    def test_the_card_grows_into_a_taller_frame_but_reports_its_own_height(self):
+        self.assertIn("body.compact { min-height: 100vh; }", self.css)
+        self.assertIn("body.compact .card { flex: 1 0 auto; }", self.css)
+        # The 400 it asks for is still the basis, and what is measured.
+        base = self.css.split("\n  body.compact .card {")[1].split("}")[0]
+        self.assertIn("height: 400px", base)
+        # Measuring drops the stretch, so the report never echoes the frame.
+        self.assertIn("body.measuring { min-height: 0 !important; }", self.css)
+        self.assertIn("body.measuring .card { flex: 0 0 auto; }", self.css)
+        # Same specificity, so source order decides: the stretch must come
+        # before the measuring rule, or a measured card would still fill the
+        # frame and report the frame's height back to it.
+        self.assertLess(self.css.index("body.compact .card { flex: 1 0 auto; }"),
+                        self.css.index("body.measuring .card { flex: 0 0 auto; }"))
+
+    def test_a_borrowed_overlay_height_is_not_filled(self):
+        self.assertIn("body.compact.overlaid .card { flex-grow: 0; }", self.css)
+        self.assertIn("document.body.classList.toggle('overlaid', px > 0);", self.js)
+
+    def test_the_embeds_dock_sits_in_the_column(self):
+        rule = self.css.split("body.compact .rig > .vmstudio {")[1].split("}")[0]
+        for decl in ("background: transparent",
+                     "margin-left: 0; margin-right: 0; padding-left: 0; padding-right: 0"):
+            self.assertIn(decl, rule)
+
+    def test_the_song_line_has_room_above_the_switch(self):
+        self.assertIn(
+            'body.compact .card.routed[data-mode="idle"] .routeswitch { margin-top: 8px; }',
+            self.css)
+
+
 class TestEverySkinOfferedActuallyExists(unittest.TestCase):
     """The offer and the stylesheet, in both directions.
 

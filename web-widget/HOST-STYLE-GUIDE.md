@@ -403,6 +403,11 @@ frame must not resize *per line of speech*.
   caption row across the seam.
 - Stack sections as bands separated by `1px dashed var(--hairline)`, full-bleed to the
   widget's edges — not as nested cards with their own margins.
+- **The compact embed fills its frame.** It asks for 400px and always reports 400, but if the
+  host makes the frame taller (`data-height`, or a fixed slot) the card grows to fill it, and
+  the extra height goes to the conversation box, so the card sits flush top and bottom. A
+  frame shorter than 400 clips. In an embed the dock rows (meters, talk bar, doors) sit in
+  the card's column with no band of their own, and the eyebrow is 30px, not 38.
 
 ---
 
