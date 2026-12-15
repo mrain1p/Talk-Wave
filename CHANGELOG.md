@@ -4,11 +4,12 @@ Release notes for operators. One entry per release to `main`; work in flight on
 `dev` sits under Unreleased until then, and the version bumps once at release
 (the full commit-by-commit detail is in git history).
 
-## Unreleased
+## 1.0.13
 
-- **The Phone tab is now Lines.** The first tab in the row at the card's foot, where calls, texts and voicemail live, is named **Lines**. The panel's **Opens on** and **Cards** choices use the same name.
-- **The embed can carry the whole player.** A new **Cards** choice in **Embed frame** puts the station player, the programme guide, or both beside **Lines** in an embed, as on the call page: swipe across, or tap the row at the card's foot. The player plays inside the frame, and a call still stops the music. The snippet carries it as `data-cards="player,guide"`. Your own **Station player card** and **Programme guide card** switches still decide whether each card shows at all. Lines only stays the default.
-- **A full-size embed keeps its shape in a narrow column.** An embed set to the full card (`data-compact="false"`) in a column under 600px wide used to shrink to its content and fall into the rotated-phone layout, with scrollbars. It now keeps the page card's height. Its player tab, which showed but could not play, is gone unless the snippet asks for it.
+- **The embed can carry the whole player.** A new **Cards** choice under **Embed frame** puts the station player, the programme guide, or both beside **Lines** in an embed, as on the call page. The player plays inside the frame, and your own player and guide switches still decide whether each card shows.
+- **The Phone tab is now Lines.** It is where calls, texts and voicemail live, and the panel's **Opens on** and **Cards** choices use the same name.
+- **A full-size embed keeps its shape in a narrow column.** It used to shrink and fall into the rotated-phone layout with scrollbars. It now keeps the full card's height.
+- **The player's clock comes back after a quiet spell.** When the station paused with nobody listening and then picked the same record up again, the player lost its clock, progress line and timed lyrics. They now count from the pick-up.
 
 ## 1.0.12
 
