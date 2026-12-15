@@ -4,6 +4,13 @@ Release notes for operators. One entry per release to `main`; work in flight on
 `dev` sits under Unreleased until then, and the version bumps once at release
 (the full commit-by-commit detail is in git history).
 
+## 1.0.13
+
+- **The embed can carry the whole player.** A new **Cards** choice under **Embed frame** puts the station player, the programme guide, or both beside **Lines** in an embed, as on the call page. The player plays inside the frame, and your own player and guide switches still decide whether each card shows.
+- **The Phone tab is now Lines.** It is where calls, texts and voicemail live, and the panel's **Opens on** and **Cards** choices use the same name.
+- **A full-size embed keeps its shape in a narrow column.** It used to shrink and fall into the rotated-phone layout with scrollbars. It now keeps the full card's height.
+- **The player's clock comes back after a quiet spell.** When the station paused with nobody listening and then picked the same record up again, the player lost its clock, progress line and timed lyrics. They now count from the pick-up.
+
 ## 1.0.12
 
 A session with the installed app on a phone, on top of the same day's SUB/WAVE 1.36 catch-up.

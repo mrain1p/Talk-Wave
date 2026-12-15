@@ -2203,6 +2203,15 @@
           </select>
         </div>
         <div class="row">
+          <label for="embedCards">Cards</label>
+          <select id="embedCards">
+            <option value="">Lines only — the compact call card (default)</option>
+            <option value="player">Lines and player — the full card, the player a swipe away</option>
+            <option value="guide">Lines and guide — the full card, the guide a swipe away</option>
+            <option value="player,guide">Lines, player and guide — the full player experience</option>
+          </select>
+        </div>
+        <div class="row">
           <label for="embedTheme">Starting look</label>
           <select id="embedTheme">
             <option value="">Match the visitor's device</option>
@@ -2227,7 +2236,7 @@
         <textarea class="snippet" id="embedSnippet" readonly rows="3"></textarea>
         <div class="testrow" style="margin-top:9px">
           <button id="copyEmbedBtn">Copy snippet</button>
-          <button id="previewEmbedBtn" class="btnquiet">Preview compact widget</button>
+          <button id="previewEmbedBtn" class="btnquiet">Preview the widget</button>
         </div>
       </div>
     </details>

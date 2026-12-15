@@ -57,6 +57,27 @@ def _num(v) -> float | None:
     return n if n == n and n not in (float("inf"), float("-inf")) else None
 
 
+def _track_start(track: dict, snap: dict) -> float | None:
+    """When the record on air started. /now-playing keeps the instant the
+    record FIRST started; a station that paused with nobody listening and
+    picked the same record up again says so only in /state. From the old
+    instant the card saw a record hours past its end: no clock, no progress
+    line, lyrics that could not follow (2026-12-14, an 8-minute record
+    "started" two hours earlier). The later of the two wins, and only when
+    /state is talking about the same record."""
+    first = _num(track.get("timestamp"))
+    cur = (snap or {}).get("current")
+    if not isinstance(cur, dict):
+        return first
+    a, b = track.get("subsonic_id"), cur.get("subsonic_id")
+    same = (a == b) if (a and b) else (
+        bool(track.get("title")) and track.get("title") == cur.get("title"))
+    resumed = station_mod.StationClient._epoch_secs(cur.get("startedAt"))
+    if same and resumed and (first is None or resumed > first + 5):
+        return resumed
+    return first
+
+
 def _just_played(snap: dict, track: dict) -> list[dict]:
     """The player's JUST PLAYED panel: the /state snapshot's history, newest
     first — the queue's short memory, free with the read the UP NEXT panel
@@ -667,7 +688,7 @@ async def _build_live(request: web.Request) -> web.Response:
                     # backwards on the next poll. From a fixed start the
                     # widget counts locally and the poll only ever corrects
                     # which record it is counting.
-                    "trackStartedAt": _num(track.get("timestamp")),
+                    "trackStartedAt": _track_start(track, snap),
                     "trackSeconds": _num(track.get("duration")),
                     "openLines": public_open_line(persona, show),
                 }

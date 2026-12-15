@@ -190,6 +190,7 @@ from tests.test_widget import (
     TestTheLauncherPillKnowsWhatTheCardWillSay,
     TestStudioPlaybackStopsAndCleansUp,
     TestAnEmbedCarriesItsHostsSkin,
+    TestAnEmbedCanCarryTheWholePlayer,
     TestTheThemeGlyphMeansOneThingFromTheFirstFrame,
 )
 from tests.test_caller_tiers import (  # noqa: F401
@@ -485,6 +486,7 @@ from tests.test_takeover import (  # noqa: F401
     TestTheGenreLockIsRetired,
 )
 from tests.test_station import (  # noqa: F401
+    TestARecordPickedUpAgainCountsFromThePickUp,
     TestThePlayersLyricsRead,
     TestAQueueChangeIsSeenInSeconds,
     TestTheGuideShapesTheStationsWeek,

@@ -57,7 +57,8 @@ arrival by the one that lands. It is deliberately *wanted*, not *was playing*: a
 refuses to start audio on a fresh load leaves the intent standing, so the next hop tries again
 instead of the music degrading to silence one door at a time. A surface that can never show a
 player — an embed, a compact card, the panel's own preview frame — must not touch the handoff at
-all; `playerSurface` in `call.js` is that gate, and it exists because the preview (a real card, in
+all, and nor does an embed that shows the player card: it plays, but it does not vote.
+`playerSurface` in `call.js` is that gate, and it exists because the preview (a real card, in
 the same tab, on the same `sessionStorage`) cleared the operator's intent the moment the panel
 painted it.
 
@@ -101,6 +102,14 @@ So: **if you rename a DOM id or add a `fetch()`, run the Python suite.** That is
   `?theme=light|dark`, `?skin=<name>`, `?smooth=0` (turns off the letter-by-letter transcript
   reveal — smooth is the default, and `prefers-reduced-motion` gets instant paint without
   asking). Embeds default to the ticker so the widget stays small.
+- **`?cards=player,guide` is how an embed gets more than the phone** (embed.js's
+  `data-cards`). No param: the page offers every card the operator switched on, an embed
+  none. With it, only the cards named, and the operator's switches still decide whether
+  each exists. `cardAsked()` in `call.js` is the one gate. An embed that asked for the
+  player PLAYS (`playerSound`) but still never touches the handoff (`playerSurface`). A
+  full card in a frame never reports less than the page card's 544px: under 600px wide its
+  height is the frame's, and reporting content height shrank the frame into the
+  rotated-phone layout.
 - **`?mic=ns-off|agc-off|clean` is a diagnostic arm, not a preference.** The capture
   constraints ship as all three on, but only the echo canceller has an argument written down;
   noise suppression and auto-gain rode in on the same sentence and have never been tested

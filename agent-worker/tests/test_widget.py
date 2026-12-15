@@ -3851,24 +3851,35 @@ class TestTheStationPlayerKnowsItsPlace(unittest.TestCase):
         routes = (AGENT_WORKER / "token_server.py").read_text(encoding="utf-8")
         self.assertIn('add_get("/cover/{track_id}", handle_cover)', routes)
 
-    def test_an_embed_is_never_offered_the_player(self):
+    def test_an_embed_is_offered_the_player_only_when_its_host_asks(self):
         # The three refusals were inline in playerOffered until the settings
         # page grew a transport; they are a named constant now because the
-        # HANDOFF has to ask the same question (see the test below). The claim
-        # is unchanged, so this follows the constant rather than the line.
+        # HANDOFF has to ask the same question (see the test below), and
+        # they still stand there in full: no frame ever votes on it.
         surface = self.js.split("const playerSurface =")[1][:120]
         for refusal in ("!compact", "!framed", "!previewMode"):
             self.assertIn(refusal, surface)
         # Since 2026-09-01 the OFFER splits looks from sound: the settings
         # preview may SHOW the sheet (the operator had no eyes on any
-        # player setting), so the visual gate refuses only compact — an
-        # embed is always compact, so the claim in this test's name holds —
-        # while everything with a side effect (audio, the handoff) still
-        # rides the full playerSurface triple.
+        # player setting), so the visual gate refuses only compact.
         visual = self.js.split("const playerVisual =")[1][:80]
         self.assertIn("!compact", visual)
         gate = self.js.split("function playerOffered")[1][:400]
         self.assertIn("playerVisual", gate)
+        # Since 2026-12-15 an embed may carry the player — but only when its
+        # host asked (data-cards → ?cards=). With no param a frame that is
+        # not the preview is still refused, which is the old rule exactly.
+        self.assertIn("cardAsked('player')", gate)
+        asked = _body(self.js, "  function cardAsked(id) {")
+        self.assertIn("hostCards ? hostCards.has(id) : (!framed || previewMode)",
+                      asked)
+        # SOUND is its own gate now, apart from the handoff: an embed that
+        # asked plays, the preview never does.
+        sound = self.js.split("const playerSound =")[1][:120]
+        for need in ("playerVisual", "!previewMode", "cardAsked('player')"):
+            self.assertIn(need, sound)
+        start = _body(self.js, "  function startPlayerAudio() {")
+        self.assertIn("if (!playerSound) return;", start)
 
     def test_a_surface_with_no_player_never_touches_the_handoff(self):
         # The music crossing between / and /settings travels as an intent in
@@ -4510,6 +4521,16 @@ class TestTheFacesSitSideBySide(unittest.TestCase):
         self.assertIn(".card.faces { padding-bottom: 46px; }", self.css)
         self.assertIn(".card.faces .player, .card.faces .guide { bottom: 38px; }",
                       self.css)
+
+    def test_the_first_card_is_called_lines(self):
+        # The operator renamed the Phone tab "Lines" (2026-12-15): it is where
+        # calls, texts and voicemail live, not only the phone. The id stays
+        # facePhone — the scripts and the drill harness key on it — and the
+        # word is what dressFace lifts into the label under the icon.
+        self.assertIn('id="facePhone" aria-current="true">Lines</button>',
+                      self.html)
+        self.assertNotIn(">Phone</button>", self.html)
+        self.assertIn('aria-label="To Lines — calls and texts"', self.html)
 
     def test_the_swipe_owns_one_axis_for_the_whole_gesture(self):
         # A scroll through the queue must never turn into a page turn
@@ -6370,17 +6391,18 @@ class TestAnEmbedCarriesItsHostsSkin(unittest.TestCase):
 
     def test_the_attribute_is_read_and_travels_in_the_url(self):
         self.assertIn('var skin = skinName(el.getAttribute("data-skin"));', self.embed)
-        self.assertIn('+ (skin ? "&skin=" + encodeURIComponent(skin) : "");',
+        self.assertIn('+ (skin ? "&skin=" + encodeURIComponent(skin) : "")',
                       self.embed)
 
     def test_every_frame_shape_gets_it(self):
         # The factory's own signature, the inline card, and the panel shapes.
+        # (data-cards rides the same three, after the skin.)
         self.assertEqual(self.embed.count(
-            "makeIframe(origin, compact, theme, lockTheme, captions, skin)"), 3)
+            "makeIframe(origin, compact, theme, lockTheme, captions, skin, cards)"), 3)
         self.assertNotIn("makeIframe(origin, compact, theme, lockTheme, captions)",
                          self.embed)
         self.assertIn("mountPanel(el, origin, compact, theme, lockTheme, captions, "
-                      "mode, skin);", self.embed)
+                      "mode, skin, cards);", self.embed)
 
     def test_only_a_plain_skin_name_is_passed_on(self):
         name = _body(self.embed, "  function skinName(raw) {")
@@ -6404,6 +6426,111 @@ class TestAnEmbedCarriesItsHostsSkin(unittest.TestCase):
     def test_the_frame_treats_it_as_decided(self):
         self.assertIn("const skinForced = !!params.get('skin');", self.js["shared.js"])
         self.assertIn("if (!skinForced) applySkin(d.skin);", self.js["call.js"])
+
+
+class TestAnEmbedCanCarryTheWholePlayer(unittest.TestCase):
+    """The operator asked for "options for the full player experience —
+    calls and guide" on the embed (2026-12-15). An embed was the compact
+    phone and nothing else; data-cards asks for the player and/or the guide
+    beside it, as on the call page. Driving it found two faults this pins:
+    a full card in a frame shrank to its content height and fell into the
+    rotated-phone layout, and the panel's launcher preview clipped the
+    card's top edge with a height left over from the inline frame."""
+
+    CARDS = {"player", "guide"}
+
+    @classmethod
+    def setUpClass(cls):
+        cls.embed = (REPO / "web-widget" / "embed.js").read_text(encoding="utf-8")
+        js = widget_js()
+        cls.call, cls.panel = js["call.js"], js["panel.js"]
+        cls.html = (REPO / "web-widget" / "panel.html").read_text(encoding="utf-8")
+
+    def test_the_attribute_is_read_and_travels_in_the_url(self):
+        self.assertIn('var cards = cardList(el.getAttribute("data-cards"));',
+                      self.embed)
+        self.assertIn('+ (cards ? "&cards=" + encodeURIComponent(cards) : "");',
+                      self.embed)
+
+    def test_only_the_two_cards_that_exist_pass_in_one_order(self):
+        # A typo or a repeat must neither reach the URL nor reorder the row;
+        # "all" is both; "phone" is always there, so it is never sent.
+        body = _body(self.embed, "  function cardList(raw) {")
+        self.assertIn('["player", "guide"].filter(', body)
+        self.assertIn('asked.indexOf("all") !== -1', body)
+        self.assertNotIn('"phone"', body)
+
+    def test_asking_for_a_card_means_the_full_card(self):
+        # A compact card has no room for a second face (playerVisual is
+        # !compact), so a host that asks gets the full card whatever its
+        # data-compact says.
+        self.assertIn("if (cards) compact = false;", self.embed)
+        panel = _body(self.embed, "  function mountPanel(", "\n  }\n")
+        self.assertIn("frameHeight = compact ? 480 : 544", panel)
+
+    def test_the_player_frame_may_play(self):
+        # Audio that starts after the press that asked for it (back on after
+        # a call) needs autoplay delegated to a cross-origin frame; the phone
+        # alone keeps the one permission it always had.
+        self.assertIn('"microphone; autoplay" : "microphone"', self.embed)
+
+    def test_the_widget_offers_only_what_was_asked(self):
+        self.assertIn("params.has('cards')", self.call)
+        for face, fn in (("guide", "guideOffered"), ("player", "playerOffered")):
+            with self.subTest(face=face):
+                gate = self.call.split("function " + fn)[1][:300]
+                self.assertIn("cardAsked('%s')" % face, gate)
+
+    def test_the_operators_switches_still_decide(self):
+        # A host can only ASK: each offer still needs the operator's switch.
+        self.assertIn("!!d.swipePlayer",
+                      self.call.split("function playerOffered")[1][:300])
+        self.assertIn("!!d.guideCard",
+                      self.call.split("function guideOffered")[1][:300])
+
+    def test_a_full_card_in_a_frame_never_reports_less_than_the_page_card(self):
+        # Under 600px wide the full card is 100dvh — the frame's own height —
+        # so reporting its content height (338px, driving it) made the frame
+        # wider than tall: the rotated-phone layout, with a scrollbar where
+        # the player should be.
+        notify = _body(self.call, "  function notifyHeight() {")
+        self.assertIn("if (!compact && !previewMode) h = Math.max(h, FULL_CARD_PX);",
+                      notify)
+        px = re.search(r"const FULL_CARD_PX = (\d+);", self.call)
+        css = (REPO / "web-widget" / "style.css").read_text(encoding="utf-8")
+        card = css.split("  .card {\n")[1].split("}")[0]
+        self.assertIn("height: %spx" % px.group(1), card,
+                      "FULL_CARD_PX has drifted from the page card's height")
+
+    def test_every_option_in_the_panel_is_one_the_embed_accepts(self):
+        sel = self.html.split('<select id="embedCards">')[1].split("</select>")[0]
+        values = re.findall(r'<option value="([^"]*)"', sel)
+        self.assertEqual("", values[0], "the phone alone stays the default")
+        for v in values[1:]:
+            with self.subTest(value=v):
+                self.assertLessEqual(set(v.split(",")), self.CARDS)
+        self.assertIn("player,guide", values)
+
+    def test_the_snippet_and_the_preview_both_carry_it(self):
+        snippet = _body(self.panel, "  function paintEmbedSnippet() {")
+        self.assertIn("""attrs.push(' data-cards="' + cards + '"')""", snippet)
+        url = _body(self.panel, "  function embedPreviewUrl(base) {")
+        self.assertIn("'compact=0&cards='", url)
+        self.assertIn("embedPreviewUrl('/?preview=1&')", self.panel)
+
+    def test_the_launcher_preview_cannot_keep_a_stale_height(self):
+        # Inline → launcher left the inline frame's 609px on the pop-up and
+        # the mock page clipped the card's header off. The compact pop-up is
+        # the stylesheet's box; the full one follows the card's report.
+        shape = _body(self.panel, "  function paintPreviewShape() {")
+        self.assertIn("frame.style.height = shaped && !full ? ''", shape)
+
+    def test_the_docs_and_the_setting_say_so(self):
+        doc = (REPO / "docs" / "embedding.md").read_text(encoding="utf-8")
+        self.assertIn('`data-cards="player,guide"`', doc)
+        from settings_schema import SCHEMA
+        self.assertNotIn("never an embed", SCHEMA["swipe_player"]["help"])
+        self.assertIn("Embed frame → Cards", SCHEMA["swipe_player"]["help"])
 
 
 class TestTheThemeGlyphMeansOneThingFromTheFirstFrame(unittest.TestCase):

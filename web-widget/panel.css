@@ -2111,6 +2111,12 @@
     border-radius: 14px; box-shadow: 0 16px 40px rgba(0,0,0,.4); background: var(--bg);
   }
   .previewstage.shaped.open #previewFrame { display: block; }
+  /* The full card (Cards → player or guide) is the page's card, not the
+     compact one: its pop-up follows the card's reported height (panel.js,
+     FULL_POPUP_MAX) — 544 is only the placeholder — and the mock page grows
+     to hold it. */
+  .previewstage.shaped.full { height: 700px; }
+  .previewstage.shaped.full #previewFrame { height: 544px; width: min(380px, 94%); }
   /* The mock trigger, styled like embed.js's dark pill/bar/button. */
   .previewtrigger {
     position: absolute; cursor: pointer; z-index: 2;

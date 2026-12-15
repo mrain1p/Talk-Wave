@@ -905,18 +905,18 @@ SCHEMA: dict[str, dict] = {
              "in; on this page it behaves as auto."),
     "swipe_player": dict(group="phone", kind="check",
         label="Station player card", alias="mobile phone swipe",
-        help="A second card beside the phone: swipe across, or tap the row "
+        help="A second card beside Lines: swipe across, or tap the row "
              "at the card's foot, for the full station player. It plays the "
              "Stream URL from Calls → Tune the caller in — behind TLS, the "
-             "public https stream. This page and the installed app only, "
-             "never an embed. A call stops the music."),
+             "public https stream. An embed carries it only if its snippet "
+             "asks (Embed frame → Cards). A call stops the music."),
     "show_guide": dict(group="phone", kind="check",
         label="Programme guide card", alias="schedule shows week guide",
-        help="A third card beside the phone and the player: the station's "
+        help="A third card beside Lines and the player: the station's "
              "week — today's shows hour by hour, then every show with its "
              "description, its DJs and its times. Read from the station's "
              "public schedule through this server, cached five minutes. "
-             "Off, and the row at the card's foot never names it."),
+             "Off, and the row never names it — an embed's Cards included."),
     "guide_shelved_shows": dict(group="phone", kind="check",
         label="Shelved shows in the guide", alias="schedule roster hidden",
         needs=("show_guide", True),
@@ -1482,8 +1482,8 @@ STATIC_CHOICES = {
         ("off", "Off — wait for the caller to type first"),
     ],
     "start_on_player": [
-        ("call", "The phone — the call card, with the player a swipe away (default)"),
-        ("player", "The player — music first, the phone a swipe away"),
+        ("call", "Lines — the call card, with the player a swipe away (default)"),
+        ("player", "The player — music first, Lines a swipe away"),
     ],
     "chat_reveal": [
         ("typing", "As it's typed — the words appear as the DJ writes them (default)"),
