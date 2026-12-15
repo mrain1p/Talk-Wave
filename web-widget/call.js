@@ -2667,7 +2667,7 @@
         // the skin on never has to wait for the next poll to say anything.
         const word = $('skinWord');
         if (word) {
-          word.textContent = String(d.show || d.name || 'ON AIR')
+          word.textContent = String(d.show || d.name || 'On air')
             .split('·')[0].trim().slice(0, 22);
         }
         $('djName').textContent = d.name || 'The DJ';
@@ -3973,7 +3973,7 @@
     b.hidden = !(on || routed);
     b.classList.toggle('priv', !on);
     const t = $('onAirBadgeText');
-    if (t) t.textContent = on ? 'ON AIR' : 'PRIVATE';
+    if (t) t.textContent = on ? 'On air' : 'Private';
   }
 
   async function startCall(asVoicemail) {

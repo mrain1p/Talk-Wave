@@ -117,11 +117,19 @@
     --skin-glow: none;          /* live-state bloom: the on-air pip, the Call button */
     --skin-texture: none;       /* a full-card overlay: scanlines, rust, dither */
     --skin-texture-blend: normal;
-    /* The mono micro-labels' shape. Tracking is deliberately NOT a token: the
-       card runs .04em to .28em on purpose, and one value over all of it would
-       have changed the shipped card's own type the moment this landed. A skin
-       that wants different type sets --font-mono. */
+    /* The mono micro-labels' shape. Labels are WRITTEN in normal case
+       ("On air", "Private") and drawn in capitals by this token, so a host
+       page in sentence case (swtv:theme / setCallinTheme) can turn it off.
+
+       Tracking is a token with NO default of its own, on purpose: the card
+       runs .03em to .3em by design, and one value over all of it would have
+       changed the shipped card's type the moment this landed. So every label
+       rule reads `var(--skin-label-tracking, <its own value>)`, and `initial`
+       here is the guaranteed-invalid value — each rule falls back to the
+       spacing it always had. Set it (`0`, `.02em`) and every label takes
+       that one value instead. */
     --skin-label-case: uppercase;
+    --skin-label-tracking: initial;
     --skin-art: none;           /* the idle artefact — see .skinart */
     --skin-art-size: 104px;
     /* WHERE in the box, and it is not the middle: the idle board's headline
@@ -401,7 +409,7 @@
      other controls are 26–31px, for an 11px label; the 4px came back to the
      transcript. */
   .eyebrow {
-    font-family: var(--font-mono); font-size: 11px; letter-spacing: .16em;
+    font-family: var(--font-mono); font-size: 11px; letter-spacing: var(--skin-label-tracking, .16em);
     text-transform: var(--skin-label-case); font-weight: 700; color: var(--coral);
     text-shadow: var(--skin-glow);
     height: 38px; margin: 0 0 8px; flex: none;
@@ -433,7 +441,7 @@
   .eyebrow .listeners, .plhead .listeners {
     display: inline-flex; align-items: center; gap: 5px; flex: none;
     color: var(--sage-dim); font: 400 11px/1 var(--font-mono);
-    letter-spacing: .08em;
+    letter-spacing: var(--skin-label-tracking, .08em);
   }
   .eyebrow .listeners svg, .plhead .listeners svg { display: block; }
   .eyebrow .listeners[hidden], .plhead .listeners[hidden] { display: none; }
@@ -464,7 +472,7 @@
     display: flex; align-items: center; justify-content: center;
     object-fit: initial; overflow: hidden; user-select: none;
     color: var(--coral); background: var(--granite-hi);
-    font: 700 22px/1 var(--font-mono); letter-spacing: .04em; text-transform: var(--skin-label-case);
+    font: 700 22px/1 var(--font-mono); letter-spacing: var(--skin-label-tracking, .04em); text-transform: var(--skin-label-case);
   }
   /* The display:flex above would outrank the UA [hidden] rule, so re-hide it
      explicitly — the element carries aria-hidden and must stay hideable both
@@ -503,7 +511,7 @@
      --sage-dim. One line at every width the card supports, so it truncates
      rather than wrapping the identity block taller. */
   .who-row .show {
-    font-family: var(--font-mono); font-size: 11px; letter-spacing: .14em;
+    font-family: var(--font-mono); font-size: 11px; letter-spacing: var(--skin-label-tracking, .14em);
     text-transform: var(--skin-label-case); color: var(--alpenglow); font-weight: 700; margin: 0;
     white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
   }
@@ -566,7 +574,7 @@
   /* The record, in the identity block under the tagline. Same treatment as it
      had on the rail — the only thing that changed is which row it is on. */
   .track {
-    font-family: var(--font-mono); font-size: 10px; letter-spacing: .14em;
+    font-family: var(--font-mono); font-size: 10px; letter-spacing: var(--skin-label-tracking, .14em);
     text-transform: var(--skin-label-case); font-weight: 700;
     color: var(--sage); margin: 3px 0 0; min-width: 0; max-width: 100%;
     white-space: nowrap; overflow: hidden;
@@ -608,7 +616,7 @@
   }
   .npclock {
     font-family: var(--font-mono); font-size: 10px; font-weight: 700;
-    letter-spacing: .12em; color: var(--amber); flex: 0 0 auto;
+    letter-spacing: var(--skin-label-tracking, .12em); color: var(--amber); flex: 0 0 auto;
     font-variant-numeric: tabular-nums;
   }
   /* The record's length, closing the bar — the elapsed figure alone read as
@@ -662,7 +670,7 @@
      "Hang up" did. */
   .card button {
     font: 700 11px/1 var(--font-mono);
-    letter-spacing: .14em; text-transform: var(--skin-label-case);
+    letter-spacing: var(--skin-label-tracking, .14em); text-transform: var(--skin-label-case);
     height: var(--control-h); padding: 0 18px; min-width: 0;
     border-radius: var(--skin-radius-ctl); border: 1px solid var(--coral);
     background: var(--skin-ctl-bg); color: var(--coral);
@@ -750,7 +758,7 @@
     height: var(--control-h); min-width: 0; padding: 0 13px;
     border-radius: var(--skin-radius-ctl); background: transparent;
     opacity: 1; cursor: default;
-    font: 700 11px/1 var(--font-mono); letter-spacing: .16em;
+    font: 700 11px/1 var(--font-mono); letter-spacing: var(--skin-label-tracking, .16em);
     text-transform: var(--skin-label-case);
   }
   #callBtn.ringing, #callBtn:disabled.ringing {
@@ -1038,12 +1046,12 @@
     display: flex; flex-direction: column; gap: 4px; cursor: pointer;
   }
   .card .gdslot .gdname {
-    font: 700 11px/1.25 var(--font-mono); letter-spacing: .06em;
+    font: 700 11px/1.25 var(--font-mono); letter-spacing: var(--skin-label-tracking, .06em);
     text-transform: var(--skin-label-case); color: var(--alpenglow);
     white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
   }
   .card .gdslot .gdtime {
-    font: 10px/1.3 var(--font-mono); letter-spacing: .06em;
+    font: 10px/1.3 var(--font-mono); letter-spacing: var(--skin-label-tracking, .06em);
     color: var(--sage-dim);
   }
   .card .gdslot.on { border-color: var(--coral); background: var(--granite); }
@@ -1081,7 +1089,7 @@
     display: flex; flex-wrap: wrap; gap: 4px; margin: 6px 0 0;
   }
   .gdmoods span {
-    font: 10px/1 var(--font-mono); letter-spacing: .08em;
+    font: 10px/1 var(--font-mono); letter-spacing: var(--skin-label-tracking, .08em);
     text-transform: var(--skin-label-case); color: var(--amber);
     border: 1px solid var(--edge); border-radius: max(4px, var(--skin-radius-ctl));
     padding: 5px 7px;
@@ -1094,7 +1102,7 @@
      there is no room beside it. */
   .gdtodayhead {
     display: flex; align-items: center; padding: 12px 0 0;
-    font: 700 10px/1.4 var(--font-mono); letter-spacing: .16em;
+    font: 700 10px/1.4 var(--font-mono); letter-spacing: var(--skin-label-tracking, .16em);
     text-transform: var(--skin-label-case); color: var(--sage-dim);
   }
   .gdtodayhead[hidden] { display: none; }
@@ -1104,20 +1112,20 @@
   /* On the schedule: day groups left, hours right, today marked. */
   .gdsched { margin-top: 10px; border-top: 1px solid var(--hairline); padding-top: 8px; }
   .gdcap {
-    font: 700 10px/1 var(--font-mono); letter-spacing: .16em;
+    font: 700 10px/1 var(--font-mono); letter-spacing: var(--skin-label-tracking, .16em);
     text-transform: var(--skin-label-case); color: var(--sage-dim);
     margin-bottom: 6px;
   }
   .gdschedrow {
     display: flex; align-items: center; gap: 8px; padding: 5px 0;
     border-bottom: 1px solid var(--hairline);
-    font: 11px/1.3 var(--font-mono); letter-spacing: .04em;
+    font: 11px/1.3 var(--font-mono); letter-spacing: var(--skin-label-tracking, .04em);
   }
   .gdschedrow:last-child { border-bottom: 0; }
   .gddays { color: var(--alpenglow); display: inline-flex; align-items: center; gap: 6px; }
   .gdhours { margin-left: auto; color: var(--amber); white-space: nowrap; }
   .gdtodaytag {
-    font: 700 10px/1 var(--font-mono); letter-spacing: .12em;
+    font: 700 10px/1 var(--font-mono); letter-spacing: var(--skin-label-tracking, .12em);
     text-transform: var(--skin-label-case); color: var(--coral);
     border: 1px solid var(--coral); border-radius: max(4px, var(--skin-radius-ctl));
     padding: 3px 5px;
@@ -1129,7 +1137,7 @@
      listed for a different time shown as current is confusing. */
   .gdheroflag {
     margin-left: auto;
-    font: 700 10px/1 var(--font-mono); letter-spacing: .12em;
+    font: 700 10px/1 var(--font-mono); letter-spacing: var(--skin-label-tracking, .12em);
     text-transform: var(--skin-label-case); color: var(--amber);
     border: 1px solid var(--amber); border-radius: max(4px, var(--skin-radius-ctl));
     padding: 3px 6px;
@@ -1171,11 +1179,11 @@
   }
   .gdpmeta { min-width: 0; }
   .gdrole {
-    font: 700 10px/1 var(--font-mono); letter-spacing: .16em;
+    font: 700 10px/1 var(--font-mono); letter-spacing: var(--skin-label-tracking, .16em);
     text-transform: var(--skin-label-case); color: var(--sage-dim);
   }
   .gdpname {
-    font: 700 13px/1.2 var(--font-mono); letter-spacing: .03em;
+    font: 700 13px/1.2 var(--font-mono); letter-spacing: var(--skin-label-tracking, .03em);
     text-transform: var(--skin-label-case); color: var(--coral); margin-top: 3px;
   }
   .gdptag { font: 11px/1.35 var(--font-body); color: var(--amber); margin-top: 2px; }
@@ -1184,7 +1192,7 @@
   .card .gdtop {
     position: absolute; left: 50%; transform: translateX(-50%);
     bottom: 14px; z-index: 3;
-    font: 700 10px/1 var(--font-mono); letter-spacing: .12em;
+    font: 700 10px/1 var(--font-mono); letter-spacing: var(--skin-label-tracking, .12em);
     text-transform: var(--skin-label-case); color: var(--alpenglow);
     background: var(--granite); border: 1px solid var(--edge);
     border-radius: max(12px, var(--skin-radius-ctl));
@@ -1198,7 +1206,7 @@
   .gdviews { margin-left: auto; display: inline-flex; }
   .gdviews[hidden] { display: none; }
   .card .gdview {
-    font: 700 10px/1 var(--font-mono); letter-spacing: .14em;
+    font: 700 10px/1 var(--font-mono); letter-spacing: var(--skin-label-tracking, .14em);
     text-transform: var(--skin-label-case); color: var(--sage-dim);
     background: transparent; border: 1px solid var(--edge);
     padding: 0 9px; margin: 0; min-height: 0; height: 22px; cursor: pointer;
@@ -1261,7 +1269,7 @@
   .gdspans { display: flex; justify-content: flex-end; gap: 0; margin-top: 12px; }
   .gdspans[hidden] { display: none; }
   .card .gdspan {
-    font: 700 10px/1 var(--font-mono); letter-spacing: .12em;
+    font: 700 10px/1 var(--font-mono); letter-spacing: var(--skin-label-tracking, .12em);
     text-transform: var(--skin-label-case); color: var(--sage-dim);
     background: transparent; border: 1px solid var(--edge); border-left: 0;
     padding: 0 10px; margin: 0; min-height: 0; height: 22px; cursor: pointer;
@@ -1282,7 +1290,7 @@
   .gdruler { position: sticky; top: 0; z-index: 2; background: var(--pine); }
   .gddaycol {
     flex: none; width: 42px; display: inline-flex; align-items: center;
-    font: 700 10px/1 var(--font-mono); letter-spacing: .1em;
+    font: 700 10px/1 var(--font-mono); letter-spacing: var(--skin-label-tracking, .1em);
     text-transform: var(--skin-label-case); color: var(--sage-dim);
     position: sticky; left: 0; background: var(--pine); z-index: 1;
   }
@@ -1292,7 +1300,7 @@
     gap: 2px; padding: 2px 0; position: relative;
   }
   .gdhourlab {
-    font: 10px/1 var(--font-mono); letter-spacing: .04em; color: var(--sage-dim);
+    font: 10px/1 var(--font-mono); letter-spacing: var(--skin-label-tracking, .04em); color: var(--sage-dim);
     padding: 6px 0 4px; align-self: end;
   }
   .gdgridrow { border-top: 1px solid var(--hairline); }
@@ -1318,7 +1326,7 @@
   .card .gdcell[data-tone="11"] { background: color-mix(in srgb, var(--alpenglow) 19%, var(--granite)); }
   .card .gdcell.on { border-color: var(--coral); }
   .gdcellname {
-    font: 700 10px/1.2 var(--font-mono); letter-spacing: .04em;
+    font: 700 10px/1.2 var(--font-mono); letter-spacing: var(--skin-label-tracking, .04em);
     text-transform: var(--skin-label-case); color: var(--alpenglow);
     white-space: nowrap; overflow: hidden;
   }
@@ -1335,7 +1343,7 @@
   }
   .card .gdkeyrow:hover { border-color: var(--edge); }
   .gdkeyname {
-    font: 700 10px/1 var(--font-mono); letter-spacing: .08em;
+    font: 700 10px/1 var(--font-mono); letter-spacing: var(--skin-label-tracking, .08em);
     text-transform: var(--skin-label-case); color: var(--alpenglow);
   }
   /* WHERE THE STATION'S CLOCK IS, DOWN THE WHOLE WEEK. It was drawn on
@@ -1359,12 +1367,12 @@
     padding: 10px 0 6px; margin: 0 0 2px; min-height: 0; height: auto;
     background: transparent; border: 0; border-top: 1px solid var(--hairline);
     border-radius: 0; cursor: pointer; text-align: left;
-    font: 700 10px/1 var(--font-mono); letter-spacing: .16em;
+    font: 700 10px/1 var(--font-mono); letter-spacing: var(--skin-label-tracking, .16em);
     text-transform: var(--skin-label-case); color: var(--sage-dim);
   }
   .card .gdshelfcap:hover { color: var(--alpenglow); }
   .gdshelfn {
-    font-weight: 400; letter-spacing: .06em; color: var(--sage-dim);
+    font-weight: 400; letter-spacing: var(--skin-label-tracking, .06em); color: var(--sage-dim);
     border: 1px solid var(--hairline); border-radius: 999px; padding: 3px 7px;
   }
   .gdshelfchev {
@@ -1415,7 +1423,7 @@
   .faceind.dragging { transition: none; }
   .card .facebar .face {
     flex: 1 1 0; min-width: 0;
-    font: 700 10px/1 var(--font-mono); letter-spacing: .16em;
+    font: 700 10px/1 var(--font-mono); letter-spacing: var(--skin-label-tracking, .16em);
     text-transform: var(--skin-label-case); color: var(--sage-dim);
     background: transparent; border: 0; border-radius: 0;
     padding: 0 10px; margin: 0; min-height: 0; height: auto;
@@ -1525,7 +1533,7 @@
        is the member that gives way instead, below. */
     height: 38px; padding: 0 16px; border-bottom: 1px solid var(--hairline);
     white-space: nowrap;
-    font: 700 10px/1 var(--font-mono); letter-spacing: .16em;
+    font: 700 10px/1 var(--font-mono); letter-spacing: var(--skin-label-tracking, .16em);
     text-transform: var(--skin-label-case); color: var(--coral);
   }
   /* The header's own theme toggle — the sheet covers the card's corner, so
@@ -1541,7 +1549,7 @@
      broadcast, and it is dressed quietly for that reason. */
   .plseg {
     flex: none; margin-left: 8px; cursor: pointer;
-    font: 700 10px/1 var(--font-mono); letter-spacing: .14em;
+    font: 700 10px/1 var(--font-mono); letter-spacing: var(--skin-label-tracking, .14em);
     text-transform: var(--skin-label-case);
     padding: 5px 9px; border-radius: 6px;
     border: 1px solid var(--edge); background: transparent; color: var(--sage);
@@ -1556,7 +1564,7 @@
   }
   .plsegpop[hidden] { display: none; }
   .plseglab {
-    font: 700 10px/1 var(--font-mono); letter-spacing: .14em;
+    font: 700 10px/1 var(--font-mono); letter-spacing: var(--skin-label-tracking, .14em);
     text-transform: var(--skin-label-case); color: var(--sage-dim);
   }
   .plsegpop select {
@@ -1573,7 +1581,7 @@
     grid-column: 1 / -1; cursor: pointer; padding: 9px 12px;
     border: 1px solid var(--coral); border-radius: var(--skin-radius-ctl);
     background: transparent; color: var(--coral);
-    font: 700 10px/1 var(--font-mono); letter-spacing: .12em;
+    font: 700 10px/1 var(--font-mono); letter-spacing: var(--skin-label-tracking, .12em);
     text-transform: var(--skin-label-case);
   }
   .plseggo:disabled { opacity: .5; cursor: default; }
@@ -1690,7 +1698,7 @@
     position: relative; z-index: 1;
   }
   .card .pltabs .pltab {
-    font: 700 10px/1 var(--font-mono); letter-spacing: .16em;
+    font: 700 10px/1 var(--font-mono); letter-spacing: var(--skin-label-tracking, .16em);
     text-transform: var(--skin-label-case); color: var(--sage-dim);
     background: transparent; border: 1px solid transparent; border-bottom: 0;
     border-radius: 6px 6px 0 0; padding: 8px 12px; margin: 0;
@@ -1713,7 +1721,7 @@
      inherited the body face when it left the panel head and ballooned to
      16px (caught on the first screenshot). */
   .pltabs .plpanelmeta {
-    font: 400 10px/1 var(--font-mono); letter-spacing: .08em;
+    font: 400 10px/1 var(--font-mono); letter-spacing: var(--skin-label-tracking, .08em);
   }
   /* Headless on purpose: the tabs row IS the head. The body starts at the
      panel's own padding, the same air the booth's words get.
@@ -1862,7 +1870,7 @@
        controls say it identically.
        The radius rides the skin token like every call-face control. */
     background: var(--coral-fill); color: var(--on-accent);
-    font: 700 12px/1 var(--font-mono); letter-spacing: .14em;
+    font: 700 12px/1 var(--font-mono); letter-spacing: var(--skin-label-tracking, .14em);
     text-transform: var(--skin-label-case);
     border-radius: var(--skin-radius-ctl); cursor: pointer;
     display: flex; align-items: center; justify-content: center; gap: 8px;
@@ -1929,13 +1937,13 @@
      padding is the fix; the width is the room the hourglass saved. */
   #plReqSend {
     width: 64px; flex: none; height: 44px; background: transparent;
-    padding: 0 4px; letter-spacing: .1em;
+    padding: 0 4px; letter-spacing: var(--skin-label-tracking, .1em);
     /* Centres the drawn working-state glyph the same way it centres the
        word — a block-level <svg> would otherwise sit at the content box's
        left edge (the corner controls learned this in 0.10.144). */
     display: inline-flex; align-items: center; justify-content: center;
     border: 1px solid var(--coral); color: var(--coral);
-    font: 700 11px/1 var(--font-mono); letter-spacing: .14em;
+    font: 700 11px/1 var(--font-mono); letter-spacing: var(--skin-label-tracking, .14em);
     text-transform: var(--skin-label-case);
     border-radius: var(--skin-radius-ctl); cursor: pointer;
   }
@@ -2060,7 +2068,7 @@
   .actionrow #chatBtn:not([hidden]),
   .actionrow #vmBtn:not([hidden]) {
     display: inline-flex; align-items: center; justify-content: center; gap: 6px;
-    padding: 0 8px; letter-spacing: .05em;
+    padding: 0 8px; letter-spacing: var(--skin-label-tracking, .05em);
     overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
   }
   .actionrow .btnemoji { flex: 0 0 auto; }
@@ -2165,7 +2173,7 @@
     display: inline-flex; align-items: center; gap: 6px; height: var(--chip-h);
     padding: 0 7px; border-radius: 0; min-width: 0;
     background: transparent; border: 1px solid var(--hairline); color: var(--sage-dim);
-    font: 700 10px/1 var(--font-mono); letter-spacing: .1em; text-transform: var(--skin-label-case);
+    font: 700 10px/1 var(--font-mono); letter-spacing: var(--skin-label-tracking, .1em); text-transform: var(--skin-label-case);
     transition: color .2s, border-color .2s;
     /* A pill's text never wraps inside it. "Reaching the booth" used to break
        onto a second line and stand the chip up two rows tall, which read as the
@@ -2194,7 +2202,7 @@
   .micchip {
     position: absolute; left: 0; right: 0; top: 50%;
     transform: translateY(-50%); text-align: center; pointer-events: none;
-    font-family: var(--font-mono); font-size: 10px; letter-spacing: .18em;
+    font-family: var(--font-mono); font-size: 10px; letter-spacing: var(--skin-label-tracking, .18em);
     text-transform: var(--skin-label-case); font-weight: 700; line-height: 1;
     color: var(--sage-dim); white-space: nowrap;
     /* Legible over the bars beneath it without hiding them. */
@@ -2208,7 +2216,7 @@
 
   /* The broadcast light. Coral like "speaking", but steady-blinking for the
      WHOLE call — a caller must never be able to forget they are live. */
-  .onairchip { color: var(--coral); border-color: var(--coral); font-weight: 700; letter-spacing: .08em; }
+  .onairchip { color: var(--coral); border-color: var(--coral); font-weight: 700; letter-spacing: var(--skin-label-tracking, .08em); }
   .onairchip .sdot { width: 7px; height: 7px; border-radius: 0; background: currentColor; animation: blink 1.6s infinite; }
   /* The same chip carrying the OFF AIR answer — the route's teal, and a
      steady dot: only a live broadcast earns the pulse. */
@@ -2242,9 +2250,9 @@
     min-width: 88px;
     height: auto; min-height: 0; margin: 0;
     background: transparent; border: 0; border-radius: 0; box-shadow: none;
-    cursor: pointer; text-transform: uppercase;
+    cursor: pointer; text-transform: var(--skin-label-case);
     font: 700 10px/1 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-    letter-spacing: .14em; color: var(--sage-dim);
+    letter-spacing: var(--skin-label-tracking, .14em); color: var(--sage-dim);
   }
   .routeswitch .rcell .rpip {
     width: 6px; height: 6px; background: currentColor;
@@ -2317,7 +2325,7 @@
   .card:not([data-mode="idle"]) .routeswitch { display: none; }
   .routeswitch[hidden] { display: none; }
 
-  .timechip { letter-spacing: .1em; font-variant-numeric: tabular-nums; }
+  .timechip { letter-spacing: var(--skin-label-tracking, .1em); font-variant-numeric: tabular-nums; }
   .timechip .tmax { color: var(--sage-dim); font-weight: 400; margin-left: 4px; }
   .timechip.warn { color: var(--amber); border-color: var(--amber); }
   .timechip.urgent { color: var(--coral); border-color: var(--coral); }
@@ -2400,7 +2408,7 @@
   }
   /* The labels are bare again — the box is round the whole block above. */
   .duplex .mlabel {
-    font-family: var(--font-mono); font-size: 10px; letter-spacing: .16em;
+    font-family: var(--font-mono); font-size: 10px; letter-spacing: var(--skin-label-tracking, .16em);
     text-transform: var(--skin-label-case); font-weight: 700; color: var(--sage-dim);
     white-space: nowrap; margin: 0;
     display: inline-flex; align-items: center;
@@ -2471,7 +2479,7 @@
   .vol { display: flex; align-items: center; gap: 10px; flex: 1 1 130px;
          min-width: 110px; max-width: 260px; }
   .vol label {
-    font-family: var(--font-mono); font-size: 10px; letter-spacing: .16em;
+    font-family: var(--font-mono); font-size: 10px; letter-spacing: var(--skin-label-tracking, .16em);
     text-transform: var(--skin-label-case); color: var(--sage-dim); font-weight: 700;
   }
   /* A 3px trough with a fill in the accent — the same shape as every other
@@ -2549,7 +2557,7 @@
     box-shadow: 0 0 0 2px var(--amber);
   }
   .vol .pct {
-    font-family: var(--font-mono); font-size: 10px; letter-spacing: .16em;
+    font-family: var(--font-mono); font-size: 10px; letter-spacing: var(--skin-label-tracking, .16em);
     font-weight: 700; color: var(--sage-dim); width: 38px; text-align: right;
     font-variant-numeric: tabular-nums;
   }
@@ -2613,7 +2621,7 @@
     color: var(--sage);
   }
   .pttbar .pttmain {
-    font: 700 11px/1 var(--font-mono); letter-spacing: .14em;
+    font: 700 11px/1 var(--font-mono); letter-spacing: var(--skin-label-tracking, .14em);
     text-transform: var(--skin-label-case);
     /* The on-hold copy is a sentence in a bar sized for a label, and a
        centred flex child wider than its box clips at BOTH ends — the
@@ -2627,7 +2635,7 @@
      the only two-line control on the card. The key is drawn in the shape of
      the key it names, which says the same thing in one line's height. */
   .pttbar .keycap {
-    font: 700 10px/1 var(--font-mono); letter-spacing: .1em;
+    font: 700 10px/1 var(--font-mono); letter-spacing: var(--skin-label-tracking, .1em);
     text-transform: var(--skin-label-case); padding: 3px 6px;
     border: 1px solid currentColor; border-bottom-width: 2px;
     opacity: .75; flex: 0 0 auto;
@@ -2751,7 +2759,7 @@
   .vmrow .sname { flex: 0 1 auto; white-space: nowrap; overflow: hidden;
                   text-overflow: ellipsis; max-width: 220px; }
   .vmrow .vmstate {
-    font-family: var(--font-mono); font-size: 10px; letter-spacing: .1em;
+    font-family: var(--font-mono); font-size: 10px; letter-spacing: var(--skin-label-tracking, .1em);
     text-transform: var(--skin-label-case); font-weight: 700; color: var(--warn);
   }
   .vmrow .vmstate.ok { color: var(--ok); }
@@ -2788,11 +2796,11 @@
     border-top: 3px solid var(--accent);
   }
   .locktitle {
-    margin: 0; font: 700 22px/1 var(--font-mono); letter-spacing: .08em;
+    margin: 0; font: 700 22px/1 var(--font-mono); letter-spacing: var(--skin-label-tracking, .08em);
     color: var(--text);
   }
   .locksub {
-    margin: 9px 0 0; font: 700 10px/1 var(--font-mono); letter-spacing: .3em;
+    margin: 9px 0 0; font: 700 10px/1 var(--font-mono); letter-spacing: var(--skin-label-tracking, .3em);
     text-transform: var(--skin-label-case); color: var(--sage);
   }
   .lockmark { display: block; margin: 20px auto 0; color: var(--sage-dim); }
@@ -2810,7 +2818,7 @@
     flex: 0 0 auto; padding: 0 18px; cursor: pointer;
     border: 1px solid var(--accent); color: var(--accent);
     background: color-mix(in srgb, var(--accent) 10%, transparent);
-    font: 700 11px var(--font-mono); letter-spacing: .1em; text-transform: var(--skin-label-case);
+    font: 700 11px var(--font-mono); letter-spacing: var(--skin-label-tracking, .1em); text-transform: var(--skin-label-case);
   }
   .lockgate .loginrow button:hover {
     background: color-mix(in srgb, var(--accent) 18%, transparent);
@@ -2874,7 +2882,7 @@
     display: inline-flex; align-items: center; gap: 7px; cursor: pointer;
     background: var(--granite); border: 1px solid var(--hairline);
     color: var(--sage); font: 700 10px/1 var(--font-mono);
-    letter-spacing: .14em; text-transform: var(--skin-label-case);
+    letter-spacing: var(--skin-label-tracking, .14em); text-transform: var(--skin-label-case);
   }
   .card .callended:hover { background: var(--granite); color: var(--alpenglow);
                            border-color: var(--edge); }
@@ -2900,7 +2908,7 @@
      it disappears entirely on a narrow card: two thumbs need no caption, and
      the transcript's own label is the one that has to survive. */
   .rate .rlabel {
-    font: 700 10px/1 var(--font-mono); letter-spacing: .14em;
+    font: 700 10px/1 var(--font-mono); letter-spacing: var(--skin-label-tracking, .14em);
     text-transform: var(--skin-label-case); color: var(--sage-dim);
     white-space: nowrap; flex: 0 0 auto;
   }
@@ -3140,7 +3148,7 @@
   }
   .idleboard .bdhead {
     font-family: var(--font-mono); font-size: 11px; font-weight: 700;
-    letter-spacing: .28em; text-transform: var(--skin-label-case); color: var(--ok);
+    letter-spacing: var(--skin-label-tracking, .28em); text-transform: var(--skin-label-case); color: var(--ok);
   }
   .idleboard .bdhead.shut { color: var(--sage-dim); }
   /* The one example under the head — quiet, sentence-case, the popup's own
@@ -3303,7 +3311,7 @@
   }
   .cap:last-child { margin-bottom: 0; }
   .cap .who {
-    font-family: var(--font-mono); font-size: 10px; letter-spacing: .16em;
+    font-family: var(--font-mono); font-size: 10px; letter-spacing: var(--skin-label-tracking, .16em);
     text-transform: var(--skin-label-case); font-weight: 700;
     white-space: nowrap; margin-right: 8px;
   }
@@ -3364,7 +3372,7 @@
      compact thing in the transcript, not the tallest. */
   .cap.sys .what {
     display: inline; color: var(--coral); font-weight: 700;
-    font-family: var(--font-mono); font-size: 10px; letter-spacing: .1em;
+    font-family: var(--font-mono); font-size: 10px; letter-spacing: var(--skin-label-tracking, .1em);
     text-transform: var(--skin-label-case);
   }
   /* THE DETAIL IS CONTENT, NOT A LABEL — so it is set like content. It was
@@ -3410,7 +3418,7 @@
   }
   .chattable thead th {
     color: var(--coral); font-family: var(--font-mono); font-size: 10px;
-    letter-spacing: .12em; text-transform: var(--skin-label-case); font-weight: 700;
+    letter-spacing: var(--skin-label-tracking, .12em); text-transform: var(--skin-label-case); font-weight: 700;
   }
   .chattable tbody td { color: var(--alpenglow); }
   .chattable tbody tr:last-child td { border-bottom: 0; }
@@ -3560,7 +3568,7 @@
      once, quietly, and the list itself is the point. */
   .askrole {
     margin-left: auto; white-space: nowrap;
-    font-family: var(--font-mono); font-size: 10px; letter-spacing: .1em;
+    font-family: var(--font-mono); font-size: 10px; letter-spacing: var(--skin-label-tracking, .1em);
     text-transform: var(--skin-label-case); font-weight: 700; color: var(--sage-dim);
     border: 1px solid var(--hairline); border-radius: 999px; padding: 2px 7px;
   }
@@ -3580,7 +3588,7 @@
      with room above it so the groups read apart. */
   .askpop-list li.askhead {
     color: var(--accent); font: 700 10px/1.3 var(--font-mono);
-    letter-spacing: .16em; text-transform: var(--skin-label-case);
+    letter-spacing: var(--skin-label-tracking, .16em); text-transform: var(--skin-label-case);
     padding: 12px 0 5px; border-bottom: 1px solid var(--line);
   }
   .askpop-list li.askhead:first-child { padding-top: 2px; }
@@ -3604,7 +3612,7 @@
   .confirmacts { display: flex; justify-content: flex-end; gap: 8px; }
   .confirmpop .confirmacts button {
     height: 34px; min-height: 0; padding: 0 14px; border-radius: 0;
-    font: 700 11px/1 var(--font-mono); letter-spacing: .1em;
+    font: 700 11px/1 var(--font-mono); letter-spacing: var(--skin-label-tracking, .1em);
   }
   .confirmpop .confirmacts button.quiet {
     background: transparent; border-color: var(--edge); color: var(--text);
@@ -3768,7 +3776,7 @@
     .track {
       max-width: 100%; text-align: left; padding-left: 0;
       margin: 5px 0 0; white-space: normal; overflow: hidden;
-      text-overflow: clip; font-size: 10px; letter-spacing: .12em;
+      text-overflow: clip; font-size: 10px; letter-spacing: var(--skin-label-tracking, .12em);
       /* ONE line, always. It was two, on the reasoning that a remix credit
          needs the room — but two lines is 18px of empty row under every
          ordinary track title, on the surface with the least room to spare,
@@ -3872,7 +3880,7 @@
   body.compact .actionrow #chatBtn:not([hidden]),
   body.compact .actionrow #vmBtn:not([hidden]) {
     flex: 1 1 auto; width: auto; min-width: 0; height: var(--control-h);
-    font-size: 11px; padding: 0 10px; letter-spacing: .05em;
+    font-size: 11px; padding: 0 10px; letter-spacing: var(--skin-label-tracking, .05em);
   }
   body.compact .actionrow #callBtn.icononly,
   body.compact .actionrow #chatBtn.icononly,
@@ -4034,7 +4042,7 @@
   .ticker.show { opacity: 1; }
   .ticker .who {
     font-family: var(--font-mono); font-size: 10px; font-weight: 700;
-    letter-spacing: .16em; text-transform: uppercase; text-align: right;
+    letter-spacing: var(--skin-label-tracking, .16em); text-transform: uppercase; text-align: right;
     color: var(--coral); white-space: nowrap;
   }
   /* Reserved on the element that HOLDS the text, not an ancestor — reserving
@@ -4252,7 +4260,7 @@
   /* IN THE BOOTH — the eyebrow over the name, so the row says whose picture
      that is before the name has been read. */
   .who-row .whocap {
-    display: block; font: 700 10px/1 var(--font-mono); letter-spacing: .16em;
+    display: block; font: 700 10px/1 var(--font-mono); letter-spacing: var(--skin-label-tracking, .16em);
     text-transform: var(--skin-label-case); color: var(--sage-dim);
     margin: 0 0 6px; white-space: nowrap; overflow: hidden;
   }
@@ -4290,7 +4298,7 @@
   }
   .stationrow .stationmeta { flex: 1; min-width: 0; display: block; }
   .stationrow .stationcap {
-    display: block; font: 700 10px/1 var(--font-mono); letter-spacing: .16em;
+    display: block; font: 700 10px/1 var(--font-mono); letter-spacing: var(--skin-label-tracking, .16em);
     text-transform: var(--skin-label-case); color: var(--sage-dim);
     margin: 0 0 4px; white-space: nowrap; overflow: hidden;
   }
@@ -4326,7 +4334,7 @@
   body.compact .stationrow .stationart,
   body.compact .stationrow .stationcap { display: none; }
   body.compact .stationrow .track {
-    font-family: var(--font-mono); font-size: 10px; letter-spacing: .14em;
+    font-family: var(--font-mono); font-size: 10px; letter-spacing: var(--skin-label-tracking, .14em);
     text-transform: var(--skin-label-case); font-weight: 700; color: var(--sage);
   }
   body.compact .card .stationrow .nplike { width: 18px; height: 16px; border: 0; }
@@ -4386,7 +4394,7 @@
     gap: 14px;
   }
   .idleboard .stagehead {
-    flex: none; font: 700 10px/1 var(--font-mono); letter-spacing: .16em;
+    flex: none; font: 700 10px/1 var(--font-mono); letter-spacing: var(--skin-label-tracking, .16em);
     text-transform: var(--skin-label-case); color: var(--cool);
     margin: 0 0 6px;
   }
@@ -4442,13 +4450,13 @@
     animation: blink 1.6s ease-in-out infinite;
   }
   .idleboard .openlab {
-    font: 700 10px/1 var(--font-mono); letter-spacing: .16em;
+    font: 700 10px/1 var(--font-mono); letter-spacing: var(--skin-label-tracking, .16em);
     text-transform: var(--skin-label-case); color: var(--amber);
     white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
   }
   .idleboard .opentil {
     margin-left: auto; flex: none; white-space: nowrap;
-    font: 700 10px/1 var(--font-mono); letter-spacing: .12em;
+    font: 700 10px/1 var(--font-mono); letter-spacing: var(--skin-label-tracking, .12em);
     text-transform: var(--skin-label-case); color: var(--sage-dim);
   }
   /* THE BOOTH'S QUESTION IN THE STAGE'S OWN VOICE — the sentence above it,
@@ -4596,7 +4604,7 @@
     display: flex; align-items: center; justify-content: center; gap: 8px;
   }
   .rig.on .meters .vol label {
-    flex: none; font: 700 10px/1 var(--font-mono); letter-spacing: .16em;
+    flex: none; font: 700 10px/1 var(--font-mono); letter-spacing: var(--skin-label-tracking, .16em);
     text-transform: var(--skin-label-case); color: var(--sage-dim); margin: 0;
   }
   /* The knob's position is the reading; the figure beside it was a third
@@ -4622,7 +4630,7 @@
      and the gap gives up half of itself. */
   .card .facebar .face {
     flex-direction: column; gap: 3px;
-    font-size: 10px; letter-spacing: .12em;
+    font-size: 10px; letter-spacing: var(--skin-label-tracking, .12em);
   }
   .card .facebar .face .facesvg { width: 15px; height: 15px; }
   /* CLIP, not hidden. The hit-box ::after reaches 7px past the cell, and
@@ -4671,7 +4679,7 @@
   .plmeta { flex: 1; min-width: 0; display: block; }
   .card .pltrack {
     font: 800 var(--hero-title, 19px)/1.1 var(--font-body);
-    letter-spacing: .03em; text-transform: var(--skin-label-case);
+    letter-spacing: var(--skin-label-tracking, .03em); text-transform: var(--skin-label-case);
     color: var(--alpenglow); margin: 0; text-align: left;
     display: -webkit-box; -webkit-box-orient: vertical;
     -webkit-line-clamp: 2; overflow: hidden;
@@ -4702,7 +4710,7 @@
      It takes the column's alignment — centred under the sleeve on a phone.
      See paintNowPlaying (design review, 2026-10-02). */
   .card .plclock {
-    margin: 7px 0 0; font: 700 10px/1 var(--font-mono); letter-spacing: .12em;
+    margin: 7px 0 0; font: 700 10px/1 var(--font-mono); letter-spacing: var(--skin-label-tracking, .12em);
     text-transform: var(--skin-label-case); color: var(--sage-dim);
   }
   .card .plclock[hidden] { display: none; }
@@ -4714,7 +4722,7 @@
     justify-content: flex-start;
   }
   .card .pltags .pill {
-    font: 700 10px/1 var(--font-mono); letter-spacing: .06em;
+    font: 700 10px/1 var(--font-mono); letter-spacing: var(--skin-label-tracking, .06em);
     text-transform: var(--skin-label-case); color: var(--amber);
     border: 1px solid var(--edge); background: transparent;
     padding: 4px 5px; height: auto; border-radius: 0;
@@ -4761,7 +4769,7 @@
   }
   .plscroll > .plpanel:not(.plqueue) .plpanelhead {
     flex: none; display: flex; align-items: center; gap: 8px;
-    font: 700 11px/1 var(--font-mono); letter-spacing: .16em;
+    font: 700 11px/1 var(--font-mono); letter-spacing: var(--skin-label-tracking, .16em);
     text-transform: var(--skin-label-case); color: var(--coral);
     margin: 0; padding: 0; border: 0; background: none;
   }
@@ -4771,7 +4779,7 @@
   .plscroll > .plpanel:not(.plqueue) .plpanelmeta {
     margin-left: auto; flex: 0 1 auto; min-width: 0; white-space: nowrap;
     overflow: hidden; text-overflow: ellipsis;
-    font: 700 10px/1 var(--font-mono); letter-spacing: .12em;
+    font: 700 10px/1 var(--font-mono); letter-spacing: var(--skin-label-tracking, .12em);
     text-transform: var(--skin-label-case); color: var(--alpenglow);
   }
   /* The DJ's line, centred in what is left — clamped to three, so a long
@@ -4805,7 +4813,7 @@
     flex: 1 1 0; min-width: 0; height: var(--seg-h); padding: 0 6px; margin: 0;
     background: none; border: 0;
     border-radius: 0; box-shadow: none; color: var(--sage-dim);
-    font: 700 10px/1 var(--font-mono); letter-spacing: .12em;
+    font: 700 10px/1 var(--font-mono); letter-spacing: var(--skin-label-tracking, .12em);
     text-transform: var(--skin-label-case);
     display: inline-flex; align-items: center; justify-content: center;
     gap: 6px; white-space: nowrap;
@@ -4822,7 +4830,7 @@
      the labels and the type size stay. */
   .card .pltabs:has(> .pltab:not([hidden]) ~ .pltab:not([hidden])
                     ~ .pltab:not([hidden]) ~ .pltab:not([hidden])) .pltab {
-    letter-spacing: .04em; padding: 0 2px; gap: 3px;
+    letter-spacing: var(--skin-label-tracking, .04em); padding: 0 2px; gap: 3px;
   }
   .card .pltabs .pltab.on {
     background: var(--pick-live);
@@ -4842,7 +4850,7 @@
   /* The count beside a tab's label: a bare figure in the label's own quiet
      ink, the lit tab's coral when it is the face being read, and gone —
      gap and all — when there is nothing to count. */
-  .card .pltabs .pltab .plcount { color: var(--sage); font-weight: 500; letter-spacing: .04em; }
+  .card .pltabs .pltab .plcount { color: var(--sage); font-weight: 500; letter-spacing: var(--skin-label-tracking, .04em); }
   .card .pltabs .pltab.on .plcount { color: inherit; }
   .card .pltabs .pltab .plcount:empty { display: none; }
   /* THE ONE SCROLLING REGION on this face. */
@@ -4883,7 +4891,7 @@
   .plqgroup .plpanelbody .plnote:first-child { margin-top: 9px; }
   .plqgroup .plpanelbody .plnote .plnotewho {
     display: block; margin-bottom: 1px;
-    font: 700 10px/1.4 var(--font-mono); letter-spacing: .14em;
+    font: 700 10px/1.4 var(--font-mono); letter-spacing: var(--skin-label-tracking, .14em);
     text-transform: uppercase; color: var(--coral);
   }
   .plqgroup .plpanelbody .plnone { padding: 9px 0; }
@@ -5046,7 +5054,7 @@
   .gdscroll > .gdsection {
     order: 2; padding: 16px 0 0; margin: 0;
     border-top: 1px solid var(--edge);
-    font: 700 10px/1 var(--font-mono); letter-spacing: .16em;
+    font: 700 10px/1 var(--font-mono); letter-spacing: var(--skin-label-tracking, .16em);
     text-transform: var(--skin-label-case); color: var(--coral);
   }
   .gdscroll > .gdtodayhead { order: 3; }
@@ -5056,7 +5064,7 @@
   .gdscroll > .gdgrid { order: 7; }
   .gdscroll > .gdempty { order: 8; }
   .gdtodaycap {
-    flex: none; font: 700 10px/1 var(--font-mono); letter-spacing: .16em;
+    flex: none; font: 700 10px/1 var(--font-mono); letter-spacing: var(--skin-label-tracking, .16em);
     text-transform: var(--skin-label-case); color: var(--alpenglow);
   }
   /* The listing. One row per show, time column first, the tone spine, then
@@ -5081,12 +5089,12 @@
   }
   .card .gdwhen { flex: none; width: 62px; display: block; padding-top: 1px; }
   .card .gdwhen .gdwhent {
-    display: block; font: 700 11px/1.2 var(--font-mono); letter-spacing: .04em;
+    display: block; font: 700 11px/1.2 var(--font-mono); letter-spacing: var(--skin-label-tracking, .04em);
     color: var(--sage); font-variant-numeric: tabular-nums;
   }
   .card .gdrow.live .gdwhen .gdwhent { color: var(--coral); }
   .card .gdwhen .gdwhend {
-    display: block; font: 10px/1.2 var(--font-mono); letter-spacing: .06em;
+    display: block; font: 10px/1.2 var(--font-mono); letter-spacing: var(--skin-label-tracking, .06em);
     color: var(--sage-dim); margin-top: 3px;
   }
   .card .gdspine { flex: none; width: 2px; display: block; }
@@ -5095,7 +5103,7 @@
     display: flex; align-items: baseline; gap: 8px; min-width: 0;
   }
   .card .gdrowname {
-    font: 700 13px/1.2 var(--font-mono); letter-spacing: .04em;
+    font: 700 13px/1.2 var(--font-mono); letter-spacing: var(--skin-label-tracking, .04em);
     text-transform: var(--skin-label-case); color: var(--alpenglow);
     white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
   }
@@ -5105,7 +5113,7 @@
     gap: 7px;
   }
   .card .gdflag {
-    font: 700 10px/1 var(--font-mono); letter-spacing: .1em;
+    font: 700 10px/1 var(--font-mono); letter-spacing: var(--skin-label-tracking, .1em);
     text-transform: var(--skin-label-case); color: var(--amber);
     white-space: nowrap;
   }
@@ -5120,7 +5128,7 @@
     flex: none; height: 24px; min-height: 0; margin: 0; padding: 0 8px;
     background: transparent; border: 1px solid var(--coral);
     border-radius: 0; color: var(--coral); cursor: pointer;
-    font: 700 10px/1 var(--font-mono); letter-spacing: .1em;
+    font: 700 10px/1 var(--font-mono); letter-spacing: var(--skin-label-tracking, .1em);
     text-transform: var(--skin-label-case); white-space: nowrap;
     display: inline-flex; align-items: center; justify-content: center;
   }
@@ -5194,7 +5202,7 @@
     border: 1px solid color-mix(in srgb, var(--coral) 40%, var(--edge));
     border-left: 2px solid var(--coral);
     color: var(--coral); font: 700 10px/1 var(--font-mono);
-    letter-spacing: .16em; text-transform: var(--skin-label-case);
+    letter-spacing: var(--skin-label-tracking, .16em); text-transform: var(--skin-label-case);
     display: flex; align-items: center; gap: 8px; width: 100%;
   }
   .card .gdshelf .gdshelfcap:hover {
@@ -5223,12 +5231,12 @@
   }
   .card .gdherotop { display: flex; align-items: center; gap: 8px; flex: none; }
   .card .gdherolab {
-    font: 700 10px/1 var(--font-mono); letter-spacing: .16em;
+    font: 700 10px/1 var(--font-mono); letter-spacing: var(--skin-label-tracking, .16em);
     text-transform: var(--skin-label-case); color: var(--coral);
   }
   .card .gdheronext {
     margin-left: auto; flex: none; white-space: nowrap;
-    font: 700 10px/1 var(--font-mono); letter-spacing: .06em; color: var(--amber);
+    font: 700 10px/1 var(--font-mono); letter-spacing: var(--skin-label-tracking, .06em); color: var(--amber);
   }
   /* The host's circle beside the show's name — the same picture the row's
      own body carries, at the size the hero can afford. */
@@ -5259,7 +5267,7 @@
   }
   .card .gdheronames { flex: 1; min-width: 0; display: block; }
   .card .gdheroname {
-    font: 700 19px/1.15 var(--font-mono); letter-spacing: .03em;
+    font: 700 19px/1.15 var(--font-mono); letter-spacing: var(--skin-label-tracking, .03em);
     text-transform: var(--skin-label-case); color: var(--alpenglow);
     margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
   }
@@ -5325,7 +5333,7 @@
   }
   .card .gdherofold:hover { color: var(--alpenglow); }
   .card .gdheroweek {
-    display: block; font: 10px/1.3 var(--font-mono); letter-spacing: .08em;
+    display: block; font: 10px/1.3 var(--font-mono); letter-spacing: var(--skin-label-tracking, .08em);
     color: var(--sage-dim);
     white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
   }
@@ -5460,7 +5468,7 @@
          operator's rule (2026-11-28): smaller type that fits beats bigger
          type that wraps. The two-line clamp stays as the fallback for a name
          that is long even at this size. */
-      text-align: left; font-size: 10px; letter-spacing: .1em; margin: 3px 0 0;
+      text-align: left; font-size: 10px; letter-spacing: var(--skin-label-tracking, .1em); margin: 3px 0 0;
     }
     body:not(.compact) .card:not([data-mode="chat"]) .who-row .tagline {
       margin: 3px 0 0;
@@ -5720,7 +5728,7 @@
       /* 10, not the handoff's 9: the card has a type scale and the rail's
          word is not exempt from it — 10 is the floor every other micro-label
          on the card already uses. */
-      font-size: 10px; letter-spacing: .14em;
+      font-size: 10px; letter-spacing: var(--skin-label-tracking, .14em);
     }
     body:not(.compact):not(.panelpage) .card.faces .facebar .face + .face {
       box-shadow: inset 0 1px 0 var(--edge);

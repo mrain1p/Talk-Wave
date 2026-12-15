@@ -153,6 +153,30 @@ Apply with `root.style.setProperty(name, value)` for each key. Unknown keys igno
 missing keys fall through to the defaults. That is the whole implementation — no mode
 flag, no stylesheet swap, no reload.
 
+### Label case and tracking
+
+A host whose own labels are in sentence case can turn the card's capitals off. These are
+form tokens from `style.css`'s `:root` (the same vocabulary the skins speak), and a host
+sends them in the same token map as the colours — `swtv:theme`, or `setCallinTheme` from
+`embed.js`:
+
+| Token | Default | What it does |
+|---|---|---|
+| `--skin-label-case` | `uppercase` | `text-transform` of every label, chip, switch and button. `none` shows them as written: "Private", "On air", "Station live" |
+| `--skin-label-tracking` | *unset* | `letter-spacing` of the same labels. Unset, each label keeps its own shipped spacing (.03em–.3em); any value (`0`, `.02em`) replaces all of them |
+| `--skin-radius`, `--skin-radius-ctl` | `16px`, `0` | The card's corner, and every control's |
+
+```js
+el.setCallinTheme({
+  "--font-mono": "Inter, system-ui, sans-serif",
+  "--skin-label-case": "none",
+  "--skin-label-tracking": "0",
+});
+```
+
+Labels are therefore **written in normal case** in `index.html` and `call.js` and drawn in
+capitals by the token. Do not type a label in capitals: no token can undo that.
+
 Derive, never invent: if you need a tint, use `color-mix(in srgb, var(--coral) 12%,
 transparent)` rather than a new hex. A hardcoded colour is a bug in station mode.
 
@@ -176,7 +200,9 @@ from `token_server`; do not reintroduce the CDN.
 - **Separate with hairlines, not with cards.** `1px solid var(--hairline)`, or
   `1px dashed var(--hairline)` between stacked bands.
 - **Micro-type spec** — every label, button and timer: `var(--font-mono)`, 9.5–11px, 700,
-  `letter-spacing: 0.16em`, `text-transform: uppercase`.
+  `letter-spacing: var(--skin-label-tracking, 0.16em)`,
+  `text-transform: var(--skin-label-case)` — never the literal values, or a host cannot
+  reach them.
 - **Prose spec** — transcript, status sentences, names: `var(--font-body)`, 13.5px,
   `line-height: 1.5`, sentence case.
 - **Numbers** that tick get `font-variant-numeric: tabular-nums` so they don't jitter.
