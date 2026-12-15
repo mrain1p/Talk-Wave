@@ -6452,3 +6452,16 @@ select option, select optgroup {
 @media (prefers-color-scheme: light) {
   :root:not([data-theme="dark"]) select { color-scheme: light; }
 }
+
+/* THE COMPACT CARD'S SONG LINE GETS A ROW OF ITS OWN. The identity row held
+   74px for 29px of name and show, so 22px of air sat above and below them,
+   while the song line was squeezed into 4px between that row's hairline and
+   the route switch, in 10px type (home.yosemite.my, 2026-12-15: "weird
+   spacing and formatting on the song/artist line"). The identity row gives
+   up 12px; the song line takes it as a real row, padded and ruled off like
+   the rows around it, in readable sentence-weight type. Net +8px, which the
+   line box absorbs: the card still asks for 400. */
+body.compact { --ident-h: 62px; }
+body.compact .stationmeta .trackrow { padding: 9px 0 4px; gap: 8px; }
+body.compact .stationmeta .track { font-size: 12px; font-weight: 500; letter-spacing: 0; text-transform: none; color: var(--text); opacity: .85; }
+body.compact .card.routed[data-mode="idle"] .routeswitch { margin-top: 10px; }
