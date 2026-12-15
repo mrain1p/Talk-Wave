@@ -164,7 +164,7 @@ sends them in the same token map as the colours — `swtv:theme`, or `setCallinT
 |---|---|---|
 | `--skin-label-case` | `uppercase` | `text-transform` of every label, chip, switch and button. `none` shows them as written: "Private", "On air", "Station live" |
 | `--skin-label-tracking` | *unset* | `letter-spacing` of the same labels. Unset, each label keeps its own shipped spacing (.03em–.3em); any value (`0`, `.02em`) replaces all of them |
-| `--skin-radius`, `--skin-radius-ctl` | `16px`, `0` | The card's corner, and every control's |
+| `--skin-radius`, `--skin-radius-ctl` | `16px`, `0` | The card's corner, and every control's: buttons, inputs, chips, the route switch, the Vol and level boxes, the line box. An embedded card is square at its own edge, and the host's frame gives it its corner |
 
 ```js
 el.setCallinTheme({

@@ -128,6 +128,7 @@ from tests.test_widget import (
     TestAssetVersioning,
     TestASkinCannotReachPastItsTokens,
     TestALabelsCaseAndTrackingAreTheHostsToSet,
+    TestTheNarrowEmbedInCallHoldsItsColumn,
     TestASkinCannotLoseTheStateChannel,
     TestTheCornerControlsAreAllOneSize,
     TestWhoYouAreTalkingToDoesNotChangeUnderYou,

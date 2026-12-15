@@ -3542,6 +3542,49 @@ class TestALabelsCaseAndTrackingAreTheHostsToSet(unittest.TestCase):
         self.assertNotIn("'PRIVATE'", self.js)
 
 
+class TestTheNarrowEmbedInCallHoldsItsColumn(unittest.TestCase):
+    """home.yosemite.my embeds the card at ~315px with Inter and a 10px
+    control radius (2026-12-15). Mid-call the state chip read "Reaching the
+    …", "Hold to talk" ran past the column the boxes above and Hang up below
+    kept, and the Vol box, the meter box and the chips stayed square while
+    the buttons took the host's radius."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.css = (REPO / "web-widget" / "style.css").read_text(encoding="utf-8")
+
+    def _rule(self, selector):
+        return self.css.split("\n  " + selector + " {")[1].split("}")[0]
+
+    def test_the_talk_row_keeps_the_bands_side_padding(self):
+        # The dock bleeds with a negative margin and pays it back as side
+        # padding; a `padding:` shorthand on an embed row zeroes that.
+        self.assertNotIn("body.compact .talkrow { padding: 5px 0 0; }", self.css)
+        self.assertIn("body.compact .talkrow { padding-top: 5px; padding-bottom: 0; }",
+                      self.css)
+
+    def test_the_state_chips_take_a_second_row_before_truncating(self):
+        chips = self._rule(".nprail .chips")
+        self.assertIn("flex-wrap: wrap", chips)
+        self.assertNotIn("flex-wrap: nowrap", chips)
+        rail = self._rule(".nprail")
+        self.assertIn("min-height: 30px", rail)
+        self.assertNotRegex(rail, r"(?<!-)height: 30px")
+
+    def test_every_in_call_box_takes_the_control_radius(self):
+        for selector in (".pill", ".routeswitch", ".duplex",
+                         ".rig.on .meters .vol", ".chatrow input",
+                         ".guestgate input"):
+            self.assertIn("border-radius: var(--skin-radius-ctl)",
+                          self._rule(selector), selector)
+
+    def test_no_label_is_capitalised_past_the_token(self):
+        # .skinword is the skin's own drawn word, artwork rather than a label.
+        css = re.sub(r"/\*.*?\*/", "", self.css, flags=re.S)
+        css = re.sub(r"\.skinword \{.*?\}", "", css, flags=re.S)
+        self.assertNotIn("text-transform: uppercase", css)
+
+
 class TestEverySkinOfferedActuallyExists(unittest.TestCase):
     """The offer and the stylesheet, in both directions.
 

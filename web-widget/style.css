@@ -398,7 +398,14 @@
      and the rules that used to referee the identity row are gone with them. */
   .nprail .chips {
     display: flex; align-items: center; justify-content: flex-end;
-    gap: 6px; flex-wrap: nowrap; margin-left: auto;
+    gap: 6px; margin-left: auto;
+    /* TWO ROWS BEFORE A TRUNCATION. One row when the chips fit — always on
+       the full card — and when they do not, the last chip drops to a second
+       row instead of "Reaching the …" ellipsising beside it (a host's Inter
+       at ~315px in home.yosemite.my's player column, 2026-12-15). Wrapping is
+       decided on each chip's full width, so the state chip only ever
+       shrinks when it is alone on a row narrower than itself. */
+    flex-wrap: wrap; row-gap: 4px;
     /* SHRINKABLE, and allowed to reach zero. It was flex:0 0 auto, so three
        chips at their content width pushed 169px past the card's right edge on
        a phone — measured, and visible in the operator's screenshot as text
@@ -551,7 +558,10 @@
   }
   .nprail {
     flex: none; display: flex; align-items: center; gap: 10px;
-    height: 30px; padding: 0 2px;
+    /* A floor, not a height: one row of chips (22px) sits in the same 30px
+       it always did, and a wrapped second row grows the band — the line box
+       below is the card's one elastic band, so the card still does not. */
+    min-height: 30px; padding: 3px 2px;
     border-bottom: 1px solid var(--hairline); position: relative;
     /* The band clips its own contents. Everything inside is one line and
        already fades or truncates, but a rail that can push past the card's
@@ -2179,7 +2189,7 @@
      state, the border stays --hairline-weight. */
   .pill {
     display: inline-flex; align-items: center; gap: 6px; height: var(--chip-h);
-    padding: 0 7px; border-radius: 0; min-width: 0;
+    padding: 0 7px; border-radius: var(--skin-radius-ctl); min-width: 0;
     background: transparent; border: 1px solid var(--hairline); color: var(--sage-dim);
     font: 700 10px/1 var(--font-mono); letter-spacing: var(--skin-label-tracking, .1em); text-transform: var(--skin-label-case);
     transition: color .2s, border-color .2s;
@@ -2239,7 +2249,7 @@
     height: 28px; display: flex; align-items: stretch; padding: 2px;
     margin: 12px auto -14px; width: max-content; position: relative;
     background: var(--granite); border: 1px solid var(--line2);
-    white-space: nowrap; z-index: 3; border-radius: 0; flex: none;
+    white-space: nowrap; z-index: 3; border-radius: var(--skin-radius-ctl); flex: none;
     /* Its own opt-in: .rig reserves every band invisible — the trap that
        has now caught two of this feature's elements. */
     visibility: visible;
@@ -2257,7 +2267,10 @@
        neither selection nor wording moves a pixel. */
     min-width: 88px;
     height: auto; min-height: 0; margin: 0;
-    background: transparent; border: 0; border-radius: 0; box-shadow: none;
+    /* Inside the switch's 2px padding and 1px edge, so the lit cell's
+       corner runs parallel to the switch's own. */
+    background: transparent; border: 0; box-shadow: none;
+    border-radius: max(0px, calc(var(--skin-radius-ctl) - 3px));
     cursor: pointer; text-transform: var(--skin-label-case);
     font: 700 10px/1 var(--font-mono);
     letter-spacing: var(--skin-label-tracking, .14em); color: var(--sage-dim);
@@ -2412,7 +2425,7 @@
      caller's own meter with nothing to change. */
   .duplex {
     display: flex; align-items: center; gap: 10px; flex: 1; min-width: 0;
-    padding: 5px 8px; border: 1px solid var(--hairline);
+    padding: 5px 8px; border: 1px solid var(--hairline); border-radius: var(--skin-radius-ctl);
   }
   /* The labels are bare again — the box is round the whole block above. */
   .duplex .mlabel {
@@ -2646,6 +2659,7 @@
     font: 700 10px/1 var(--font-mono); letter-spacing: var(--skin-label-tracking, .1em);
     text-transform: var(--skin-label-case); padding: 3px 6px;
     border: 1px solid currentColor; border-bottom-width: 2px;
+    border-radius: max(0px, calc(var(--skin-radius-ctl) / 2));
     opacity: .75; flex: 0 0 auto;
   }
   /* A phone advertising a key it does not have reads as broken. */
@@ -2686,7 +2700,7 @@
   /* --- microphone help, and the guest code door -------------------------- */
   .michelp { margin: var(--band-gap) 0 0; font-size: 12px; line-height: 1.45;
              color: var(--amber); border: 1px solid var(--amber);
-             border-radius: 0; padding: 10px 12px; }
+             border-radius: var(--skin-radius-ctl); padding: 10px 12px; }
   .michelp a { color: inherit; font-weight: 600; }
   .michelp .alt { display: block; margin-top: 4px; font-size: 11px;
                   color: var(--sage-dim); }
@@ -2733,7 +2747,7 @@
      long prompt fits without shrinking what the caller actually types. */
   .guestgate input {
     flex: 1 1 140px; min-width: 0;
-    height: var(--control-h); padding: 0 10px; border-radius: 0;
+    height: var(--control-h); padding: 0 10px; border-radius: var(--skin-radius-ctl);
     font: 12px var(--font-body);
     border: 1px solid var(--hairline); background: var(--granite-hi);
     color: var(--alpenglow);
@@ -3356,7 +3370,7 @@
   .cap.sys {
     background: var(--pick-live);
     border: 1px solid color-mix(in srgb, var(--coral) 35%, transparent);
-    border-radius: 0;
+    border-radius: var(--skin-radius-ctl);
     padding: 8px 10px; margin: 9px 0;
     /* display here, not inherited: .cap stopped being a grid when the
        speech labels went inline, and this card's icon column still is one. */
@@ -3472,7 +3486,7 @@
   .chatrow input {
     order: 1; flex: 1 1 100%; min-width: 0; height: var(--control-h);
     background: var(--granite-hi); color: var(--alpenglow);
-    border: 1px solid var(--hairline); border-radius: 0;
+    border: 1px solid var(--hairline); border-radius: var(--skin-radius-ctl);
     padding: 0 12px; font-family: var(--font-body); font-size: 14px;
   }
   .chatrow input::placeholder { color: var(--sage-dim); }
@@ -3979,7 +3993,11 @@
      card's inset (operator's embed on the station page, 2026-10-02). */
   body.compact .meters { padding-top: 5px; padding-bottom: 0; }
   body.compact .bars { height: 14px; }
-  body.compact .talkrow { padding: 5px 0 0; }
+  /* Same fix as the meters above, one row down: the shorthand zeroed the
+     band's side padding, so the push-to-talk bar ran the full bleed while
+     the boxes above it and Hang up below kept the card's inset ("Hold to
+     talk" overhanging the column on home.yosemite.my, 2026-12-15). */
+  body.compact .talkrow { padding-top: 5px; padding-bottom: 0; }
   /* IDLE, AN EMBED HAS NO METER ROW. On the full card the empty trough
      reads as a booth; in a host page's column it was a band of dashes
      between the stage and the doors (design pass, 2026-10-02). The talk
@@ -4050,7 +4068,7 @@
   .ticker.show { opacity: 1; }
   .ticker .who {
     font-family: var(--font-mono); font-size: 10px; font-weight: 700;
-    letter-spacing: var(--skin-label-tracking, .16em); text-transform: uppercase; text-align: right;
+    letter-spacing: var(--skin-label-tracking, .16em); text-transform: var(--skin-label-case); text-align: right;
     color: var(--coral); white-space: nowrap;
   }
   /* Reserved on the element that HOLDS the text, not an ancestor — reserving
@@ -4608,7 +4626,7 @@
   .rig.on .meters .vol {
     flex: 0 1 42%; min-width: 0; max-width: none;
     height: calc(var(--control-h) - 8px); padding: 0 10px;
-    background: var(--pine); border: 1px solid var(--hairline);
+    background: var(--pine); border: 1px solid var(--hairline); border-radius: var(--skin-radius-ctl);
     display: flex; align-items: center; justify-content: center; gap: 8px;
   }
   .rig.on .meters .vol label {
@@ -4900,7 +4918,7 @@
   .plqgroup .plpanelbody .plnote .plnotewho {
     display: block; margin-bottom: 1px;
     font: 700 10px/1.4 var(--font-mono); letter-spacing: var(--skin-label-tracking, .14em);
-    text-transform: uppercase; color: var(--coral);
+    text-transform: var(--skin-label-case); color: var(--coral);
   }
   .plqgroup .plpanelbody .plnone { padding: 9px 0; }
   /* The player's dock: the strip, the request row, the transport. */
