@@ -133,7 +133,10 @@ jobs:
         with:
           python-version: "3.12"
           cache: pip
-      - run: pip install -r agent-worker/requirements.txt -c agent-worker/constraints.txt playwright
+      # Pinned like ruff: an unpinned Playwright brought a new Chromium on whatever day it
+      # released, so the browser check could go red, or quietly measure something else, with no
+      # change of ours (and it ran 1.66 here while contributors' machines had 1.62).
+      - run: pip install -r agent-worker/requirements.txt -c agent-worker/constraints.txt playwright==1.66.0
       - run: python -m playwright install --with-deps chromium
       - name: Widget check (headless browser)
         env:

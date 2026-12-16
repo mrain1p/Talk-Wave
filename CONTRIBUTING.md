@@ -22,7 +22,7 @@
 
 ```bash
 python -m venv .venv
-.venv/Scripts/pip install -r agent-worker/requirements.txt -c agent-worker/constraints.txt playwright ruff   # bin/ instead of Scripts/ off Windows
+.venv/Scripts/pip install -r agent-worker/requirements.txt -c agent-worker/constraints.txt playwright==1.66.0 ruff==0.16.5   # bin/ instead of Scripts/ off Windows
 .venv/Scripts/python -m playwright install chromium
 ```
 

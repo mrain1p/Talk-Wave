@@ -175,9 +175,21 @@ class TestTheWorkflowStillGatesTheImage(unittest.TestCase):
 
     def test_the_gates_are_the_ones_the_commit_hook_runs(self):
         self.assertRegex(self.test, r"pip install ruff==\d+\.\d+\.\d+")
+        # The browser check's tool is pinned too: it brings its own Chromium, so a release of
+        # it is a change to what the check measures.
+        self.assertRegex(self.widget, r"constraints\.txt playwright==\d+\.\d+\.\d+\n")
         self.assertIn("ruff check agent-worker tools", self.test)
         self.assertIn("python run_tests.py", self.test)
         self.assertIn("python tools/widget_check.py", self.widget)
+
+    def test_the_contributor_guide_installs_the_versions_ci_runs(self):
+        import re
+
+        guide = (REPO / "CONTRIBUTING.md").read_text(encoding="utf-8")
+        for tool, body in (("ruff", self.test), ("playwright", self.widget)):
+            with self.subTest(tool=tool):
+                pin = re.search(rf"{tool}==(\d+\.\d+\.\d+)", body).group(1)
+                self.assertIn(f"{tool}=={pin}", guide)
 
     def test_a_merge_to_main_meets_the_release_check(self):
         self.assertIn("tools/release_check.py --base", self.test)

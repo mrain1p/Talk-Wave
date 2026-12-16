@@ -312,7 +312,9 @@ class TestAContributorIsToldWhatIsTrue(unittest.TestCase):
         # No version archaeology, and nothing that could be a real deployment's address.
         import re
 
-        self.assertIsNone(re.search(r"\b[01]\.\d+\.\d+\b", self.page.replace("192.168.1.10", "")))
+        # A tool pin (ruff==0.16.5) is a fact about the setup, not Talk Wave archaeology.
+        prose = re.sub(r"\w==\d+\.\d+\.\d+", "", self.page.replace("192.168.1.10", ""))
+        self.assertIsNone(re.search(r"\b[01]\.\d+\.\d+\b", prose))
         hosts = set(re.findall(r"\b(?:\d{1,3}\.){3}\d{1,3}\b", self.page))
         self.assertEqual(hosts, {"192.168.1.10"})
 
