@@ -317,3 +317,46 @@ class TestTheBuildDoesNotLeanOnTheRunnersDockerHubLogin(unittest.TestCase):
         wf = (REPO / ".github" / "workflows" / "docker.yml").read_text(encoding="utf-8")
         job = wf.split("  build-and-push:", 1)[1]
         self.assertLess(job.index("run: docker logout"), job.index("docker/setup-buildx-action@"))
+
+
+class TestTheStationContractNamesOnlyWhatWeRead(unittest.TestCase):
+    """tools/station_contract.py checks a running station against the fields Talk Wave reads.
+    It runs against the network, so the suite cannot run it; it can keep its list honest: only
+    real read methods, only fields some code actually reads, nothing that writes."""
+
+    @classmethod
+    def setUpClass(cls):
+        spec = importlib.util.spec_from_file_location(
+            "station_contract", REPO / "tools" / "station_contract.py")
+        cls.tool = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(cls.tool)
+        cls.code = "\n".join(
+            p.read_text(encoding="utf-8") for p in (REPO / "agent-worker").rglob("*.py")
+            if "tests" not in p.parts and ".venv" not in p.parts)
+
+    def test_every_method_is_a_read_on_the_real_client(self):
+        import inspect
+
+        import station
+
+        for name in list(self.tool.CONTRACT) + list(self.tool.MUST_ANSWER):
+            with self.subTest(method=name):
+                fn = getattr(station.StationClient, name, None)
+                self.assertIsNotNone(fn, "the contract names a read the client does not have")
+                src = inspect.getsource(fn)
+                self.assertNotRegex(src, r"\.(post|put|patch|delete)\(|_post\(|_write\(",
+                                    "the contract must never call a write")
+
+    def test_every_field_is_one_talk_wave_reads(self):
+        for method, paths in self.tool.CONTRACT.items():
+            for path in paths:
+                leaf = [p for p in path.split(".") if p != "[]"][-1]
+                with self.subTest(field=f"{method}: {path}"):
+                    self.assertRegex(self.code, rf"[\"']{re.escape(leaf)}[\"']",
+                                     "a contract field nothing in agent-worker reads")
+
+    def test_a_missing_field_is_told_from_an_empty_list(self):
+        look = self.tool.lookup
+        self.assertIs(look({"a": {}}, "a.b"), self.tool.MISSING)
+        self.assertIsNone(look({"a": []}, "a.[].b"))
+        self.assertEqual(look({"a": [{"b": 1}]}, "a.[].b"), 1)
