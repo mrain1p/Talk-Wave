@@ -153,6 +153,16 @@ async def _relay(ws: web.WebSocketResponse, chat, make_coro) -> None:
         finally:
             if not task.done():
                 task.cancel()
+                # Wait for the cancel to LAND, briefly. A turn cut off inside
+                # a tool writes that tool's line into the record on its way
+                # out (ChatSession._run_tool), and _run_turn reads what was
+                # interrupted to choose what to tell the caller. Unawaited,
+                # both happened after the caller had already been answered.
+                await asyncio.wait([task], timeout=1.0)
+
+
+SLOW_STATION = ("The station is being slow to answer, so that may still have gone "
+                "through. Give it a moment before asking again.")
 
 
 async def _run_turn(ws: web.WebSocketResponse, chat, make_coro, cfg: dict) -> None:
@@ -167,11 +177,20 @@ async def _run_turn(ws: web.WebSocketResponse, chat, make_coro, cfg: dict) -> No
         else:
             await _relay(ws, chat, make_coro)
     except asyncio.TimeoutError:
-        log.warning("chat %s turn timed out after %ss", chat.id, timeout)
+        # WHICH kind of slow. The reply timeout and a station write's own
+        # timeout are both 45s by default, so on a stalled station this fires
+        # first, mid-POST: the station may well have queued, skipped or pinned.
+        # "Give me another go" then sent the same thing twice, and the first
+        # one left no line anywhere (review, 2026-12-16). A model that is
+        # merely slow keeps the old sentence.
+        cut, chat.cut_off = getattr(chat, "cut_off", ""), ""
+        log.warning("chat %s turn timed out after %ss%s", chat.id, timeout,
+                    f" inside {cut}" if cut else "")
         await ws.send_json(
             {"type": "done",
-             "text": "Still digging for that one — give me another go in a "
-                     "moment?"})
+             "text": (SLOW_STATION if cut else
+                      "Still digging for that one — give me another go in a "
+                      "moment?")})
 
 
 async def _run_noted_turn(ws: web.WebSocketResponse, chat, text: str,

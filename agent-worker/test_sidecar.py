@@ -758,3 +758,20 @@ from tests.test_release_path import (  # noqa: F401
     TestTheWorkflowStillGatesTheImage,
     TestTheShippedComposeRunsOneImageTwice,
 )
+from tests.test_unreadable_stores import (  # noqa: F401
+    TestAnUnreadableStoreIsNotWrittenOver,
+    TestASaveCannotWipeWhatItCouldNotRead,
+    TestTheSmallerStoresAreGuardedToo,
+)
+from tests.test_voicemail import (  # noqa: F401
+    TestASoundbiteIsSentOnce,
+)
+from tests.test_cut_short import (  # noqa: F401
+    TestACallNobodyAnsweredStillLeavesARecord,
+    TestATextTurnCutOffMidActionSaysSo,
+    TestABodyThatIsNotAnObjectIsNotACrash,
+    TestAStationAnswerThatIsNotAnObjectIsAnEmptyRead,
+)
+from tests.test_settings import (  # noqa: F401
+    TestTheWebPortHasOneDocumentedName,
+)

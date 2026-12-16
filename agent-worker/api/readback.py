@@ -20,7 +20,7 @@ from aiohttp import web
 
 from api.auth import _write_allowed
 from api.tokens import _mint_info
-from api.wire import _cors, refused
+from api.wire import _cors, json_body, refused
 
 log = logging.getLogger("callin.token")
 
@@ -104,10 +104,7 @@ async def handle_mark_call(request: web.Request) -> web.Response:
         return refused(request)
     from call.record import mark_one
 
-    try:
-        body = await request.json()
-    except Exception:
-        body = {}
+    body = await json_body(request)
     mark = str((body or {}).get("mark") or "").strip().lower()
     if mark not in ("up", "down", ""):
         return _cors(request, web.json_response(

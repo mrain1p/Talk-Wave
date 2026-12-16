@@ -26,7 +26,7 @@ from aiohttp import web
 
 import settings as settings_store
 from api.auth import _guest_ok
-from api.wire import _caller_key, _cors
+from api.wire import _caller_key, _cors, json_body
 from log_setup import describe
 
 log = logging.getLogger("callin.token")
@@ -118,10 +118,7 @@ async def handle_player_like(request: web.Request) -> web.Response:
     refuse = _door(request, ("swipe_player", "show_track_like"))
     if refuse:
         return refuse
-    try:
-        body = await request.json()
-    except Exception:
-        body = {}
+    body = await json_body(request)
     # songId is the station's stale-tap guard: the client says which record
     # it thinks it is liking, and a track change between paint and press is
     # answered with 409 rather than the wrong song getting the heart.
@@ -235,10 +232,7 @@ async def handle_player_unlike(request: web.Request) -> web.Response:
     refuse = _tier_refusal(request, cfg, "unlike")
     if refuse:
         return refuse
-    try:
-        body = await request.json()
-    except Exception:                                          # noqa: BLE001
-        body = {}
+    body = await json_body(request)
     song = str((body or {}).get("songId") or "")
     if not song:
         # The same stale-tap honesty as the like: without the id this could
@@ -284,10 +278,7 @@ async def handle_player_command(request: web.Request) -> web.Response:
     refuse = _tier_refusal(request, cfg, "command")
     if refuse:
         return refuse
-    try:
-        body = await request.json()
-    except Exception:                                          # noqa: BLE001
-        body = {}
+    body = await json_body(request)
     text = str((body or {}).get("text") or "").strip()
     if not text:
         return _cors(request, web.json_response(
@@ -399,10 +390,7 @@ async def handle_player_request(request: web.Request) -> web.Response:
     # to any caller the phone's door lets in, and their sentence is
     # exactly the caller content the 48h log has never carried. The
     # operator sees what they typed in the row's own flash instead.
-    try:
-        body = await request.json()
-    except Exception:
-        body = {}
+    body = await json_body(request)
     text = str((body or {}).get("text") or "").strip()[:200]
     name = str((body or {}).get("name") or "").strip()[:60]
     if not text:

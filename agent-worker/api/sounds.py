@@ -17,7 +17,7 @@ import jsonstore
 import sounds as sound_assets
 from api.auth import _write_allowed
 from api.live_cache import _live_cache
-from api.wire import _cors, refused
+from api.wire import _cors, json_body, refused
 
 log = logging.getLogger("callin.token")
 
@@ -119,7 +119,8 @@ def _sound_meta() -> dict:
 
     try:
         with open(META_PATH, "r", encoding="utf-8") as f:
-            return json.load(f)
+            data = json.load(f)
+        return data if isinstance(data, dict) else {}
     except (OSError, ValueError):
         return {}
 
@@ -130,7 +131,9 @@ def _save_sound_meta(meta: dict) -> None:
     # unreadable — and silently reset — at the next restart) and it replaces
     # atomically, so a crash mid-write cannot leave half a file (review,
     # 2026-11-15).
-    jsonstore.write_atomic(META_PATH, meta, indent=2)
+    # guard: _sound_meta() answers {} for a file it could not read. See
+    # jsonstore._guard.
+    jsonstore.write_atomic(META_PATH, meta, indent=2, guard=True)
 
 
 def _wav_secs(path: Path):
@@ -176,10 +179,7 @@ async def handle_sound_meta(request: web.Request) -> web.Response:
     is what makes the shelf filterable like a soft sound pack."""
     if not _write_allowed(request):
         return refused(request)
-    try:
-        body = await request.json()
-    except Exception:
-        body = {}
+    body = await json_body(request)
     name = str((body or {}).get("name") or "")
     known = set(_uploaded_sounds()) | {e["name"] for e in sound_assets.library()}
     if name not in known:
@@ -211,7 +211,10 @@ async def handle_sound_meta(request: web.Request) -> web.Response:
             entry.pop("suggests", None)
     if not entry:
         meta.pop(name, None)
-    _save_sound_meta(meta)
+    try:
+        _save_sound_meta(meta)
+    except jsonstore.StoreUnreadable as e:
+        return _cors(request, web.json_response({"error": str(e)}, status=503))
     return _cors(request, web.json_response({"ok": True}))
 
 

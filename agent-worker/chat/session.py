@@ -35,6 +35,7 @@ import uuid
 
 import settings as settings_store
 from chat import openers
+from call import background
 from call.asks import Asks
 from call.door import Door
 from call.state import ConversationState
@@ -49,6 +50,7 @@ log = logging.getLogger("callin.chat")
 # One LLM pass may fan out into tools and come back; more than a few rounds
 # in a single message means the model is wandering, not working.
 MAX_TOOL_ROUNDS = 4
+CUT_OFF = "cut off by the reply timeout: the station may or may not have acted"
 
 # The prompt carries this many of the newest turns. A resumable chat can
 # outgrow any context window; the record keeps everything, the prompt keeps
@@ -188,6 +190,7 @@ class ChatSession:
         # ACTION, and the ball is not in their court (brain review flow lens,
         # 2026-08-31).
         self.owes_action = False
+        self.cut_off = ""       # the tool a reply timeout interrupted, if any
         # Move 3 of the conversation-engine convergence (NORTH STAR): the two
         # mouths share ONE state holder and its standing order. Chat built its
         # guards a while ago but consulted them by hand, in a shorter order
@@ -656,6 +659,11 @@ class ChatSession:
             # the idle nudge's veto lifts.
             self.owes_action = False
             return str(out), False
+        except asyncio.CancelledError:
+            # The reply timeout fired mid-tool. See api/chat._run_turn.
+            self.cut_off = call.name
+            self._note_tool(call.name, CUT_OFF, args=kwargs, failed=True)
+            raise
         except Exception as e:                                 # noqa: BLE001
             log.warning("chat %s tool %s failed: %s", self.id, call.name, e)
             self._note_tool(call.name, f"raised {type(e).__name__}: {e}",
@@ -789,9 +797,12 @@ class ChatShelf:
         if chat is None:
             return
         try:
-            asyncio.get_running_loop().create_task(chat.aclose())
+            asyncio.get_running_loop()
         except RuntimeError:
-            pass              # no loop (a test) — nothing was built either
+            return            # no loop (a test) — nothing was built either
+        # spawn, not a bare create_task: the loop holds a task only weakly, so
+        # an unreferenced close could be collected before the pool was shut.
+        background.spawn(chat.aclose())
 
     def sweep(self, cfg: dict) -> None:
         """Close what the clocks say is over: the idle timeout, the message

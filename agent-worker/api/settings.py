@@ -23,6 +23,7 @@ from api.credentials import _credentials_travel_to, _is_saved_host
 from api.hooks import _hook_state, _register_once
 from api.live_cache import _live_cache
 from api.wire import _cors, refused
+from jsonstore import StoreUnreadable
 from log_setup import describe
 from station import StationClient
 from station_config import StationConfig
@@ -84,13 +85,18 @@ async def handle_post_secrets(request: web.Request) -> web.Response:
         body = await request.json()
     except Exception:
         return _cors(request, web.json_response({"error": "invalid JSON"}, status=400))
+    if not isinstance(body, dict):
+        return _cors(request, web.json_response({"error": "bad shape"}, status=400))
 
     values = body.get("set") or {}
     clear = body.get("clear") or []
     if not isinstance(values, dict) or not isinstance(clear, list):
         return _cors(request, web.json_response({"error": "bad shape"}, status=400))
 
-    status = secrets_store.save(values, clear)
+    try:
+        status = secrets_store.save(values, clear)
+    except StoreUnreadable as e:
+        return _cors(request, web.json_response({"error": str(e)}, status=503))
     _options_cache["data"] = None  # admin creds may change voice mirroring
     # Admin credentials usually arrive through this endpoint, and webhook
     # registration needs them — try again now rather than waiting for a
@@ -121,7 +127,12 @@ async def handle_post_settings(request: web.Request) -> web.Response:
     if problem:
         return _cors(request, web.json_response({"error": problem}, status=400))
 
-    resolved = settings_store.save(patch)
+    try:
+        resolved = settings_store.save(patch)
+    except StoreUnreadable as e:
+        # The panel prints `error` as the save's verdict, which is the whole
+        # point: "nothing was saved, fix the permissions" instead of a wipe.
+        return _cors(request, web.json_response({"error": str(e)}, status=503))
     _live_cache["data"] = None
     # Changing the station URL (or the TTS URL) changes what the options
     # payload should contain — without this, re-homing the sidecar left the
@@ -153,6 +164,8 @@ async def handle_voice_effect_set(request: web.Request) -> web.Response:
         body = await request.json()
     except Exception:
         return _cors(request, web.json_response({"error": "invalid JSON"}, status=400))
+    if not isinstance(body, dict):
+        body = {}
     pid = str((body or {}).get("personaId") or "").strip()
     effect = str((body or {}).get("effect") or "").strip()
     if not pid:

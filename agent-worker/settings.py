@@ -1338,7 +1338,14 @@ def _migrate(stored: dict) -> dict:
 def _stored() -> dict:
     try:
         with open(SETTINGS_PATH, "r", encoding="utf-8") as f:
-            return _migrate(json.load(f))
+            data = json.load(f)
+        # Valid JSON that is not an object ([] or null, from a hand edit) is
+        # as unusable as a truncated file and gets the same answer. It used to
+        # raise out of _migrate — past the except below, into every load() in
+        # both processes, and it ended the hush janitor's loop for good.
+        if not isinstance(data, dict):
+            raise json.JSONDecodeError("not a JSON object", "", 0)
+        return _migrate(data)
     except FileNotFoundError:
         return {}
     except (json.JSONDecodeError, OSError) as e:
@@ -1530,7 +1537,9 @@ def save(patch: dict) -> dict:
         # 0644 (the write_atomic default): config, safe to copy or diff,
         # unlike secrets/admin-auth. On a Synology share a new file arrives
         # mode 000, so this SETS the mode rather than merely tightening it.
-        write_atomic(SETTINGS_PATH, current, indent=2, sort_keys=True)
+        # guard: _stored() answers {} for a file it could not read, and
+        # writing that back is every stored setting gone. See jsonstore._guard.
+        write_atomic(SETTINGS_PATH, current, indent=2, sort_keys=True, guard=True)
 
     log.info("settings updated: %s", ", ".join(sorted(patch)) or "(none)")
     return load()

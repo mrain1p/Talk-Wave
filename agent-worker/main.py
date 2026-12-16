@@ -36,6 +36,7 @@ from livekit.plugins import silero
 
 import secrets_store
 import settings as settings_store
+from call import unanswered
 from call.providers import effective_stt
 from call.session import CallSession
 
@@ -159,10 +160,10 @@ async def entrypoint(ctx: JobContext) -> None:
         return
 
     call = CallSession(ctx)
-    # The join rides prepare()'s station wait — neither leg needs the other,
-    # and the caller hears both as the same ringing.
-    await call.prepare(connecting=ctx.connect())
-    await call.start()      # the DJ is on the line
+    # The join rides prepare()'s station wait: the caller hears both as ringing.
+    with unanswered.noted(call):    # a call that dies here still leaves a record
+        await call.prepare(connecting=ctx.connect())
+        await call.start()      # the DJ is on the line
     await call.greet()
 
 

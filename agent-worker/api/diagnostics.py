@@ -26,7 +26,7 @@ from api.credentials import _credentials_travel_to
 from api.env import LIVEKIT_API_KEY, LIVEKIT_API_SECRET
 from api.hooks import _hook_state
 from api.stats import _listener_count
-from api.wire import _cors, refused
+from api.wire import _cors, json_body, refused
 from station import StationClient
 from station_config import StationConfig
 from tts_adapter import available_voices as tts_voice_list
@@ -219,7 +219,7 @@ async def handle_test_tts(request: web.Request) -> web.Response:
         return refused(request)
     secrets_store.apply_to_env()
 
-    body = await request.json() if request.can_read_body else {}
+    body = await json_body(request)
     cfg = settings_store.permissions_for(settings_store.load(), "admin")
     saved_tts = cfg.get("tts_base_url") or ""
     cfg.update({k: v for k, v in body.items() if v not in (None, "")})
@@ -496,7 +496,7 @@ async def handle_test_stt(request: web.Request) -> web.Response:
         return refused(request)
     secrets_store.apply_to_env()
 
-    body = await request.json() if request.can_read_body else {}
+    body = await json_body(request)
     cfg = settings_store.permissions_for(settings_store.load(), "admin")
     saved_tts = cfg.get("tts_base_url") or ""
     cfg.update({k: v for k, v in body.items() if v not in (None, "")})
@@ -618,7 +618,7 @@ async def handle_test_llm(request: web.Request) -> web.Response:
         return refused(request)
     secrets_store.apply_to_env()
 
-    body = await request.json() if request.can_read_body else {}
+    body = await json_body(request)
     cfg = settings_store.permissions_for(settings_store.load(), "admin")
     saved_llm = cfg.get("llm_base_url") or ""
     cfg.update({k: v for k, v in body.items() if v not in (None, "")})
@@ -846,7 +846,7 @@ async def handle_speed_test(request: web.Request) -> web.Response:
     import time as _time
 
     secrets_store.apply_to_env()
-    body = await request.json() if request.can_read_body else {}
+    body = await json_body(request)
     cfg = settings_store.permissions_for(settings_store.load(), "admin")
     saved_llm = cfg.get("llm_base_url") or ""
     saved_tts = cfg.get("tts_base_url") or ""
@@ -1129,7 +1129,7 @@ async def handle_test_env(request: web.Request) -> web.Response:
         return refused(request)
 
     secrets_store.apply_to_env()
-    body = await request.json() if request.can_read_body else {}
+    body = await json_body(request)
     cfg = settings_store.permissions_for(settings_store.load(), "admin")
     cfg.update({k: v for k, v in (body or {}).items() if v not in (None, "")})
 
@@ -1308,7 +1308,7 @@ async def handle_test_admin(request: web.Request) -> web.Response:
     if not _write_allowed(request):
         return refused(request)
 
-    body = await request.json() if request.can_read_body else {}
+    body = await json_body(request)
     from station_config import admin_credentials
 
     user = str((body or {}).get("subwave_admin_user") or "").strip()

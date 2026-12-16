@@ -16,6 +16,7 @@ from __future__ import annotations
 import json
 import logging
 import os
+import time
 from pathlib import Path
 from typing import Any
 
@@ -29,31 +30,102 @@ def store_path(env_var: str, default) -> Path:
     return Path(os.environ.get(env_var, default))
 
 
+class StoreUnreadable(OSError):
+    """The store is THERE and could not be read, so nothing was written over it.
+
+    An OSError on purpose: every caller that already survives a failed write
+    survives this one the same way, and none of them needs a new except clause
+    to stop a wipe."""
+
+
+def _guard(path: Path, kind: type) -> None:
+    """Refuse to replace a store this process could not have read.
+
+    Every store here is read-modify-write, and every reader answers "empty"
+    for a file it cannot read. Put together, that is a wipe: settings.json
+    arrives mode 000 on a Synology share (or a share hiccups for a second), the
+    panel paints defaults, the operator flips one switch, and save() replaces
+    every stored setting with that one key. The rename needs the DIRECTORY's
+    permission, not the file's, so it succeeded. Same shape for the API keys,
+    the premise shelf and two hundred held voicemails (review, 2026-12-16).
+
+    Two different faults, two different answers:
+
+      * it cannot be OPENED — the bytes are fine and we are not allowed at
+        them. Refuse: writing now destroys what a chmod would have given back.
+      * it opens and is not this store (not JSON, or the wrong shape) — a
+        refusal here would lock the operator out of ever saving again, over a
+        file nobody can use. So it is moved aside under a dated name, bytes
+        intact, and the write goes ahead. A zero-length file after a power cut
+        is this branch, and costs nothing.
+    """
+    try:
+        with open(path, encoding="utf-8") as f:
+            data = json.load(f)
+    except FileNotFoundError:
+        return
+    except ValueError as e:                     # JSONDecodeError, bad UTF-8
+        why = f"is not JSON ({e})"
+    except OSError as e:
+        raise StoreUnreadable(
+            f"{path.name} exists but cannot be read ({e.__class__.__name__}), so "
+            "nothing was saved over it. Fix its owner and permissions under "
+            "data/ and save again.") from e
+    else:
+        if isinstance(data, kind):
+            return
+        why = f"holds a {type(data).__name__}, not a {kind.__name__}"
+    aside = path.with_name(f"{path.name}.damaged-{time.strftime('%Y%m%d-%H%M%S')}")
+    try:
+        path.replace(aside)
+        log.warning("%s %s — kept as %s, and a fresh one is being written",
+                    path, why, aside.name)
+    except OSError as e:
+        log.warning("%s %s and could not be moved aside (%s) — replacing it",
+                    path, why, e)
+
+
 def write_atomic(path, data: Any, *, file_mode: int = 0o644,
                  dir_mode: int | None = None, indent: int | None = 1,
-                 sort_keys: bool = False, ensure_ascii: bool = True) -> None:
+                 sort_keys: bool = False, ensure_ascii: bool = True,
+                 guard: bool = False) -> None:
     """Serialise `data` to `path` as JSON, atomically and mode-set.
 
-    tmp is `<name>.tmp` alongside the target (so a `.json` store's temp is the
-    `.json.tmp` the voicemail sweep already skips); json.dump into it;
+    tmp is `<name>.<pid>.tmp` alongside the target; json.dump into it;
     best-effort chmod the parent (when dir_mode given — the mode-000 fix) then
     the tmp; then replace. chmod is best-effort on purpose: Windows ACLs don't
     map and the mode tightens, never gates.
+
+    The pid is in the temp name because data/ has more than one writer: the
+    web process and every call's own job process. On one shared `<name>.tmp`,
+    one writer's replace could move the OTHER's half-written temp into place.
+    The voicemail sweep reads `.json` files only, so any `.tmp` is invisible
+    to it either way.
+
+    `guard=True` is for a store that is read, changed and written back: see
+    `_guard`. It raises StoreUnreadable instead of writing.
     """
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.parent / (path.name + ".tmp")
-    with open(tmp, "w", encoding="utf-8") as f:
-        json.dump(data, f, indent=indent, sort_keys=sort_keys,
-                  ensure_ascii=ensure_ascii)
-    targets = ([(path.parent, dir_mode)] if dir_mode is not None else [])
-    targets.append((tmp, file_mode))
-    for target, mode in targets:
-        try:
-            os.chmod(target, mode)
-        except OSError:
-            pass
-    tmp.replace(path)
+    if guard:
+        _guard(path, type(data))
+    tmp = path.parent / f"{path.name}.{os.getpid()}.tmp"
+    try:
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(data, f, indent=indent, sort_keys=sort_keys,
+                      ensure_ascii=ensure_ascii)
+        targets = ([(path.parent, dir_mode)] if dir_mode is not None else [])
+        targets.append((tmp, file_mode))
+        for target, mode in targets:
+            try:
+                os.chmod(target, mode)
+            except OSError:
+                pass
+        tmp.replace(path)
+    finally:
+        # Only ever there when something above failed: a per-pid name is not
+        # overwritten by the next writer, so it is not left to pile up.
+        tmp.unlink(missing_ok=True)
 
 
 def read_or(path, seed: Any = None, *, warn: bool = False):

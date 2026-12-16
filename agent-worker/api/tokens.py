@@ -23,7 +23,7 @@ import settings as settings_store
 import station_prefetch
 from api.auth import _guest_ok, _write_allowed, caller_tier
 from api.env import LIVEKIT_API_KEY, LIVEKIT_API_SECRET, LIVEKIT_PUBLIC_URL
-from api.wire import _caller_key, _cors, is_local_address, refused
+from api.wire import _caller_key, _cors, is_local_address, json_body, refused
 
 log = logging.getLogger("callin.token")
 
@@ -285,10 +285,7 @@ async def handle_call_feedback(request: web.Request) -> web.Response:
     into existence. Waiting a few seconds costs one idle request and is the
     difference between the feature working and it working most of the time.
     """
-    try:
-        body = await request.json()
-    except Exception:
-        body = {}
+    body = await json_body(request)
     room = str((body or {}).get("room") or "")
     rating = str((body or {}).get("rating") or "")
     if rating not in ("up", "down") or not _ROOM_SHAPE.match(room):

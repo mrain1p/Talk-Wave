@@ -120,5 +120,11 @@ def air_base_url(cfg: dict) -> str:
     if explicit:
         return explicit
     host = os.environ.get("HOST_IP", "").strip()
-    port = os.environ.get("TOKEN_PORT", "8100").strip() or "8100"
+    # TOKEN_PORT is the PUBLISHED port, for a deployment that maps the web
+    # container somewhere other than where it listens. It was the only name
+    # read here, and it is in no template: an operator who moved the port with
+    # the documented TOKEN_SERVER_PORT left the mixer fetching on-air turns
+    # from :8100, and the relay went silent.
+    port = (os.environ.get("TOKEN_PORT", "").strip()
+            or os.environ.get("TOKEN_SERVER_PORT", "").strip() or "8100")
     return f"http://{host}:{port}" if host else ""

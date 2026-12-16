@@ -147,7 +147,10 @@ def _read() -> dict:
 def _write(data: dict) -> None:
     # Owner-only: an API key is the one thing here that must never be
     # world-readable on the shared volume.
-    write_atomic(SECRETS_PATH, data, file_mode=0o600, indent=2, sort_keys=True)
+    # guard: _read() answers {} for a file it could not read, and writing that
+    # back is every API key gone. See jsonstore._guard.
+    write_atomic(SECRETS_PATH, data, file_mode=0o600, indent=2, sort_keys=True,
+                 guard=True)
 
 
 def get(field: str) -> str:

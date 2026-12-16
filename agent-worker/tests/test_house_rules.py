@@ -1546,7 +1546,11 @@ class TestNoFileGrowsWithoutSomebodyDeciding(unittest.TestCase):
         # 824 at the 2026-11-28 review: unreadable tool arguments run nothing
         # (_run_tool), and ChatShelf.resumable keeps a chat at the tier it
         # was opened at — both on the side of the seam they belong to.
-        "agent-worker/chat/session.py": (824, "the one-conversation half "
+        # 835 at the 2026-12-16 review: a tool the reply timeout cuts off
+        # writes its own line (_run_tool's CancelledError arm) — the only
+        # place that knows which tool was in flight — and a closing chat's
+        # task is held (background.spawn) instead of left to the collector.
+        "agent-worker/chat/session.py": (835, "the one-conversation half "
                                               "(ChatSession: the tool loop, "
                                               "the nudge, the record) split "
                                               "from the collection half "

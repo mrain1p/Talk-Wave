@@ -17,7 +17,7 @@ from aiohttp import web
 
 import settings as settings_store
 from api.auth import _write_allowed
-from api.wire import _cors, refused
+from api.wire import _cors, json_body, refused
 from openlines import director, premises, state
 from station import StationClient
 
@@ -153,7 +153,7 @@ async def handle_open_lines_premises(request: web.Request) -> web.Response:
 async def handle_open_lines_premise_add(request: web.Request) -> web.Response:
     if not _write_allowed(request):
         return refused(request)
-    body = await request.json() if request.can_read_body else {}
+    body = await json_body(request)
     item = premises.add(str(body.get("text") or ""),
                         list(body.get("personas") or []))
     if not item:
@@ -171,7 +171,7 @@ async def handle_open_lines_premise_edit(request: web.Request) -> web.Response:
     if request.method == "DELETE":
         return _cors(request, web.json_response(
             {"ok": premises.remove(pid), "items": premises.read()}))
-    body = await request.json() if request.can_read_body else {}
+    body = await json_body(request)
     item = premises.update(
         pid,
         text=body.get("text") if "text" in body else None,
@@ -201,7 +201,7 @@ async def handle_open_lines_open(request: web.Request) -> web.Response:
                 and cfg.get("open_lines_enabled")
                 and caller_tier(request) in {"guest", "admin"}):
             return refused(request)
-    body = await request.json() if request.can_read_body else {}
+    body = await json_body(request)
     # "dj" or "shelf", for THIS press only. Absent = whatever the settings
     # page says, which is what the section's own button sends.
     source = str(body.get("source") or "").strip() or None

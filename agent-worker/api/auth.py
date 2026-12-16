@@ -465,6 +465,8 @@ async def handle_set_password(request: web.Request) -> web.Response:
         body = await request.json()
     except Exception:
         return _cors(request, web.json_response({"error": "invalid JSON"}, status=400))
+    if not isinstance(body, dict):              # a JSON array or string was a 500
+        return _cors(request, web.json_response({"error": "invalid JSON"}, status=400))
 
     scope = str((body or {}).get("scope") or "admin").lower()
     new = str((body or {}).get("new") or "")
@@ -531,6 +533,8 @@ async def handle_guest_login(request: web.Request) -> web.Response:
     try:
         body = await request.json()
     except Exception:
+        return _cors(request, web.json_response({"error": "invalid JSON"}, status=400))
+    if not isinstance(body, dict):              # a JSON array or string was a 500
         return _cors(request, web.json_response({"error": "invalid JSON"}, status=400))
 
     # Same check /token runs, so the two can never disagree about what a good

@@ -14,7 +14,7 @@ from aiohttp import web
 
 import settings as settings_store
 from api.auth import _write_allowed
-from api.wire import _cors, refused
+from api.wire import _cors, json_body, refused
 from station import StationClient
 from voicemail import deliver as vm_deliver
 from voicemail import greetings
@@ -261,10 +261,7 @@ async def handle_voicemail_override(request: web.Request) -> web.Response:
     """Set (or clear, with empty text) one persona's own greeting line."""
     if not _write_allowed(request):
         return refused(request)
-    try:
-        body = await request.json()
-    except Exception:
-        body = {}
+    body = await json_body(request)
     pid = request.match_info.get("persona_id", "")
     greetings.set_override(pid, str((body or {}).get("text") or ""))
     return _cors(request, web.json_response({"ok": True}))
@@ -445,10 +442,23 @@ async def handle_vm_draft_send(request: web.Request) -> web.Response:
     from voicemail import review as vm_review
 
     draft_id = request.match_info.get("draft_id", "")
+    queued = _cors(request, web.json_response(
+        {"ok": True, "queued": True,
+         "receipt": "Queued for air — the DJ takes it from here."},
+        status=202))
+    # ONE delivery per draft. The draft stays on disk until its delivery ends,
+    # which is many seconds behind the station's voice serialiser, and nothing
+    # claimed it: a double tap or a client retry in that window found the draft
+    # again and queued it again, so the clip aired twice. The second ask gets
+    # the first one's answer, because from the caller's side it IS the same
+    # send. No await sits between this check and the add below.
+    if draft_id in _SENDING:
+        return queued
     draft = vm_review.get(draft_id)
     if not draft:
         return _cors(request, web.json_response(
             {"error": "that draft has expired — record it again"}, status=404))
+    _SENDING.add(draft_id)
 
     # QUEUED, not awaited (operator's ask): the slow part of a send is the
     # station's voice serialiser — a voice drop answers only once the DJ's
@@ -469,10 +479,15 @@ async def handle_vm_draft_send(request: web.Request) -> web.Response:
         finally:
             await station.aclose()
         # The operator's record survives the draft: same list the classic
-        # machine writes, labelled with how it went out.
-        vm_deliver.hold(str(draft.get("transcript") or "(no transcript)"),
-                        "", delivered=f"soundbite/{result.get('backend')}",
-                        note=str(result.get("receipt") or "")[:300])
+        # machine writes, labelled with how it went out. Guarded, because it
+        # sat bare between the delivery and the delete: a record that failed
+        # to write also left the caller's audio on disk and the claim held.
+        try:
+            vm_deliver.hold(str(draft.get("transcript") or "(no transcript)"),
+                            "", delivered=f"soundbite/{result.get('backend')}",
+                            note=str(result.get("receipt") or "")[:300])
+        except Exception as e:                                # noqa: BLE001
+            log.error("soundbite record not written: %s", e)
         # Sent or failed, our copy of the audio does not outlive the
         # attempt. deliver() has already read the bytes for a voice drop by
         # the time it returns, so every backend deletes here. (Until 1.36 the
@@ -481,6 +496,7 @@ async def handle_vm_draft_send(request: web.Request) -> web.Response:
         # retired that wait; the station keeps its own copy until its hourly
         # voice sweep, which docs/VOICEMAIL.md says out loud.)
         vm_review.delete(draft_id)
+        _SENDING.discard(draft_id)
         if not result.get("ok"):
             log.warning("soundbite delivery failed after accept: %s",
                         result.get("receipt"))
@@ -490,11 +506,11 @@ async def handle_vm_draft_send(request: web.Request) -> web.Response:
     task = asyncio.get_running_loop().create_task(_deliver_later())
     _SEND_TASKS.add(task)
     task.add_done_callback(_SEND_TASKS.discard)
+    # Belt and braces for the claim: a cancelled task never reaches its own
+    # discard, and a stuck id would answer "queued" for a draft nobody holds.
+    task.add_done_callback(lambda _t: _SENDING.discard(draft_id))
 
-    return _cors(request, web.json_response(
-        {"ok": True, "queued": True,
-         "receipt": "Queued for air — the DJ takes it from here."},
-        status=202))
+    return queued
 
 
 async def handle_vm_draft_delete(request: web.Request) -> web.Response:
@@ -510,6 +526,8 @@ async def handle_vm_draft_delete(request: web.Request) -> web.Response:
 # Live references to queued deliveries — asyncio keeps only weak refs to
 # tasks, and a GC'd send is a message that silently never airs.
 _SEND_TASKS: set = set()
+# Draft ids with a delivery in flight. See handle_vm_draft_send.
+_SENDING: set = set()
 
 
 async def handle_vm_greeting(request: web.Request) -> web.StreamResponse:

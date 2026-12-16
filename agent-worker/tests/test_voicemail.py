@@ -2016,3 +2016,82 @@ class TestTheReviewCardSaysWhenTheStationKeepsTheTake(_SoundbiteDrafts):
         card = js.split("vmLine('vm-take'")[1].split("vmPaintButtons(")[0]
         self.assertIn("data.ownVoice", card)
         self.assertIn("word('vm_keeps'", card)
+
+
+class TestASoundbiteIsSentOnce(unittest.TestCase):
+    """The draft stays on disk until its delivery ends, many seconds behind the station's
+    voice serialiser, and nothing claimed it: a double tap or a client retry in that window
+    found the draft again and queued a second delivery, so the clip aired twice
+    (review, 2026-12-16)."""
+
+    def _send_twice(self, hold):
+        from unittest import mock
+
+        import secrets_store
+        from api import voicemail as api_vm
+        from voicemail import air as vm_air
+        from voicemail import review as vm_review
+
+        delivered = []
+        deleted = []
+
+        class Request:
+            headers: dict = {}
+            remote = "1.2.3.4"
+            match_info = {"draft_id": "abc123"}
+
+        class Station:
+            def __init__(self, **_kw):
+                pass
+
+            async def aclose(self):
+                pass
+
+        async def scenario():
+            release = asyncio.Event()
+
+            async def deliver(_station, _cfg, draft):
+                delivered.append(draft)
+                await release.wait()
+                return {"ok": True, "backend": "caller-voice", "receipt": "aired"}
+
+            with mock.patch.object(api_vm, "_draft_gate", return_value=True), \
+                    mock.patch.object(api_vm, "StationClient", Station), \
+                    mock.patch.object(secrets_store, "apply_to_env"), \
+                    mock.patch.object(vm_review, "get", return_value={"transcript": "hi"}), \
+                    mock.patch.object(vm_review, "delete", deleted.append), \
+                    mock.patch.object(vm_air, "deliver", deliver), \
+                    mock.patch.object(api_vm.vm_deliver, "hold", hold):
+                first = await api_vm.handle_vm_draft_send(Request())
+                await asyncio.sleep(0)          # the delivery is now in flight
+                second = await api_vm.handle_vm_draft_send(Request())
+                release.set()
+                await asyncio.gather(*list(api_vm._SEND_TASKS))
+                await asyncio.sleep(0)
+                return first, second, set(api_vm._SENDING)
+
+        first, second, still_claimed = asyncio.run(scenario())
+        return first, second, still_claimed, delivered, deleted
+
+    def test_a_second_tap_does_not_air_it_again(self):
+        held = []
+        first, second, still, delivered, deleted = self._send_twice(
+            lambda *a, **k: held.append((a, k)))
+        self.assertEqual(1, len(delivered), "the clip was delivered twice")
+        # The same answer both times: from the caller's side it is the same send.
+        self.assertEqual((202, 202), (first.status, second.status))
+        self.assertEqual(first.body, second.body)
+        self.assertEqual(1, len(held))
+        self.assertEqual(["abc123"], deleted)
+        self.assertEqual(set(), still, "the claim outlived its delivery")
+
+    def test_a_record_that_fails_to_write_still_deletes_the_audio(self):
+        # hold() sat bare between the delivery and the delete: when it raised, the
+        # caller's voice stayed on disk until the sweep.
+        def broken(*_a, **_k):
+            raise OSError("disk full")
+
+        with self.assertLogs("callin.voicemail", level="ERROR"):
+            _first, _second, still, _delivered, deleted = self._send_twice(broken)
+        self.assertEqual(["abc123"], deleted)
+        self.assertEqual(set(), still)

@@ -8,7 +8,7 @@ exists to prevent.
 
 from __future__ import annotations
 
-from jsonstore import write_atomic
+from jsonstore import StoreUnreadable, write_atomic
 
 import json
 import logging
@@ -66,8 +66,14 @@ def hold(text: str, persona_name: str, delivered: str = "hold",
     # file arrives mode 000, so 0700/0600 SETS the mode rather than merely
     # tightening it. 0755/0644 once left the more-exposed copy world-readable
     # on the shared volume (security sitting, 2026-08-28).
-    write_atomic(MESSAGES_PATH, messages, file_mode=0o600, dir_mode=0o700,
-                 indent=1)
+    # guard: _read() answers [] for a list it could not read, and appending to
+    # that writes one message over two hundred. Losing this one is the smaller
+    # loss, and it is said out loud rather than raised into a caller's send.
+    try:
+        write_atomic(MESSAGES_PATH, messages, file_mode=0o600, dir_mode=0o700,
+                     indent=1, guard=True)
+    except StoreUnreadable as e:
+        log.error("message not held (%s): %.120s", e, entry["text"])
 
 
 async def _triage(station, cfg: dict, text: str) -> tuple[str, str]:
