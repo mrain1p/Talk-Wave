@@ -1970,6 +1970,8 @@ class TestTheReviewCardSaysWhenTheStationKeepsTheTake(_SoundbiteDrafts):
         class _Req:
             headers: dict = {}
             content = _Body()
+            remote = "127.0.0.1"
+            transport = None
 
         class _Station:
             def __init__(self, **kw):

@@ -138,6 +138,29 @@ def apply_livekit_keys() -> None:
 
 apply_livekit_keys()
 
+# The secret livekit.example.yaml is published with. It signs every join token, and the
+# caller's tier rides in the room name that token names: whoever knows the secret mints
+# themselves an admin-tier call with no password.
+PUBLISHED_SECRET = "REPLACE_WITH_A_FRESH_SECRET"
+
+
+def refuse_published_secret() -> None:
+    """Stop the process when the LiveKit secret is the one printed in the example file.
+
+    Replacing it was a line in a checklist and nothing checked (2026-12-16 security
+    review). The one-line installer writes a fresh one; this is for a deployment set up
+    by hand from the example. Called by both entrypoints, not at import: a test or a
+    tool that imports this module must not be ended by the checkout's own files."""
+    if os.environ.get("LIVEKIT_API_SECRET", "") != PUBLISHED_SECRET:
+        return
+    raise SystemExit(
+        "talk-wave will not start: the LiveKit secret is still the placeholder from "
+        "livekit.example.yaml, which is public. Anyone who can reach LiveKit could join "
+        "as an admin-tier caller. Put a fresh secret in livekit.yaml (keys:) and, if it "
+        "is set there, LIVEKIT_API_SECRET in .env — the same value in both — for example "
+        "from: openssl rand -base64 36 | tr -d '/+=' — then restart livekit-server and "
+        "both talkwave containers.")
+
 LIVEKIT_API_KEY = os.environ.get("LIVEKIT_API_KEY", "")
 LIVEKIT_API_SECRET = os.environ.get("LIVEKIT_API_SECRET", "")
 # What the *browser* connects to — not the internal docker hostname.

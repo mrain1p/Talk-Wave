@@ -17,7 +17,7 @@ Work down it. Each line says what goes wrong if you skip it.
 - [ ] **TLS on the front door.** Passwords travel with every request, and browsers refuse the microphone on plain http anyway.
 - [ ] **Open the panel over the TLS door (`:8443`), not `:8100`.** The plain-http port is published alongside Caddy and is a *live admin surface* — reach the panel over `http://…:8100` and the admin password and every API key you type cross the LAN in cleartext, sniffable by anything on the wire. Type them at the `:8443` door. If your own reverse proxy terminates TLS, don't publish `:8100` to the LAN at all — the station's webhook is the only thing that needs it. That webhook is a plain-http POST to `:8100` (`CALLIN_HOOK_URL`), so either keep `:8100` reachable from the station's address alone, or send it through a proxy **whose certificate the station trusts**. The bundled Caddy is not one: its certificate is self-signed (`tls internal`), the station refuses it, and the pushes stop without a word — leave the station on plain `:8100` with that proxy.
 - [ ] **The embed allowlist** (*Players → Embed frame → Allowed origins*) set to your real origin(s), or empty. `*` lets any page on the internet mint call tokens against you; the server warns at startup if you choose it. Empty is same-origin only — the widget's own page needs no entry.
-- [ ] **Fresh LiveKit secret.** Never the example one.
+- [ ] **Fresh LiveKit secret.** Never the example one: both services refuse to start on it and say so in their log.
 - [ ] **`CALLIN_ADMIN_KEY`** set as break-glass, so a lockout is recoverable without deleting files on the host. Make it long and random: it is the one credential the lockout does not slow down.
 - [ ] **`CALLIN_TRUSTED_PROXIES`** set to your reverse proxy's address — the bundled Caddy counts. Without it every caller behind the proxy shares one lockout counter. → *Lockout*
 - [ ] **Reach the panel by hostname only after a password exists.** Before one is set, the panel accepts same-origin requests only from a literal address (a *name* can be pointed at your box by someone else); `CALLIN_PANEL_ORIGINS` is the escape hatch during setup.
@@ -101,6 +101,8 @@ Both under *Access*, and the store refuses to let them match.
 |---|---|
 | 5 wrong tries from one address | 5-minute cooldown |
 | a second round | banned until restart |
+
+The call card asks which tier a caller's code earns on a public read, and that read is not banned: a ban there would cut off every phone behind the same address. It is paced instead. Six wrong keys from one address in a minute and that address reads as an ordinary caller, whatever it sends, for two minutes, then four, doubling to an hour.
 
 Guest failures are counted separately from admin ones. A record nobody has failed against for a day is forgotten, so an old cooldown does not count toward a ban weeks later; a ban itself stands until restart.
 

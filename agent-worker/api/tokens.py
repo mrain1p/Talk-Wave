@@ -210,6 +210,41 @@ def _check_usage(request: web.Request, cfg: dict) -> str | None:
     return None
 
 
+# Takes per caller before the studio asks them to wait: generous for somebody re-recording
+# a message, a wall for a loop. Each take costs mastering and a transcription.
+_TAKES_PER_CALLER = 8
+_TAKES_WINDOW_SECS = 600.0
+_takes: dict[str, list[float]] = {}
+
+
+def soundbite_refusal(request: web.Request, cfg: dict, *, sending: bool) -> str | None:
+    """The ceilings, for the record-and-send studio. None to allow.
+
+    The studio is a second door onto the answering machine and it had none of the
+    machine's limits: no pause, no hour or day ceiling, no pace. On a line where voicemail
+    reaches the open tier a loop could master, transcribe and AIR a message per pass
+    (2026-12-16 security review). Same rules as a voicemail call (see handle_token): busy
+    does not close it, paused and the ceilings do. The per-caller cooldown is not applied,
+    because re-recording a take straight away is what a studio is for; takes are paced on
+    their own instead, and only a SEND is counted against the hour and the day."""
+    import time as _time
+
+    refusal = _check_usage(request, cfg)
+    if refusal and not _refusal_is_line_state(refusal) and "only just hung up" not in refusal:
+        return refusal
+    now, who = _time.time(), _caller_key(request)
+    for k in [k for k, ts in _takes.items() if not ts or ts[-1] <= now - _TAKES_WINDOW_SECS]:
+        del _takes[k]
+    if sending:
+        _recent_mints.append(now)
+        return None
+    mine = [t for t in _takes.get(who, ()) if t > now - _TAKES_WINDOW_SECS]
+    if len(mine) >= _TAKES_PER_CALLER:
+        return "That's a lot of takes — give the studio a few minutes and try again."
+    _takes[who] = mine + [now]
+    return None
+
+
 def on_air_call_live() -> bool:
     """Whether any minted, unfinished call chose the on-air door — read off
     the lettered room names this process minted itself. The panel's dump

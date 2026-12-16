@@ -115,7 +115,8 @@ async def handle_player_like_status(request: web.Request) -> web.Response:
 
 
 async def handle_player_like(request: web.Request) -> web.Response:
-    refuse = _door(request, ("swipe_player", "show_track_like"))
+    refuse = (_door(request, ("swipe_player", "show_track_like"))
+              or _tier_refusal(request, settings_store.load(), "like"))
     if refuse:
         return refuse
     body = await json_body(request)
@@ -127,15 +128,13 @@ async def handle_player_like(request: web.Request) -> web.Response:
                         {"songId": song} if song else {})
     # A landed heart is a station action like any other — the Requests tab
     # is the receipt printer, and a press that leaves no receipt reads as
-    # a press that did nothing (operator, 2026-09-01). Title only: a track
-    # name is station data, never caller words.
+    # a press that did nothing (operator, 2026-09-01). Title only, and the
+    # station's own: see _title_on_air.
     if resp.status < 400:
-        from api.auth import caller_tier
         from call import daylog
 
-        daylog.note("like",
-                    str((body or {}).get("title") or "")[:80],
-                    tier=caller_tier(request))
+        daylog.note("like", await _title_on_air(str(song or "")),
+                    tier=request.get("player_tier", ""))
     return resp
 
 
@@ -156,7 +155,40 @@ def _abilities(cfg: dict, tier: str) -> dict:
         and reaches(cfg.get("allow_unfavorite"), tier),
         "command": bool(cfg.get("player_operator_mode"))
         and reaches(cfg.get("allow_player_commands"), tier),
+        # The heart and the request box are the same two actions the DJ does for a
+        # caller who asks, so they answer to the same two rows of the matrix. They used
+        # to check the view switch alone: an operator who set likes or requests to
+        # guest, admin or off still had both open to anyone who posted here directly
+        # (2026-12-16 security review). The switch is _door's question, not this one's.
+        "like": reaches(cfg.get("allow_favorite"), tier),
+        "request": reaches(cfg.get("allow_requests"), tier),
     }
+
+
+async def _title_on_air(song: str = "") -> str:
+    """The record's name for a receipt, as the STATION gives it.
+
+    The like and the unlike used to copy `title` out of the request body into the day
+    log, under a comment saying a track name is station data. It was whatever the
+    browser sent: 80 characters of a stranger's choosing, stored for 48 hours and read
+    back to the DJ by the booth-log tool on later calls, admin-tier ones included.
+    Named `song` and it is not the record on air: no name, rather than the wrong one."""
+    from station import StationClient
+
+    st = StationClient()
+    try:
+        track = ((await st.now_playing()) or {}).get("nowPlaying") or {}
+    except Exception:                                         # noqa: BLE001
+        return ""
+    finally:
+        try:
+            await st.aclose()
+        except Exception:                                     # noqa: BLE001
+            pass
+    ids = {str(track.get(k) or "") for k in ("subsonic_id", "id", "songId")}
+    if song and song not in ids:
+        return ""
+    return str(track.get("title") or "")[:80]
 
 
 async def handle_player_abilities(request: web.Request) -> web.Response:
@@ -253,8 +285,7 @@ async def handle_player_unlike(request: web.Request) -> web.Response:
     if ok:
         from call import daylog
 
-        daylog.note("unlike",
-                    str((body or {}).get("title") or "")[:80],
+        daylog.note("unlike", await _title_on_air(song),
                     tier=request.get("player_tier", ""))
     return _cors(request, web.json_response(
         res if isinstance(res, dict) else {"ok": ok},
@@ -382,7 +413,7 @@ async def handle_player_booth_log(request: web.Request) -> web.Response:
 
 
 async def handle_player_request(request: web.Request) -> web.Response:
-    refuse = _door(request)
+    refuse = _door(request) or _tier_refusal(request, settings_store.load(), "request")
     if refuse:
         return refuse
     # The Requests tab is the booth's receipt printer, so a request from
@@ -400,11 +431,10 @@ async def handle_player_request(request: web.Request) -> web.Response:
     resp = await _relay(request, "POST", "/request",
                         {"text": text, "name": name})
     if resp.status < 400:
-        from api.auth import caller_tier
         from call import daylog
 
         daylog.note("request", "from the player",
-                    tier=caller_tier(request))
+                    tier=request.get("player_tier", ""))
         _queue_moving()
     return resp
 

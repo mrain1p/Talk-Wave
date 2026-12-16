@@ -4181,6 +4181,10 @@
   // behind a proxy that blocks github.com, still gets their version, which is
   // the part that was there before.
   const REPO_URL = 'https://github.com/mrain1p/Talk-Wave';
+  // A link from GitHub's answer is followed only when it points back into this repo:
+  // everything else in that answer is painted as text, and the link was the one field
+  // trusted as an address.
+  const ownLink = (u) => (typeof u === 'string' && u.indexOf(REPO_URL + '/') === 0 ? u : '');
   // Kept for the container-skew check, which is the only place the two
   // halves' versions are ever compared. `serverSince` is when this server
   // process started, and it is what stops that check reading a transcript
@@ -4224,7 +4228,7 @@
         const before = rels.filter((r) => tagOf(r) && !newer(tagOf(r), v))
           .sort((a, b) => (newer(tagOf(a), tagOf(b)) ? -1 : 1))[0];
         const cover = at || before;
-        if (cover && cover.html_url) {
+        if (cover && ownLink(cover.html_url)) {
           link.href = cover.html_url;
           link.title = at ? 'Release notes for this build'
             : 'The newest release notes at or before this build (v'
@@ -4238,7 +4242,7 @@
         const rel = rels.filter((r) => tagOf(r) === top)[0] || {};
         const flag = document.createElement('a');
         flag.className = 'vnew';
-        flag.href = rel.html_url || (REPO_URL + '/releases/latest');
+        flag.href = ownLink(rel.html_url) || (REPO_URL + '/releases/latest');
         flag.target = '_blank';
         flag.rel = 'noopener';
         flag.textContent = 'v' + top + ' available';

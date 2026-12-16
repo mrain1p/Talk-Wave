@@ -15,6 +15,7 @@ from pathlib import Path
 
 from aiohttp import web
 
+from api import wire
 from version import APP_VERSION
 
 log = logging.getLogger("callin.token")
@@ -134,6 +135,16 @@ async def _assets(request: web.Request, handler):
     if path == "/settings" or path.endswith("panel.html"):
         resp.headers["X-Frame-Options"] = "DENY"
         resp.headers["Content-Security-Policy"] = "frame-ancestors 'none'"
+
+    elif path == "/" or path.endswith("index.html"):
+        # WHO MAY FRAME THE CARD is "Allowed origins", as that setting's own help says.
+        # It only ever governed CORS, and a frame's requests are same-origin: any site
+        # could put the card in a frame whatever the list said, and click-jack Call or
+        # the player's buttons (2026-12-16 security review). `*` keeps meaning anyone.
+        allowed = wire.allowed_origins()
+        if "*" not in allowed:
+            resp.headers["Content-Security-Policy"] = (
+                "frame-ancestors " + " ".join(["'self'"] + allowed))
 
     if path == "/" or path.endswith(".html"):
         resp.headers["Cache-Control"] = "no-cache"

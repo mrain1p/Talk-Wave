@@ -203,10 +203,13 @@ def _hash(password: str) -> dict:
 def _write(data: dict) -> None:
     AUTH_PATH.parent.mkdir(parents=True, exist_ok=True)
     tmp = AUTH_PATH.with_suffix(".tmp")
-    with open(tmp, "w", encoding="utf-8") as f:
+    # Owner-only from the moment it exists: it was created world-readable and narrowed
+    # a line later. Hashes, not passwords, and still nobody else's to read.
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w", encoding="utf-8") as f:
         json.dump(data, f)
     try:
-        os.chmod(tmp, 0o600)
+        os.chmod(tmp, 0o600)        # a temp left by an older build keeps its old mode
     except OSError:
         pass
     tmp.replace(AUTH_PATH)

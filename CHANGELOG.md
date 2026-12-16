@@ -16,6 +16,12 @@ A hardening pass: things that could lose your settings or leave you guessing.
 - **"Who answers" now means every door.** A pinned DJ used to answer phone calls only, while the card, the text line and voicemail showed whoever was on air. Pin one and all four follow. "Roll a different one" rolls per call and per text chat; the card and voicemail stay with the live DJ.
 - **A soundbite cannot air twice from a double tap on Send.**
 - **A slow station no longer makes the text line send a request twice.** When a reply times out mid-action the caller is told it may still have gone through.
+- **Both services refuse to start on the example LiveKit secret.** If your `livekit.yaml` still says `REPLACE_WITH_A_FRESH_SECRET`, put a fresh secret in before you pull this: that value is public, and anyone holding it can join as an admin-tier caller. The log says exactly what to change.
+- **Guessing a code through the call card now cools down.** Six wrong keys from one address and it reads as an ordinary caller for two minutes, doubling up to an hour.
+- **The player's heart and request box obey your permissions.** Likes or requests set to guest, admin or off were still open to anyone posting directly.
+- **Soundbites obey the pause switch and the hourly and daily limits,** like voicemail calls do.
+- **"Allowed origins" now also decides who may put the card in a frame.** Empty means this page only; add the site your embed lives on.
+- **With "Keep transcripts" off, the words stay out of the server log too.**
 - **The call library is checked before it runs.** Both pages now verify LiveKit's script against a known fingerprint, so a file changed at the CDN is refused by the browser instead of running beside a caller's microphone.
 - **The one-line installer fetches the newest release, not whatever is on `main`.** Set `TALKWAVE_REF` to pick a different tag.
 - **`main` cannot ship code without a version any more.** The build checks for a version bump and its changelog heading, so the panel's "update available" flag always has something to compare.

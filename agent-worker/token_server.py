@@ -38,7 +38,7 @@ from api.readback import (
     handle_logs,
     handle_mark_call,
 )
-from api.env import LIVEKIT_PUBLIC_URL, PORT
+from api.env import LIVEKIT_PUBLIC_URL, PORT, refuse_published_secret
 from api.stats import handle_stats_listeners, sample_listeners
 from api.station_views import handle_station_listeners, handle_station_untagged
 from api.hook_receiver import handle_hooks_recent, handle_station_hook
@@ -305,6 +305,7 @@ if __name__ == "__main__":
     from version import APP_VERSION as _V
 
     print(f"talk-wave token server {_V} starting", flush=True)
+    refuse_published_secret()
     log.info("call-in widget + token server on http://localhost:%s", PORT)
     warn_if_open_to_the_web()
     log.info("browser will be told to connect to %s", LIVEKIT_PUBLIC_URL)

@@ -14,6 +14,7 @@ from aiohttp import web
 
 import settings as settings_store
 import who_answers
+from api import tokens
 from api.auth import _write_allowed
 from api.wire import _cors, json_body, refused
 from station import StationClient
@@ -326,6 +327,9 @@ async def handle_vm_draft_create(request: web.Request) -> web.Response:
     and with the action send would take already resolved to real ids."""
     if not _draft_gate(request):
         return _guest_refuse(request)
+    busy = tokens.soundbite_refusal(request, settings_store.load(), sending=False)
+    if busy:
+        return _cors(request, web.json_response({"error": busy, "busy": True}, status=429))
 
     import tempfile
     from pathlib import Path
@@ -459,6 +463,9 @@ async def handle_vm_draft_send(request: web.Request) -> web.Response:
     if not draft:
         return _cors(request, web.json_response(
             {"error": "that draft has expired — record it again"}, status=404))
+    busy = tokens.soundbite_refusal(request, settings_store.load(), sending=True)
+    if busy:
+        return _cors(request, web.json_response({"error": busy, "busy": True}, status=429))
     _SENDING.add(draft_id)
 
     # QUEUED, not awaited (operator's ask): the slow part of a send is the

@@ -790,3 +790,16 @@ from tests.test_who_answers import (  # noqa: F401
     TestWhoAnswersIsOneAnswerForEveryDoor,
     TestNoDoorAsksTheStationForItself,
 )
+from tests.test_security_review import (  # noqa: F401
+    TestThePlayersButtonsAnswerToThePermissionMatrix,
+    TestTheDayLogCarriesNoCallerWords,
+    TestTheStudioObeysTheMachinesLimits,
+    TestThePublishedSecretIsRefused,
+    TestGuessingAtThePublicReadCoolsDown,
+    TestAllowedOriginsDecidesWhoMayFrameTheCard,
+    TestThePictureProxyServesPicturesOnly,
+    TestAStoredKeyTravelsToTheSavedAddressOnly,
+    TestAnUnansweredSocketIsOnAClock,
+    TestBeforeAPasswordExistsAnotherSitesRequestIsRefused,
+    TestSmallerPromisesKept,
+)
