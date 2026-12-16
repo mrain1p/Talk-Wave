@@ -4,6 +4,19 @@ Release notes for operators. One entry per release to `main`; work in flight on
 `dev` sits under Unreleased until then, and the version bumps once at release
 (the full commit-by-commit detail is in git history).
 
+## Unreleased
+
+A hardening pass: things that could lose your settings or leave you guessing.
+
+- **A settings file the server cannot read is no longer wiped by the next save.** If `settings.json` or your API keys lost their permissions (a Synology share does this), the panel showed defaults and one saved change replaced everything stored. Save now refuses and says to fix the file's permissions; a file that is damaged for good is kept aside and a fresh one is written.
+- **An open app picks up an update by itself.** A card left open on a phone kept running the old version until it was closed. It now reloads once after an upgrade, and only when idle: never during a call, a text chat, music or a voicemail take.
+- **The player comes back after the station restarts.** It used to show "playing" over silence until you pressed stop and play.
+- **Signing in again no longer costs your unsaved changes.** A Save refused because the browser was signed out now opens the sign-in box and keeps what you typed.
+- **A call that fails before the DJ picks up now shows in the call list,** with the reason. With no AI provider set, callers heard ringing and the list stayed empty.
+- **A soundbite cannot air twice from a double tap on Send.**
+- **A slow station no longer makes the text line send a request twice.** When a reply times out mid-action the caller is told it may still have gone through.
+- **`main` cannot ship code without a version any more.** The build checks for a version bump and its changelog heading, so the panel's "update available" flag always has something to compare.
+
 ## 1.0.15
 
 Phones are now offered the app, and a host page can dress the card in its own type.
