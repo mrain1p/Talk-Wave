@@ -20,9 +20,20 @@ api/               the HTTP surface, one module per job
   widget.py        serving web-widget/, and how long a browser may keep it
   settings.py      the settings API (the store itself is ../settings.py)
   credentials.py   where a stored secret is allowed to travel
-  diagnostics.py   /test/*, /prompt, /logs, /calls
+  diagnostics.py   /test/*, /prompt
+  readback.py      /calls and /logs: reading back what happened, and clearing it
   hooks.py         the station's webhooks, and the warm-ping loop
+  hook_receiver.py the station's pushes, received and verified
   stats.py         the listener sampler, and /stats/listeners for the charts
+  station_views.py the station's own operator reads, on the panel's Diagnostics page
+  chat.py          the text line's door: a WebSocket per chat, gated like the phone
+  voicemail.py     staging greetings, and reading messages back
+  openlines.py     the operator's buttons and status read for Open Lines
+  onair.py         the mixer's fetch leg for live-call clips
+  player.py        the station player's listener actions: heart, request, lyrics
+  guide.py         the programme guide: the station's week, shaped for the schedule card
+  look.py          how the card dresses, independent of who is asking
+  override.py      the dashboard's station-override card
 call/
   session.py       the call object: prepare() -> start() -> greet()
   lifecycle.py     behaviours attached to a live session (dead air, timeout, quiet caller)
@@ -30,18 +41,38 @@ call/
   record.py        the call transcript written to CALLS_PATH
   providers.py     STT/LLM/TTS construction
 brain/             system-prompt assembly (assemble / briefing / conduct)
-settings.py        layered config, re-read every call
+chat/              the text line: typed conversations with whoever is on air
+voicemail/         the second, much smaller kind of call
+openlines/         the DJ puts a subject to the audience, and knows what it asked
+onair/             putting Talk Wave audio on the station's air
+settings.py        layered config, re-read every call; FIELDS holds each env name and default
+settings_schema.py the panel's presentation data and mirrored vocabularies, declarative only
 secrets_store.py   API keys — write-only from the browser's point of view
 admin_auth.py      PBKDF2 password store, ADMIN + GUEST
-station.py         read-only SUB/WAVE REST client
+caller_tiers.py    the permission ladder: who may do what on the phone
+station.py         SUB/WAVE REST client: reads, and the admin-gated writes behind the DJ's station tools
 station_config.py  mirrors the station's DJ/TTS config
+station_prefetch.py the station snapshot, fetched while the caller's browser is still joining
+jsonstore.py       the one atomic JSON write for data/ stores
 tts_adapter.py     pluggable TTS, configured by tts-adapters/*.json
+tts_voices.py      which adapter file describes a backend, and which voices it has
 tts_pace.py        whether a backend generates fast enough to be on a phone call
+llm_pace.py        whether the model answers fast enough to be on a phone call
+local_stt.py       speech-to-text inside the worker: no container, no key, no network
+voice_effects.py   per-DJ voice-effect overrides
+speech_filter.py   last line of defence between the model and the speaker
+spoken_rules.py    what was wrong with a line the DJ said, as named faults
+promises.py        what the DJ just said about an action, and whether it owes a receipt
+room_release.py    the proof a hangup has to show before a call's slot is freed
+tune_in.py         where the caller's browser pulls the broadcast from
+log_setup.py       console plus a rotating file per process under data/logs/
+version.py         the one place the build number lives
+scripted_call.py   drives the real DJ brain with typed caller turns (runs inside the deployed image)
 ```
 
 ## Tests
 
-`tests/` is the suite — 400+ tests, one module per subject. `test_sidecar.py` is the aggregator
+`tests/` is the suite, one module per subject. `test_sidecar.py` is the aggregator
 that imports every class from it, so **the command has not changed** and neither has anything
 that names it: CI, the pre-commit hook, the `talkwave-test` skill. It gates CI: no image reaches
 `:latest` without it green.
@@ -65,6 +96,23 @@ tests/test_conduct.py            what the prompt may promise — action rules ri
 tests/test_speech_filter.py      what is allowed to reach the caller's ears
 tests/test_station.py            what the station says, and what the card says about it
 tests/test_webhooks.py           registering for pushes, and proving one arrived
+tests/test_caller_tiers.py       which caller gets which permission
+tests/test_album_tools.py        the bulk queue: a whole album, or a run of picks, as one action
+tests/test_curation.py           what a caller can do to a record's standing, not to what plays next
+tests/test_discovery.py          the ways into the library that are not a name search
+tests/test_finding.py            one way in to the six ways of looking
+tests/test_play_time.py          when the caller's record plays: the station's clock, not a guess
+tests/test_placed_lines.py       a dedication placed at the change into the caller's own record
+tests/test_heard.py              what the caller waited for, and what they talked over
+tests/test_stuck.py              the caller asked again, and the DJ was the last to know
+tests/test_withheld.py           a request the line withholds, and nobody invented a fault
+tests/test_prompt_budget.py      whether the prompt can be measured, not what it says
+tests/test_slow_and_parallel.py  what happens during an await: a slow station, a fan-out, a flood
+tests/test_chat.py               the text line: who gets in, what the clocks close, what it is told
+tests/test_voicemail.py          voicemail: the answering machine's promises, held to
+tests/test_open_lines.py         Open Lines: the subject the DJ puts to the audience
+tests/test_onair.py              the live-call relay: chunks, the one-turn hold, both taps
+tests/test_tee.py                the two taps, and the running order they hand the relay
 tests/test_voice.py              TTS and STT backends
 tests/test_docs.py               whether README.md and docs/ still describe the code
 tests/test_house_rules.py        tests about this repo: structure, skills, the commit gate

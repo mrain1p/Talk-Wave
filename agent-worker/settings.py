@@ -10,7 +10,7 @@ call, and the full call page edits them over HTTP.
 Precedence, highest first:
     1. data/settings.json   (what the settings UI writes)
     2. environment          (.env / compose)
-    3. DEFAULTS below
+    3. the built-in default (each FIELDS entry below: env name, default)
 
 Anything left blank in the UI falls through to the layer below, so clearing a
 field is how you go back to the env/default rather than setting empty string.
