@@ -119,3 +119,16 @@ class TestACallAbandonedAtTheMicPromptStaysAbandoned(unittest.TestCase):
         after = src[src.index("await room.localParticipant.setMicrophoneEnabled(true);"):]
         nxt = after.index("probeRouting();")
         self.assertIn("if (myGen !== callGen) return;", after[:nxt])
+
+
+class TestAnEarlyDjIsNotPaintedOverWithWaiting(unittest.TestCase):
+    """The first test call on the 2026-12-16 deploy: the DJ's track arrived before the card
+    finished publishing its mic, so "go ahead, talk" was overwritten with "waiting for the DJ"
+    and stayed for 75 seconds while the DJ spoke. The second call, DJ arriving later, was fine."""
+
+    def test_waiting_is_only_said_before_the_dj_arrives(self):
+        js = (REPO / "web-widget" / "call.js").read_text(encoding="utf-8")
+        self.assertIn("if (!djTrack) setStatus(word('waiting', 'Connected — waiting for the DJ…'),", js)
+        self.assertEqual(js.count("word('waiting', 'Connected — waiting for the DJ…')"), 1)
+        # The guard is only sound if every call starts with no DJ track.
+        self.assertIn("anYou = anDj = null; djEl = null; djTrack = null;", js)

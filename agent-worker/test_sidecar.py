@@ -786,6 +786,7 @@ from tests.test_widget_recovery import (  # noqa: F401
     TestAHiddenTabStopsAsking,
     TestAStorageWriteThatFailsLaterIsDropped,
     TestACallAbandonedAtTheMicPromptStaysAbandoned,
+    TestAnEarlyDjIsNotPaintedOverWithWaiting,
 )
 from tests.test_who_answers import (  # noqa: F401
     TestWhoAnswersIsOneAnswerForEveryDoor,

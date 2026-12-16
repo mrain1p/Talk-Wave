@@ -4443,7 +4443,11 @@
       // green On the line at the DJ's first word.
       document.querySelector('.card').classList.add('oncall');
       if (!rafId) tick();
-      setStatus(word('waiting', 'Connected — waiting for the DJ…'), 'connected');
+      // Only if the DJ is not already here. The worker answers in a fraction of a second now,
+      // and its voice can arrive while this side is still publishing the mic: "go ahead,
+      // talk" was then painted over with "waiting for the DJ" for the whole call (a test
+      // call against the deployed stack, 2026-12-16, while the DJ greeted and checked in).
+      if (!djTrack) setStatus(word('waiting', 'Connected — waiting for the DJ…'), 'connected');
       settled = true;
     } catch (err) {
       // A deliberate Hang up during connect lands in here too: endCall has
