@@ -376,7 +376,11 @@ async def handle_player_command(request: web.Request) -> web.Response:
             _queue_moving()
             from call import daylog
 
-            daylog.note("request", text[:80],
+            # Without the words, like handle_player_request: the 48h day log the DJ reads
+            # back never carries a caller's sentence (e314bdc), and allow_player_commands
+            # can open this box to guest and open tiers. It logged the text verbatim until
+            # the untested-fix sweep of 2026-12-16; the card below echoes it to its typist.
+            daylog.note("request", "from the player",
                         tier=request.get("player_tier", ""))
             return _cors(request, web.json_response(
                 {"chat": chat.id, "fallback": "request",

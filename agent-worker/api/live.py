@@ -390,6 +390,30 @@ async def _when(wanted, read) -> dict:
     return await read() if wanted else {}
 
 
+def _booth_line(msgs: list) -> dict | None:
+    """The booth line from the station's session feed: the newest dj `pick` with words,
+    else the newest dj turn of any kind with words, else None."""
+
+    def _booth(m):
+        text = str(m.get("text") or "").strip()
+        if not text:
+            return None
+        return {"text": demojibake(text)[:280],
+                "kind": m.get("kind") or None}
+
+    for m in reversed(msgs):
+        if m.get("role") == "dj" and m.get("kind") == "pick":
+            line = _booth(m)
+            if line:
+                return line
+    for m in reversed(msgs):
+        if m.get("role") == "dj":
+            line = _booth(m)
+            if line:
+                return line
+    return None
+
+
 async def _build_live(request: web.Request) -> web.Response:
     """The cache-miss path: read the station and shape the card.
 
@@ -446,27 +470,8 @@ async def _build_live(request: web.Request) -> web.Response:
             # against their live station's own /session: the last-anything
             # rule was surfacing request banter instead). The newest dj turn
             # of any kind stands in when no pick has words yet.
-            msgs = feed.get("messages") or []
-
-            def _booth(m):
-                text = str(m.get("text") or "").strip()
-                if not text:
-                    return None
-                return {"text": demojibake(text)[:280],
-                        "kind": m.get("kind") or None}
-
-            for m in reversed(msgs):
-                if m.get("role") == "dj" and m.get("kind") == "pick":
-                    booth_line = _booth(m)
-                    if booth_line:
-                        break
-            if not booth_line:
-                for m in reversed(msgs):
-                    if m.get("role") == "dj":
-                        booth_line = _booth(m)
-                        if booth_line:
-                            break
-            booth_line = _booth_about(booth_line, track, up_next, just_played)
+            booth_line = _booth_about(_booth_line(feed.get("messages") or []),
+                                      track, up_next, just_played)
         # The header's weather readout, from the context the station already
         # sends with /now-playing — same source its own player reads.
         wx = (now.get("context") or {}).get("weather") or {}

@@ -126,6 +126,7 @@ tests/test_widget_recovery.py    the card and panel recovering: a stale page, an
 tests/test_who_answers.py        the "Who answers" setting reaching every door through one resolver
 tests/test_security_review.py    the 2026-12-16 security review: each gap it found, kept shut
 tests/test_generated_files.py    files a script makes, held to the script; the sound shelf's receipts
+tests/test_backfill.py           fixes that shipped untested, pinned after the 2026-12-16 sweep
 ```
 
 The directory listing is the map. It cannot go stale the way a written index would.

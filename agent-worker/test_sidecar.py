@@ -812,3 +812,13 @@ from tests.test_security_review import (  # noqa: F401
 from tests.test_generated_files import (  # noqa: F401
     TestTheSoundLibraryMatchesWhatMakesIt,
 )
+from tests.test_backfill import (  # noqa: F401
+    TestTheAudioJanitorRunsOnAClock,
+    TestTheWrapCueRetriesABusyFloor,
+    TestTheHandBackWaitsForTheGap,
+    TestTheCommandLineAnswersInReceipts,
+    TestNoPlayerRequestWritesItsWordsToTheDayLog,
+    TestTheBlankOptionDescribesTheLayerBeneath,
+    TestTheBoothLineIsTheDJsTrackCommentary,
+    TestTheModelCheckTellsReachingAgainFromSilence,
+)

@@ -132,3 +132,46 @@ class TestAnEarlyDjIsNotPaintedOverWithWaiting(unittest.TestCase):
         self.assertEqual(js.count("word('waiting', 'Connected — waiting for the DJ…')"), 1)
         # The guard is only sound if every call starts with no DJ track.
         self.assertIn("anYou = anDj = null; djEl = null; djTrack = null;", js)
+
+
+class TestOlderFixesStayFixed(unittest.TestCase):
+    """Fixes that shipped with no test, found by the 2026-12-16 sweep of the fix history. Each
+    is one load-bearing line, pinned at its source; the browser-drivable ones have rows in
+    tools/widget_check.py (check_backfill) instead."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.call = (WIDGET / "call.js").read_text(encoding="utf-8")
+        cls.panel = (WIDGET / "panel.js").read_text(encoding="utf-8")
+
+    def _body(self, src: str, head: str) -> str:
+        return src.split(head, 1)[1].split("\n  }\n", 1)[0]
+
+    def test_a_dismissed_notice_stays_dismissed(self):
+        # 8a7842f: the seen list was pruned to what was live, so a condition that never clears
+        # ("5 of the last 10 calls heard nothing") came back after every dismissal.
+        paint = self._body(self.panel, "function paintNeeds() {")
+        self.assertIn("const seen = seenKeys().slice(-200);", paint)
+        self.assertNotIn("seen.filter(", paint)
+
+    def test_the_poll_keeps_its_hands_off_the_soundbite_studio(self):
+        # c04ed04: the studio holds no room, so the 20s poll blanked its instruction line and
+        # painted the idle board over a caller mid-take.
+        self.assertIn("if (room || inConversation()) return;",
+                      self._body(self.call, "function paintIdleLine(d) {"))
+        self.assertRegex(self.call, r"const busy = !!room \|\| chatOpen \|\| inConversation\(\)")
+
+    def test_a_silent_call_is_named_on_the_dashboard(self):
+        # 8058220: with the player offered and tune-in off or inaudible, a call stops the
+        # music and nothing replaces it; the dashboard says so.
+        self.assertIn("if (swipeOn && !(tuneOn && tuneHeard)) {", self.panel)
+        self.assertIn("label: 'Calls go silent for a listener',", self.panel)
+
+    def test_the_studio_chip_says_recording_while_it_records(self):
+        # 676e40a: the take wore the generic live chip.
+        self.assertIn("vmSetChip('recording', word('vm_chip_rec', 'Recording'));", self.call)
+
+    def test_up_next_reads_six_records(self):
+        # 63c8a34: the card read two entries of the station's queue.
+        live = (REPO / "agent-worker" / "api" / "live.py").read_text(encoding="utf-8")
+        self.assertIn('for item in (snap.get("upcoming") or [])[:6]:', live)

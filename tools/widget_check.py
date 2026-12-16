@@ -1343,6 +1343,128 @@ def check_refused_controls(browser, rep: Report, base: str) -> None:
             "player: a caller who may like and request sees both", str(yes))
 
 
+def check_backfill(browser, rep: Report, base: str) -> None:
+    """Fixes that shipped with no row, found by the 2026-12-16 sweep of the fix history.
+
+    Each row names the commit it holds. /live is played through page.route so one poll can
+    lie, and a poll is asked for by the page's own visibilitychange hook rather than waiting
+    out the 20s timer. Service workers are blocked: sw.js fetches past page.route.
+    """
+    import json as _json
+    import time as _time
+
+    live = {"patch": None}
+
+    def serve_live(route):
+        resp = route.fetch()
+        body = resp.json()
+        if live["patch"]:
+            body.update(live["patch"])
+        route.fulfill(response=resp, body=_json.dumps(body))
+
+    ctx = browser.new_context(viewport={"width": 390, "height": 844},
+                              reduced_motion="reduce", service_workers="block")
+    page = ctx.new_page()
+    errors: list[str] = []
+    page.on("pageerror", lambda e: errors.append(str(e)))
+    likes: list[str] = []
+    page.on("request", lambda r: likes.append(r.post_data or "")
+            if r.method == "POST" and r.url.split("?")[0].endswith("/player/like") else None)
+    page.route(re.compile(r"/live(\?.*)?$"), serve_live)
+
+    def poll(patch=None) -> None:
+        live["patch"] = patch
+        page.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
+        page.wait_for_timeout(700)
+
+    def row(name: str, ok: bool, why: str = "") -> None:
+        if errors:
+            ok, why = False, "JS exception: " + errors.pop(0)[:120]
+        rep.add("ok" if ok else "FAIL", f"backfill: {name}", "" if ok else why)
+
+    try:
+        page.goto(f"{base}/", wait_until="networkidle")
+        page.wait_for_timeout(500)
+        track = lambda: page.evaluate("document.getElementById('npTrack').textContent")  # noqa: E731
+
+        # 0c4b84d: one poll with no record, inside a minute of a good one, keeps the record.
+        before = track()
+        poll({"track": "", "nowPlaying": {}})
+        held = track()
+        poll(None)
+        row("one empty poll does not blank the card's record (0c4b84d)",
+            bool(before) and held == before, f"before {before!r}, after the empty poll {held!r}")
+
+        # a3805d7: the player holds its record through the same flap.
+        page.click("#facePlayer")
+        page.wait_for_timeout(500)
+        title = lambda: page.evaluate("document.getElementById('plTrack').textContent")  # noqa: E731
+        before = title()
+        poll({"nowPlaying": {}})
+        held = title()
+        poll(None)
+        page.click("#facePhone")
+        page.wait_for_timeout(300)
+        row("the player keeps its record through an empty poll (a3805d7)",
+            bool(before) and held == before, f"before {before!r}, after {held!r}")
+
+        # 297947d: the card's heart says WHICH record it means.
+        page.click(".nplike")
+        page.wait_for_timeout(600)
+        sent = likes[-1] if likes else ""
+        try:
+            song = _json.loads(sent).get("songId")
+        except ValueError:
+            song = None
+        row("the card's heart names the record it likes (297947d)", bool(song), f"body {sent!r}")
+
+        # 2291000: the theme button shows the theme you are ON, not the next stop.
+        names = {"light": "light", "dark": "dark", "station": "the station's colours", "": None}
+        wrong = []
+        for _ in range(4):
+            page.click("#themeBtn")
+            page.wait_for_timeout(150)
+            cur = page.evaluate("localStorage.getItem('callinTheme') || ''")
+            tip = page.evaluate("document.getElementById('themeBtn').title")
+            want = names.get(cur)
+            if want and not tip.startswith(f"Theme: {want} "):
+                wrong.append(f"{cur!r}: {tip!r}")
+        row("the theme button names the theme it is on (2291000)", not wrong, "; ".join(wrong))
+
+        # e5490df: an unreachable cover stays on the fallback poll after poll.
+        art = {"nowPlaying": {"title": "I Want You", "artist": "The Cadets",
+                              "art": "/cover/definitely-missing.jpg"}}
+        poll(art)
+        poll(art)
+        page.wait_for_timeout(500)
+        hidden = page.evaluate("document.getElementById('npArt').hidden")
+        poll(None)
+        row("a cover that will not load stays hidden across polls (e5490df)", hidden)
+
+        # 0c4b84d: past the record's length the rail clock, bar and total all stand down.
+        poll({"trackStartedAt": int(_time.time()) - 215 - 60, "trackSeconds": 215})
+        page.wait_for_timeout(1300)
+        rail = page.evaluate("""() => ({ clock: document.getElementById('npElapsed').textContent,
+            total: (document.getElementById('npTotal') || {hidden: true}).hidden })""")
+        poll(None)
+        row("a record past its end leaves no frozen clock (0c4b84d)",
+            rail["clock"] == "" and rail["total"], str(rail))
+
+        # 676e40a: a call that never connects leaves no on-air badge behind.
+        page.click("#routeOn")
+        page.wait_for_timeout(200)
+        page.click("#callBtn")
+        failed = _wait_for(page, "() => /could not connect/i.test("
+                                 "document.getElementById('statusText').textContent)")
+        page.wait_for_timeout(300)
+        badge = page.evaluate("document.getElementById('onAirBadge').hidden")
+        page.click("#routeOff")
+        row("a failed on-air call leaves no badge behind (676e40a)", failed and badge,
+            f"failed={failed} badgeHidden={badge}")
+    finally:
+        ctx.close()
+
+
 def check_guide_gestures(browser, rep: Report, base: str) -> None:
     """The guide's two reader-owned states, on a phone.
 
@@ -1551,6 +1673,7 @@ def main() -> None:
                 check_controls(browser, rep, base)
                 check_hidden_controls(browser, rep, base)
                 check_refused_controls(browser, rep, base)
+                check_backfill(browser, rep, base)
                 check_guide_gestures(browser, rep, base)
                 check_idle_line(browser, rep, base)
                 check_panel(browser, rep, base)
