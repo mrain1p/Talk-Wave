@@ -48,7 +48,19 @@ from spoken_rules import straight as _straight
 
 # Future tense: the DJ says it is ABOUT to act.
 PROMISES_ACTION = re.compile(
-    r"\b(let me|lemme|i'?ll\b|i am going to|i'?m going to|i'?m gonna|"
+    # Not "let me know": that hands the next move to the CALLER, and it is how
+    # the DJ closes a line that owes nothing. A line-test call on the deployed
+    # 1.0.15 (2026-12-16) asked for nothing, said "No need to do anything", and
+    # was told "loud and clear… just let me know if you decide you'd like a
+    # little music". The guard read a promise, no ask had been heard so one was
+    # assumed owed, and the nudge ("you just told the caller you were about to
+    # do something") made the DJ invent one: "Actually, you know what, I have a
+    # little something that would fit this mood perfectly. Let me just pull up
+    # some of…". Of the 12 "let me" lines in the 66 archived records that day,
+    # 7 were "let me know", every one handing the move to the caller; the three
+    # of those that promised something still fire, on their own "I'll" or
+    # "dig through".
+    r"\b((?:let me|lemme)(?! know\b)|i'?ll\b|i am going to|i'?m going to|i'?m gonna|"
     r"hold on|hang on|one sec|one moment|give me a|on it\b|"
     # "looking" but not the estimate idiom: "You're looking at about six to
     # eight minutes" answered "how long till they come on?" and was graded a

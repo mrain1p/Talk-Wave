@@ -507,6 +507,9 @@ class TestTheTypedBrainIsTheSameBrainInADifferentRegister(unittest.TestCase):
         chat = ChatSession("t2", "open")
         ctx = lk_llm.ChatContext.empty()
         ctx.add_message(role="user", content="dedicate it to my mate")
+        # Heard as the message handler hears it: the nudge is owed only to a
+        # caller waiting on something (Asks.owed).
+        chat.asks.heard("dedicate it to my mate")
         out = asyncio.run(chat._tool_loop(model, ctx, [probe], lambda ev: None))
         said = " ".join(str(getattr(i, "content", "")) for i in ctx.items)
         # The tool result reaches round two as text now (0.10.119).
@@ -1470,6 +1473,9 @@ class TestTheTextLineWritesDownWhatWentWrong(unittest.TestCase):
         chat = ChatSession("p1", "open")
         ctx = lk_llm.ChatContext.empty()
         ctx.add_message(role="user", content="whats in the queue?")
+        # Heard as the message handler hears it: the nudge is owed only to a
+        # caller waiting on something (Asks.owed).
+        chat.asks.heard("whats in the queue?")
         events = []
         out = asyncio.run(chat._tool_loop(_Model(), ctx, [probe], events.append))
         return chat, out, events

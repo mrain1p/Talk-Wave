@@ -125,6 +125,19 @@ ASKS_FOR_ACTION = re.compile(
 # reach for is the live skill list, not more prose in this pattern.
 
 
+# A caller line that ASKS, whether or not a tool would answer it: a question
+# mark (STT punctuates questions), or an interrogative opener when it doesn't.
+_QUESTION_OPENER = re.compile(
+    r"^\W*(?:(?:so|and|but|hey|ok(?:ay)?|um|uh)\W+)?(?:what|what's|whats|which|"
+    r"who|where|when|why|how|can|could|would|will|do|does|did|is|are|was|were|"
+    r"have|has|got|any)\b", re.IGNORECASE)
+
+
+def asks_a_question(line: str) -> bool:
+    line = str(line or "").strip()
+    return line.endswith("?") or bool(_QUESTION_OPENER.match(line))
+
+
 class Asks:
     """One call's asks, and whether an action landed after each.
 
@@ -135,29 +148,51 @@ class Asks:
     def __init__(self) -> None:
         # (when, what the caller said)
         self.asked: list[tuple[float, str]] = []
+        # The caller's latest line, whatever it was — see `owed`.
+        self.last = ""
 
     def heard(self, text: str, at: float | None = None) -> None:
+        if str(text or "").strip():
+            self.last = str(text).strip()
         if ASKS_FOR_ACTION.search(str(text or "")):
             self.asked.append((at or time.time(), str(text)[:200]))
 
-    def settled(self, acted_at: list[float]) -> bool:
-        """Positive evidence that what the caller asked for has landed.
+    def owed(self, acted_at: list[float]) -> bool:
+        """Whether the caller is waiting on something a tool may have to do.
 
-        Deliberately NOT `not unanswered(...)`. The detector is lexical and
-        therefore deaf in places — bare "Play <title>" was invisible to it
-        until the 2026-08-23 replay, and follow-up fragments ("Italian
-        songs") still are — and an empty `asked` list means "heard nothing",
-        which is not the same as "nothing was owed". Reading it as the latter
-        would silence the promise guard on every request it could not hear,
-        turning a noisy false positive into a quiet false negative, which is
-        the worse of the two: you can see a DJ answering its own question, but
-        you cannot see a request that vanished.
+        This is the promise guard's `owed`, for the phone and the text line both, read here
+        once so the two doors cannot drift. An ask HEARD is owed until an action lands for
+        it. With none heard, the caller is owed something only if their latest line is a
+        QUESTION.
 
-        So: an obligation is settled only when an ask was HEARD and an action
-        landed after it. No ask heard -> no information -> caller decides
-        conservatively, which for the guard means behaving exactly as before.
+        That second half is the narrowing, and both of its edges were measured. Until
+        2026-12-16 "heard nothing" meant "no information", and the guard nudged as if an
+        ask were open, because the detector is lexical and deaf in places ("Italian songs",
+        a follow-up fragment, still is). On a caller who asks for nothing, that made every
+        promise-word in ordinary talk ("I'll be right here", "let me know") a nudge telling
+        the DJ it had promised an action — and the DJ, told so, invented one. A line-test
+        caller on the deployed 1.0.15 who said "No need to do anything" got "Let me just
+        pull up some of…".
+
+        Measured on that worker with scripted_call's banter set, six rounds a side. "Heard
+        nothing" read as owed NOTHING: nudges 14 -> 5, the line test 5 in 6 -> 0, and where
+        the old reading had queued seven records, filed a request and BANNED an artist on
+        calls that asked for nothing, the new one touched the station only for the search a
+        caller did ask for. But it also silenced the guard's founding catch: "what's in the
+        queue?" — a question, answered by a read, so never an ask here — met with "hold on,
+        let me dig through the racks" and no tool (30 promise turns in 33 ran none,
+        2026-08-13; tests.test_chat holds it). So a question still owes: this rule, on a
+        second pair of runs, took nudges 14 -> 6 and the line test 2 in 6 -> 0; the old arm
+        banned an artist again and the new one queued nothing a promise nudge asked for. The
+        triage set lost nothing on either run.
+
+        A statement, a thanks, a "no need to do anything" owes nothing. The fragment said
+        flat goes un-nudged: the price, paid knowingly. If dropped fragments show up in the
+        archive, widen `ASKS_FOR_ACTION`.
         """
-        return bool(self.asked) and not self.unanswered(acted_at)
+        if self.asked:
+            return bool(self.unanswered(acted_at))
+        return asks_a_question(self.last)
 
     def unanswered(self, acted_at: list[float]) -> list[str]:
         """The asks with no action attributed to them.

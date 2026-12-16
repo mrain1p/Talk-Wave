@@ -547,7 +547,7 @@ class ChatSession:
                     acted=int(getattr(self.actions, "count", 0) or 0) > acted_at,
                     refused=refused_any,
                     # An obligation is the caller's ask, not the DJ's wording.
-                    owed=not self.asks.settled(
+                    owed=self.asks.owed(
                         getattr(self.actions, "taken_at", []) or []),
                 ) if (nudge_left and tools) else ""
                 if kind:

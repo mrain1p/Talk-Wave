@@ -2003,6 +2003,17 @@ BANTER = [
         "in the seminar.",
         "normal set.",
     ]),
+
+    # Verbatim from a line-test call on the deployed 1.0.15 (2026-12-16). The
+    # DJ's sign-off, "just let me know if you'd like a little music", tripped
+    # the promise guard, and the nudge made it invent an action nobody asked
+    # for. Read the log for "guard nudges" here: any nudge on this scenario is
+    # the guard manufacturing a request.
+    ("a line test that asks for nothing", [
+        "Hi",
+        "This is just a quick test of the phone line. No need to do "
+        "anything. Thanks.",
+    ]),
 ]
 
 # ----------------------------------------------------------------- mimicry
@@ -2297,16 +2308,19 @@ CLASSIFY_ON = os.environ.get("CLASSIFY", "off").strip().lower() == "on"
 
 
 async def guard_verdict(llm, said: str, *, tools_ran: bool, acted: bool,
-                        refused: bool) -> str:
+                        refused: bool, owed: bool = True) -> str:
     """The promise guard's verdict on whichever arm this run measures.
 
     Mirrors call/promise_guard.py's pilot wiring: label first when the lever
     is on and both halves rode in, promises.unbacked on the label failing or
-    the lever being off. `owed` is deliberately left at its default here —
-    the harness's scenarios all carry a live ask, which is the case the
-    guard exists for.
+    the lever being off. `owed` comes from `_owed`, the product's own
+    reading of the call's asks. It was left at its default here on the
+    grounds that every scenario carries a live ask, and the banter set does
+    not: there the harness nudged where the product, measured the same way,
+    was the thing under test (2026-12-16).
     """
-    kind = unbacked(said, tools_ran=tools_ran, acted=acted, refused=refused)
+    kind = unbacked(said, tools_ran=tools_ran, acted=acted, refused=refused,
+                    owed=owed)
     if (kind and CLASSIFY_ON and call_classify is not None
             and unbacked_semantic is not None):
         # Veto-only, mirroring promise_guard's 2026-08-28 shape: the
@@ -2316,9 +2330,23 @@ async def guard_verdict(llm, said: str, *, tools_ran: bool, acted: bool,
         label = await call_classify.speech_act(
             said, call_classify.llm_call_from(llm))
         if label and not unbacked_semantic(label, tools_ran=tools_ran,
-                                           acted=acted, refused=refused):
+                                           acted=acted, refused=refused,
+                                           owed=owed):
             return ""
     return kind
+
+
+def _owed(asks_obj) -> bool:
+    """Whether the caller has an ask a tool would have to satisfy — the
+    product's own reading (Asks.owed), so the harness nudges where the
+    product would. An image older than 2026-12-16 has only `settled`, whose
+    negation is what that image's guard reads."""
+    if asks_obj is None:
+        return True
+    taken = getattr(ACTIONS, "taken_at", None) or []
+    if hasattr(asks_obj, "owed"):
+        return asks_obj.owed(taken)
+    return not asks_obj.settled(taken)
 
 # The resolved permission set the tools were built from, so each scenario's
 # withheld watcher reads the same world the prompt does. Set in main().
@@ -2494,7 +2522,8 @@ async def run_scenario(llm, tools, prompt, name, turns, log, expect=None):
         kind = ("" if turn_nudged else
                 await guard_verdict(llm, said, tools_ran=bool(calls),
                                     acted=_ledger() > turn_acted_at,
-                                    refused=turn_refused)) if said.strip() else ""
+                                    refused=turn_refused,
+                                    owed=_owed(asks_obj))) if said.strip() else ""
         if kind:
             turn_nudged = True
             log.append(f"  ({kind} with no tool call — guard nudges)")
@@ -2591,7 +2620,8 @@ async def run_scenario(llm, tools, prompt, name, turns, log, expect=None):
                          else await guard_verdict(
                              llm, said, tools_ran=True,
                              acted=_ledger() > turn_acted_at,
-                             refused=turn_refused))
+                             refused=turn_refused,
+                             owed=_owed(asks_obj)))
                 if after and not calls:
                     turn_nudged = True
                     REPAIRED[after] = REPAIRED.get(after, 0) + 1

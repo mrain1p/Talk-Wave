@@ -179,12 +179,12 @@ def attach_promise_guard(session: AgentSession, record=None, actions=None,
             return
         # Whether the CALLER has an ask outstanding that a tool would have to
         # satisfy. The obligation belongs to their request, not to the DJ's
-        # phrasing — see promises.unbacked. Absent (older wiring, the chat
-        # line before it grew one), `owed` stays True and the guard behaves
-        # exactly as it did.
+        # phrasing — see promises.unbacked, and Asks.owed for why a caller
+        # with no ask heard is owed something only when they asked a question. Absent (older wiring), `owed` stays
+        # True and the guard behaves exactly as it did.
         owed = True
         if asks is not None:
-            owed = not asks.settled(getattr(actions, "taken_at", []) or [])
+            owed = asks.owed(getattr(actions, "taken_at", []) or [])
         # The structural facts, read NOW: they reset when the caller next
         # speaks, and the classifier arm judges the line a moment later.
         facts = dict(tools_ran=state["tools_ran"],

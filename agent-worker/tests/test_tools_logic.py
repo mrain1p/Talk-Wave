@@ -1972,6 +1972,27 @@ class TestAnObligationBelongsToTheCallerNotTheDJsWording(unittest.TestCase):
                        "I'm looking it up now."):
             self.assertTrue(PROMISES_ACTION.search(search), search)
 
+    def test_let_me_know_hands_the_move_to_the_caller(self):
+        # Verbatim from a line-test call on the deployed 1.0.15 (2026-12-16):
+        # the caller asked for nothing, the guard read "let me" as a promise,
+        # and the nudge made the DJ invent an action — "Let me just pull up
+        # some of…". "Let me" that IS the DJ acting must still fire.
+        from promises import PROMISES_ACTION, unbacked
+
+        for talk in (
+            "Well, loud and clear on this end, so I'd say the test is a "
+            "success. Glad to have you listening in — just let me know if "
+            "you decide you'd like a little music to go with that.",
+            "The air's feeling a bit empty — lemme know if you want "
+            "something moody.",
+        ):
+            self.assertFalse(PROMISES_ACTION.search(talk), talk)
+            self.assertEqual(unbacked(talk, tools_ran=False), "", talk)
+        for promise in ("Let me have a look in the racks.",
+                        "Let me just pull up some of those for you.",
+                        "Got it, let me know-- let me check the queue."):
+            self.assertTrue(PROMISES_ACTION.search(promise), promise)
+
     def test_nothing_owed_means_nothing_to_nudge(self):
         from promises import unbacked
 
@@ -2064,21 +2085,22 @@ class TestAnObligationBelongsToTheCallerNotTheDJsWording(unittest.TestCase):
         asks.heard("can you play Africa by Toto", at=200.0)
         # The action that landed belongs to the PREVIOUS ask, not this one.
         self.assertTrue(asks.unanswered([150.0]))
-        self.assertFalse(asks.settled([150.0]))
+        self.assertTrue(asks.owed([150.0]))
 
-    def test_a_detector_that_heard_nothing_leaves_the_guard_alone(self):
-        """The fail-safe, and the reason `settled` is not `not unanswered`.
+    def test_a_detector_that_heard_nothing_owes_only_a_question(self):
+        """The fail-safe, narrowed, and the deafness it was for.
 
-        The 2026-08-23 archive replay fixed the pronoun deafness ("Play
-        diciembre first" is heard now — see below), but the detector is still
-        lexical and still misses the follow-up FRAGMENT: a caller who was
-        just offered choices and answers "Italian songs" (real line,
-        2026-08-22) has made a request only context can read.
+        Until 2026-12-16 "heard nothing" meant "no information" and the guard
+        nudged as if an ask were open, so that a request the detector cannot
+        hear — the follow-up FRAGMENT, "Italian songs" (real line, 2026-08-22)
+        — kept its nudge. Measured against the deployed 1.0.15, that default
+        made the DJ invent actions on calls where nobody asked for anything.
+        Now a caller with no ask heard is owed something only when their
+        latest line is a question. See Asks.owed.
 
-        If "heard nothing" were read as "nothing owed", the promise guard
-        would fall silent on exactly those requests. A quiet false negative
-        is worse than a noisy false positive here: an operator can see a DJ
-        answering its own question; nobody can see a request that vanished.
+        The fragment, said flat, is owed nothing: the price, paid knowingly.
+        If this first assertion ever fails, the deafness is fixed — rewrite
+        the test around what is still unheard.
         """
         from call.asks import Asks
 
@@ -2088,8 +2110,30 @@ class TestAnObligationBelongsToTheCallerNotTheDJsWording(unittest.TestCase):
                                          "deafness is fixed — rewrite this "
                                          "test around what is still unheard, "
                                          "do not delete it")
-        # No information, so the guard is left exactly as it was.
-        self.assertFalse(deaf.settled([110.0]))
+        self.assertFalse(deaf.owed([110.0]))
+        # Asked as a question it is still owed, and so is the guard's founding
+        # catch: a question answered by a READ, which is never an ask here.
+        for question in ("Italian songs?", "whats in the queue?",
+                         "what's on next"):
+            asks = Asks()
+            asks.heard(question, at=100.0)
+            self.assertTrue(asks.owed([]), question)
+
+    def test_the_line_test_call_owes_nothing(self):
+        # Verbatim, 2026-12-16 (record ...204856): nothing a tool must do, so
+        # no promise-word in the DJ's sign-off can earn a nudge.
+        from call.asks import Asks
+        from promises import unbacked
+
+        asks = Asks()
+        for line in ("Hi", "This is just a quick test of the phone line.",
+                     "No need to do anything.", "Thanks."):
+            asks.heard(line, at=100.0)
+        self.assertFalse(asks.owed([]))
+        self.assertEqual(unbacked(
+            "Glad to hear the line's holding up. I'll be right here in the "
+            "bus if you decide you need a tune later on.",
+            tools_ran=False, owed=asks.owed([])), "")
 
     def test_the_diciembre_call_is_heard_now(self):
         """The line this whole stream is named for, plus the replay's gains.
@@ -2125,8 +2169,8 @@ class TestAnObligationBelongsToTheCallerNotTheDJsWording(unittest.TestCase):
         # the diciembre call's actual failure was that this was impossible.
         asks = Asks()
         asks.heard("Play diciembre first", at=100.0)
-        self.assertTrue(asks.settled([104.0]))
-        self.assertFalse(asks.settled([90.0]))
+        self.assertFalse(asks.owed([104.0]))
+        self.assertTrue(asks.owed([90.0]))
 
     def test_chatter_about_music_is_still_not_an_ask(self):
         # The other direction, from the same archive: informational questions
