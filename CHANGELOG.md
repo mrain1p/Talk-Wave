@@ -4,6 +4,13 @@ Release notes for operators. One entry per release to `main`; work in flight on
 `dev` sits under Unreleased until then, and the version bumps once at release
 (the full commit-by-commit detail is in git history).
 
+## 1.0.14
+
+- **A host page can turn the card's capitals off.** Set `--skin-label-case: none` and every label, chip, switch and button shows as written ("On air", not "ON AIR"); `--skin-label-tracking` sets their letter spacing. Leave both unset and the card looks as it did.
+- **The card can draw in Inter.** It now ships the font, so a host that asks for Inter in `--font-body` or `--font-mono` gets it inside the frame instead of the phone's system font.
+- **A narrow embed keeps its shape during a call.** The status chips take a second row instead of being cut off, the talk bar lines up with the rows around it, and every control follows `--skin-radius-ctl`.
+- **The compact card fills the frame it is given.** A taller frame grows the lines box instead of leaving a gap, and the song line gets its own row in larger type.
+
 ## 1.0.13
 
 - **The embed can carry the whole player.** A new **Cards** choice under **Embed frame** puts the station player, the programme guide, or both beside **Lines** in an embed, as on the call page. The player plays inside the frame, and your own player and guide switches still decide whether each card shows.
