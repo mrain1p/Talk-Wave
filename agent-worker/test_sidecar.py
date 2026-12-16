@@ -775,3 +775,11 @@ from tests.test_cut_short import (  # noqa: F401
 from tests.test_settings import (  # noqa: F401
     TestTheWebPortHasOneDocumentedName,
 )
+from tests.test_widget_recovery import (  # noqa: F401
+    TestAnOpenPageLearnsTheServerMovedOn,
+    TestTheStationPlayerSurvivesTheStreamEnding,
+    TestASaveRefusedForSignInDoesNotCostTheEdits,
+    TestAHiddenTabStopsAsking,
+    TestAStorageWriteThatFailsLaterIsDropped,
+    TestACallAbandonedAtTheMicPromptStaysAbandoned,
+)

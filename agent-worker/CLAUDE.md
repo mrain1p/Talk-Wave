@@ -119,6 +119,7 @@ tests/test_house_rules.py        tests about this repo: structure, skills, the c
 tests/test_release_path.py       how a build reaches an operator: the workflow, the version rule
 tests/test_unreadable_stores.py  a store that is there and cannot be read is not an empty store
 tests/test_cut_short.py          a call, a turn or a request cut short still tells the truth about it
+tests/test_widget_recovery.py    the card and panel recovering: a stale page, an ended stream, a signed-out save
 ```
 
 The directory listing is the map. It cannot go stale the way a written index would.

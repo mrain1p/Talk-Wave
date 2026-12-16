@@ -113,7 +113,15 @@ window.Callin = (function () {
       const probe = '__callin__';
       real.setItem(probe, '1');
       real.removeItem(probe);
-      return real;
+      // The probe passing says storage works NOW. A full quota throws from a
+      // later setItem, and one such write sits inside the text line's
+      // message handler, where the throw left "Opening the text line…" up
+      // for good. A write that cannot land is dropped, as the stand-in would.
+      return {
+        getItem: (k) => real.getItem(k),
+        setItem: (k, v) => { try { real.setItem(k, v); } catch (e) {} },
+        removeItem: (k) => { try { real.removeItem(k); } catch (e) {} },
+      };
     } catch (e) {
       const mem = new Map();
       return {
@@ -683,6 +691,18 @@ window.Callin = (function () {
         } else {
           playFirstWorking(urls, i + 1, s);
         }
+      }, { once: true });
+      // A live stream has no end, so `ended` means the station closed the
+      // connection CLEANLY: a restart, or the phone hopping from wifi to
+      // mobile data. No `error` fires for that, so the element stayed set and
+      // the card showed "playing" over silence until stop-then-play. Tune in
+      // again from the first mount; one that ends within seconds of starting
+      // is not a stream, and the walk moves on so this cannot spin.
+      const tunedAt = Date.now();
+      el.addEventListener('ended', () => {
+        if (s.get() !== el) return;
+        s.set(null);
+        playFirstWorking(urls, Date.now() - tunedAt > 10000 ? 0 : i + 1, s);
       }, { once: true });
       s.set(el);
       // A stop while this chain was mid-flight refuses the set — bail rather

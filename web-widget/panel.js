@@ -4298,7 +4298,17 @@
         err.auth = true; err.body = body;
         throw err;
       }
+      // Signing back in after a save was refused must not cost the edits
+      // that save was carrying. loadSettings' paint is authoritative on
+      // purpose (it is what a fresh load is), so what the operator typed is
+      // held across it and put back. A first sign-in holds nothing.
+      const held = Array.from(dirty).filter((f) => $(f)).map((f) => (
+        [f, $(f).type === 'checkbox' ? $(f).checked : $(f).value]));
       await loadSettings();
+      held.forEach(([f, v]) => {
+        if ($(f).type === 'checkbox') $(f).checked = v; else $(f).value = v;
+      });
+      if (held.length) markClean();
       $('panel').classList.remove('locked');
       $('loginGate').hidden = true;
       $('loginPw').value = '';
@@ -5430,6 +5440,14 @@
       if (!r.ok) {
         const e = await r.json().catch(() => ({}));
         verdict = e.error || 'Save failed';
+        if (r.status === 401) {
+          // NOT saved, and the edits are still on screen. This printed
+          // "password required" and stopped: no gate, so the only way to sign
+          // in was a reload, which threw the edits away. The gate opens over
+          // them, and signing in keeps them (tryUnlock).
+          showLoginGate(e);
+          verdict = 'Not saved — this browser was signed out. Sign in, then Save again.';
+        }
         return;
       }
       wrote = true;

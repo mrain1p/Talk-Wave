@@ -1095,6 +1095,131 @@ def check_update_flag(browser, rep: Report, base: str) -> None:
         f"needs {agreed['needs'][:160]!r}")
 
 
+def check_stale_page(browser, rep: Report, base: str) -> None:
+    """A page left open across an upgrade reloads itself, once, when idle.
+
+    The service worker fetches a fresh card on a NAVIGATION, and an installed
+    app that Android keeps alive is resumed, not navigated: it ran the old
+    call.js against the new server until it was swiped away. /live carries
+    the build and call.js compares it (reloadIfStale). The stub's /live has
+    no version, so the build is staged per answer here, and the poll is
+    poked through the same visibilitychange hook a phone unlock fires.
+    """
+    ctx = browser.new_context(viewport={"width": 420, "height": 800})
+    build = {"v": "1.0.0"}
+
+    def live(route) -> None:
+        resp = route.fetch()
+        body = resp.json()
+        body["version"] = build["v"]
+        route.fulfill(status=200, content_type="application/json",
+                      body=json.dumps(body))
+
+    ctx.route(re.compile(r"/live$"), live)
+    page = ctx.new_page()
+    loads: list[int] = []
+    page.on("load", lambda _p: loads.append(1))
+    errors: list[str] = []
+    page.on("pageerror", lambda e: errors.append(str(e)))
+    poke = "() => document.dispatchEvent(new Event('visibilitychange'))"
+    try:
+        page.goto(f"{base}/index.html", wait_until="load")
+        page.wait_for_timeout(800)
+        page.evaluate(poke)
+        page.wait_for_timeout(800)
+        same = len(loads)
+
+        build["v"] = "1.0.1"
+        page.evaluate(poke)
+        page.wait_for_timeout(1500)
+        moved = len(loads)
+
+        # Now ON the new build: asking again changes nothing.
+        page.evaluate(poke)
+        page.wait_for_timeout(800)
+        settled = len(loads)
+
+        # Typing is something to lose. A newer build still waits for it.
+        build["v"] = "1.0.2"
+        page.evaluate("() => { const i = document.createElement('input');"
+                      " document.body.appendChild(i); i.focus(); }")
+        page.evaluate(poke)
+        page.wait_for_timeout(1000)
+        held = len(loads)
+    finally:
+        ctx.close()
+
+    def row(ok: bool, name: str, detail: str) -> None:
+        rep.add("ok" if ok else "FAIL", name, "" if ok else detail)
+
+    row(same == 1, "stale page: the same build never reloads", f"{same} loads")
+    row(moved == 2 and not errors, "stale page: a newer build reloads an idle card once",
+        f"{moved} loads, errors {errors[:1]}")
+    row(settled == 2, "stale page: once on the new build it stays put", f"{settled} loads")
+    row(held == 2, "stale page: it waits while somebody is typing", f"{held} loads")
+
+
+def check_save_while_signed_out(browser, rep: Report, base: str) -> None:
+    """A Save refused with 401 opens the sign-in gate and keeps the edits.
+
+    It printed "password required" and stopped: no gate, so the only way to
+    sign in was a reload, which discarded everything unsaved. The stub has no
+    auth, so the 401 is staged on the POST alone; signing in then reads
+    /settings from the stub as normal.
+    """
+    ctx = browser.new_context(viewport={"width": 1100, "height": 900})
+
+    def settings(route) -> None:
+        if route.request.method == "POST":
+            route.fulfill(status=401, content_type="application/json",
+                          body=json.dumps({"error": "password required"}))
+        else:
+            route.continue_()
+
+    ctx.route(re.compile(r"/settings$"), settings)
+    page = ctx.new_page()
+    errors: list[str] = []
+    page.on("pageerror", lambda e: errors.append(str(e)))
+    state = ("() => ({ gate: !document.getElementById('loginGate').hidden,"
+             " value: document.getElementById('greeting').value,"
+             " msg: document.getElementById('saveMsg').textContent })")
+    try:
+        page.goto(f"{base}/settings", wait_until="load")
+        page.wait_for_selector("#keys_station .testrow button", state="attached",
+                               timeout=20000)
+        # TYPED, not assigned: the panel only believes trusted input events
+        # about which boxes hold the operator's intent, and that is the list
+        # the repaint after sign-in protects. The field's section is closed
+        # and on a page that is not showing (`offpage`), so both are undone
+        # by hand first.
+        page.evaluate(
+            "() => { let el = document.getElementById('greeting');"
+            " while (el && el !== document.body) {"
+            "   if (el.tagName === 'DETAILS') el.open = true;"
+            "   el.classList.remove('offpage');"
+            "   el = el.parentElement; } }")
+        page.fill("#greeting", "widget-check greeting")
+        page.evaluate("() => document.getElementById('saveBtn').click()")
+        page.wait_for_timeout(900)
+        refused = page.evaluate(state)
+        page.evaluate(
+            "() => { document.getElementById('loginPw').value = 'widget-check';"
+            " document.getElementById('loginBtn').click(); }")
+        page.wait_for_timeout(1500)
+        back = page.evaluate(state)
+    finally:
+        ctx.close()
+
+    def row(ok: bool, name: str, detail: str) -> None:
+        rep.add("ok" if ok else "FAIL", name, "" if ok else detail)
+
+    row(refused["gate"] and "Not saved" in refused["msg"],
+        "panel: a Save refused with 401 opens the sign-in gate", str(refused))
+    row(not back["gate"] and back["value"] == "widget-check greeting" and not errors,
+        "panel: signing back in keeps the unsaved edit",
+        f"{back}, errors {errors[:1]}")
+
+
 def check_hidden_controls(browser, rep: Report, base: str) -> None:
     """A control the SERVER withheld must not paint.
 
@@ -1376,6 +1501,8 @@ def main() -> None:
                 check_panel(browser, rep, base)
                 check_panel_controls(browser, rep, base)
                 check_update_flag(browser, rep, base)
+                check_save_while_signed_out(browser, rep, base)
+                check_stale_page(browser, rep, base)
                 check_error_paths(browser, rep, base)
                 # Last: it takes the server away.
                 check_offline(browser, rep, base, proc)

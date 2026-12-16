@@ -1700,7 +1700,11 @@ class TestNoFileGrowsWithoutSomebodyDeciding(unittest.TestCase):
         # TestTheAskMenuOffersEveryPermission requires one for every tiered
         # permission, and it lands in the copy table the split moves out.
         # 762 at 1.0.0: two steer rows in ASKS (set one, lift one), copy table only.
-        "web-widget/shared.js": (762, "the caller-facing copy tables "
+        # 780 at the 2026-12-16 review, runtime foundation only: the player
+        # tunes back in when a live stream ENDS (a station restart fired no
+        # `error`, so the card showed "playing" over silence), and a storage
+        # write that fails after the probe passed is dropped, not thrown.
+        "web-widget/shared.js": (780, "the caller-facing copy tables "
                                       "(ASK_GROUPS, ASKS, NEVER) split from "
                                       "the runtime foundation; the crossing "
                                       "is zero in both directions"),

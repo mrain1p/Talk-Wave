@@ -511,6 +511,9 @@ async def _build_live(request: web.Request) -> web.Response:
                     # moved to hours, so the wire stays compatible both ways.
                     "guestSessionMinutes":
                         int(cfg.get("guest_session_hours") or 0) * 60,
+                    # The build, so a page left open across an upgrade can tell
+                    # its own script is last week's (call.js reloadIfStale).
+                    "version": APP_VERSION,
                     # True when several station reads in a row have failed —
                     # the card can say "station struggling" instead of the
                     # prompt just silently thinning.
