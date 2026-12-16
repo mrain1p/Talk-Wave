@@ -50,6 +50,7 @@ flag, and none should be added.
 from __future__ import annotations
 
 import argparse
+import json
 import re
 import socket
 import subprocess
@@ -990,6 +991,110 @@ _FACE = """() => { const vis = (id) => { const el = document.getElementById(id);
   return vis('guideView') ? 'guide' : vis('playerView') ? 'player' : 'phone'; }"""
 
 
+def check_update_flag(browser, rep: Report, base: str) -> None:
+    """The two version notices, driven: "a newer release is out" and "the two
+    containers disagree".
+
+    They are the only way an operator learns the box is behind or half
+    upgraded, both compare version strings in the browser, and until
+    2026-12-16 nothing ran either: no test, no stub route, no row here. The
+    stub's /health says "dev", which paints the version and skips every
+    branch below it. So the three answers are staged per load: GitHub's
+    release list (never the real one: a CI run must not depend on, or spend,
+    an anonymous rate limit), this server's /health, and /calls.
+
+    What each row is for:
+
+      * 1.0.10 is newer than 1.0.9. A string compare says the opposite, and
+        the list is handed over in GitHub's own order with the older patch
+        first, so "newest by position" fails the same row;
+      * a box already on the newest shows no flag;
+      * GitHub being unreachable costs the flag and nothing else;
+      * a call answered since this server started, by a worker on another
+        version, raises the skew row; the same call from BEFORE the start
+        does not (a transcript from before an upgrade is not a disagreement).
+    """
+    releases = [{"tag_name": f"v{v}",
+                 "html_url": f"https://github.com/example/talk-wave/releases/tag/v{v}"}
+                for v in ("1.0.9", "1.0.10", "0.99.60")]
+    now = time.time()
+    since = now - 3600
+    seed = browser.new_context()
+    try:
+        fixture = (seed.request.get(f"{base}/calls").json().get("calls") or [{}])[0]
+    finally:
+        seed.close()
+
+    def call_at(when: float, version: str) -> dict:
+        iso = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(when))
+        return {**fixture, "startedAt": iso, "appVersion": version, "problems": []}
+
+    def load(version: str, github_status: int = 200, calls=None) -> dict:
+        ctx = browser.new_context(viewport={"width": 1100, "height": 900})
+        ctx.route("https://api.github.com/**", lambda r: r.fulfill(
+            status=github_status, content_type="application/json",
+            body=json.dumps(releases if github_status == 200 else {})))
+        ctx.route(re.compile(r"/health$"), lambda r: r.fulfill(
+            status=200, content_type="application/json",
+            body=json.dumps({"ok": True, "version": version, "since": since})))
+        if calls is not None:
+            ctx.route(re.compile(r"/calls(\?.*)?$"), lambda r: r.fulfill(
+                status=200, content_type="application/json",
+                body=json.dumps({"calls": calls})))
+        page = ctx.new_page()
+        errors: list[str] = []
+        page.on("pageerror", lambda e: errors.append(str(e)))
+        try:
+            page.goto(f"{base}/settings", wait_until="load")
+            _wait_for(page, "!!document.querySelector('#versionLine a')")
+            # The flag arrives a fetch after the version does, and the skew
+            # row a /calls read after that; neither has an event to wait on.
+            page.wait_for_timeout(900)
+            got = page.evaluate(
+                "() => ({"
+                " line: (document.getElementById('versionLine') || {}).textContent || '',"
+                " flag: (document.querySelector('#versionLine .vnew') || {}).textContent || '',"
+                " needs: (document.getElementById('needsList') || {}).textContent || '' })")
+        finally:
+            ctx.close()
+        got["errors"] = errors
+        return got
+
+    def row(ok: bool, name: str, detail: str) -> None:
+        rep.add("ok" if ok else "FAIL", name, "" if ok else detail)
+
+    behind = load("1.0.9")
+    row(behind["flag"] == "v1.0.10 available" and "Version 1.0.10 is out" in behind["needs"],
+        "update flag: a box on 1.0.9 is told 1.0.10 is out",
+        f"flag {behind['flag']!r}, needs {behind['needs'][:120]!r}")
+
+    current = load("1.0.10")
+    row("Talk Wave v1.0.10" in current["line"] and not current["flag"]
+        and "is out" not in current["needs"],
+        "update flag: a box on the newest release shows no flag",
+        f"line {current['line']!r}, flag {current['flag']!r}")
+
+    dark = load("1.0.9", github_status=503)
+    row("Talk Wave v1.0.9" in dark["line"] and not dark["flag"] and not dark["errors"],
+        "update flag: GitHub unreachable costs the flag and nothing else",
+        f"line {dark['line']!r}, flag {dark['flag']!r}, errors {dark['errors'][:1]}")
+
+    skewed = load("1.0.10", calls=[call_at(now - 60, "1.0.9")])
+    row("The two containers disagree" in skewed["needs"] and not skewed["errors"],
+        "skew check: a call since boot answered by another version is reported",
+        f"needs {skewed['needs'][:160]!r}, errors {skewed['errors'][:1]}")
+
+    stale = load("1.0.10", calls=[call_at(since - 3600, "1.0.9")])
+    row("The two containers disagree" not in stale["needs"],
+        "skew check: a call from before this server started is not a disagreement",
+        f"needs {stale['needs'][:160]!r}")
+
+    agreed = load("1.0.10", calls=[call_at(now - 60, "1.0.10")])
+    row("The two containers disagree" not in agreed["needs"],
+        "skew check: two halves on one version raise nothing",
+        f"needs {agreed['needs'][:160]!r}")
+
+
 def check_hidden_controls(browser, rep: Report, base: str) -> None:
     """A control the SERVER withheld must not paint.
 
@@ -1270,6 +1375,7 @@ def main() -> None:
                 check_idle_line(browser, rep, base)
                 check_panel(browser, rep, base)
                 check_panel_controls(browser, rep, base)
+                check_update_flag(browser, rep, base)
                 check_error_paths(browser, rep, base)
                 # Last: it takes the server away.
                 check_offline(browser, rep, base, proc)
