@@ -384,8 +384,13 @@ LOG_RECORDS = [
 # When the fixture's record started: see /live and /player/lyrics.
 _STUB_TRACK_START = int(__import__("time").time()) - 95
 
+# Byte for byte the tag both pages carry (TestTheLiveKitScriptIsPinnedToItsBytes holds the
+# three copies together): a tag this does not match is not stripped, and the page then
+# waits on a CDN the sandbox blackholes.
 LIVEKIT_TAG = ('<script src="https://cdn.jsdelivr.net/npm/livekit-client@2.21.0'
-               '/dist/livekit-client.umd.min.js"></script>')
+               '/dist/livekit-client.umd.js"'
+               ' integrity="sha384-gDU80RlmAnHKgj4uOWIhnTIb6vAUef/+NqGPuIEfbEQYGfqzyeJDwC2XElesqctC"'
+               ' crossorigin="anonymous"></script>')
 
 # What stands in for the SDK. Not `{}`: with a token fixture the widget goes
 # on to build a Room and wire its events, and an empty object threw at

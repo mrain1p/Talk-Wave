@@ -16,6 +16,8 @@ A hardening pass: things that could lose your settings or leave you guessing.
 - **"Who answers" now means every door.** A pinned DJ used to answer phone calls only, while the card, the text line and voicemail showed whoever was on air. Pin one and all four follow. "Roll a different one" rolls per call and per text chat; the card and voicemail stay with the live DJ.
 - **A soundbite cannot air twice from a double tap on Send.**
 - **A slow station no longer makes the text line send a request twice.** When a reply times out mid-action the caller is told it may still have gone through.
+- **The call library is checked before it runs.** Both pages now verify LiveKit's script against a known fingerprint, so a file changed at the CDN is refused by the browser instead of running beside a caller's microphone.
+- **The one-line installer fetches the newest release, not whatever is on `main`.** Set `TALKWAVE_REF` to pick a different tag.
 - **`main` cannot ship code without a version any more.** The build checks for a version bump and its changelog heading, so the panel's "update available" flag always has something to compare.
 
 ## 1.0.15

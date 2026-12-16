@@ -757,6 +757,9 @@ from tests.test_release_path import (  # noqa: F401
     TestAMergeToMainMustCarryAVersion,
     TestTheWorkflowStillGatesTheImage,
     TestTheShippedComposeRunsOneImageTwice,
+    TestTheLiveKitScriptIsPinnedToItsBytes,
+    TestEveryActionIsPinnedToACommit,
+    TestTheInstallerFetchesARelease,
 )
 from tests.test_unreadable_stores import (  # noqa: F401
     TestAnUnreadableStoreIsNotWrittenOver,

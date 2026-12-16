@@ -221,3 +221,77 @@ class TestTheShippedComposeRunsOneImageTwice(unittest.TestCase):
         self.assertEqual(1, len(set(images)), images)
         self.assertTrue(images[0].endswith(":latest"),
                         "the template an operator copies no longer runs :latest")
+
+
+_LIVEKIT_TAG = re.compile(r'<script src="https://cdn\.jsdelivr\.net/npm/livekit-client@[^>]*></script>')
+
+
+class TestTheLiveKitScriptIsPinnedToItsBytes(unittest.TestCase):
+    """The one script on either page this repo does not serve. Without an integrity hash a
+    changed file at the CDN runs in every caller's browser, beside their microphone.
+
+    The tag used to name `livekit-client.umd.min.js`, which the package does not contain:
+    the CDN generates it on request and says in the file's own header never to hash it.
+    `umd.js` is the package's real, already-minified file, byte-identical to npm's copy
+    (compared 2026-12-16), so that is the one named and hashed."""
+
+    def _tags(self):
+        return {name: _LIVEKIT_TAG.findall((REPO / "web-widget" / name).read_text(encoding="utf-8"))
+                for name in ("index.html", "panel.html")}
+
+    def test_both_pages_carry_one_identical_tag(self):
+        tags = self._tags()
+        self.assertEqual([len(v) for v in tags.values()], [1, 1], tags)
+        self.assertEqual(tags["index.html"], tags["panel.html"])
+
+    def test_the_tag_names_an_exact_version_of_a_real_file_and_its_hash(self):
+        tag = self._tags()["index.html"][0]
+        self.assertRegex(tag, r"livekit-client@\d+\.\d+\.\d+/dist/livekit-client\.umd\.js\"")
+        self.assertNotIn(".min.js", tag, "the CDN generates that file; it cannot be hashed")
+        self.assertRegex(tag, r' integrity="sha384-[A-Za-z0-9+/]{64}"')
+        # Without it the browser will not check a cross-origin script against the hash.
+        self.assertIn(' crossorigin="anonymous"', tag)
+
+    def test_the_browser_harness_strips_exactly_this_tag(self):
+        stub = REPO / "tools" / "panel_dev_server.py"
+        if not stub.is_file():
+            self.skipTest("tools/ is not in this checkout")
+        src = stub.read_text(encoding="utf-8")
+        literal = "".join(re.findall(r"'([^']*)'", src[src.index("LIVEKIT_TAG = ("):][:420]))
+        self.assertEqual(literal, self._tags()["index.html"][0],
+                         "a tag the stub does not match is not stripped, and the widget "
+                         "check then waits on the real CDN")
+
+
+@unittest.skipUnless(WORKFLOW.is_file(), ".github/ is not in this checkout (not copied into the image)")
+class TestEveryActionIsPinnedToACommit(unittest.TestCase):
+    """`@v7` is a name its owner can point at different code, and these steps hold the
+    token that pushes the image. A commit cannot be moved."""
+
+    def test_no_action_is_named_by_a_tag_or_branch(self):
+        uses = re.findall(r"^\s*-?\s*uses:\s*(\S+)(.*)$", WORKFLOW.read_text(encoding="utf-8"), re.M)
+        self.assertGreaterEqual(len(uses), 9, "the scan stopped finding the workflow's actions")
+        for action, rest in uses:
+            with self.subTest(action=action):
+                self.assertRegex(action, r"^[\w.-]+/[\w.-]+@[0-9a-f]{40}$")
+                # The release it was read from, so the next person can tell how old it is.
+                self.assertRegex(rest, r"#\s*v\d+\.\d+\.\d+")
+
+
+class TestTheInstallerFetchesARelease(unittest.TestCase):
+    """The compose file runs `:latest`, built from a release. Fetched from main between
+    releases it could describe an image nobody has been given yet."""
+
+    def setUp(self):
+        self.sh = (REPO / "install.sh").read_text(encoding="utf-8")
+
+    def test_the_stack_files_come_from_the_resolved_ref_not_main(self):
+        self.assertIn('RAW="https://raw.githubusercontent.com/$REPO/$REF"', self.sh)
+        self.assertNotRegex(self.sh, r'RAW="[^"]*/main"')
+        self.assertIn("/releases/latest", self.sh)
+
+    def test_an_operator_can_name_the_ref_and_a_failed_lookup_stops(self):
+        self.assertIn('REF="${TALKWAVE_REF:-}"', self.sh)
+        lookup = self.sh[self.sh.index('if [ -z "$REF" ]; then\n  echo'):]
+        self.assertLess(lookup.index("exit 1"), lookup.index('RAW='),
+                        "with no release found it must stop, not fetch from an empty ref")
