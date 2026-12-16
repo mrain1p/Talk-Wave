@@ -24,13 +24,13 @@ LIBRARY = REPO / "assets" / "sounds" / "library"
 # Recorded clips that shipped before receipts were kept (6adb152, 2026-08-07: "two dial-up
 # handshakes and the Wilhelm scream", sources unnamed). On 2026-12-16 none of them matched,
 # by cross-correlation, any of Commons' public-domain or CC0 dial-up recordings or its CC0
-# "Wilhelm Scream.ogg", so their origin is unknown. The operator decides whether they stay
-# (with a source) or are replaced; until then they are listed here rather than waved through,
-# and nothing else may join them.
+# "Wilhelm Scream.ogg", so their origin is unknown. Offered a swap for the Commons versions,
+# the operator kept them as they are (2026-12-16). They are listed here rather than waved
+# through, and nothing else may join them: a new recorded clip needs its source.
 AWAITING_RECEIPT = {
-    "dial-up-1.wav": "origin unknown; the operator decides",
-    "dial-up-2.wav": "origin unknown; the operator decides",
-    "wilhelm.wav": "origin unknown; the operator decides",
+    "dial-up-1.wav": "origin unknown; kept by the operator, 2026-12-16",
+    "dial-up-2.wav": "origin unknown; kept by the operator, 2026-12-16",
+    "wilhelm.wav": "origin unknown; kept by the operator, 2026-12-16",
 }
 
 
