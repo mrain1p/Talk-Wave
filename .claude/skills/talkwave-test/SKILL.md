@@ -21,29 +21,32 @@ map. Two things to remember when adding one:
 
 ## Running it
 
-From `agent-worker/`:
+From `agent-worker/`, the whole suite the way the commit hook and CI run it — one process per
+module in parallel, each with its own temp dir for every writable path, so no env prefix:
 
 ```bash
-LOG_TO_FILE=0 SETTINGS_PATH=/tmp/t.json SECRETS_PATH=/tmp/s.json ADMIN_AUTH_PATH=/tmp/a.json CALLS_PATH=/tmp/calls python -m unittest test_sidecar -v
+python run_tests.py
 ```
 
 On Windows use the venv interpreter: `../.venv/Scripts/python.exe`.
 
-**Those env vars are not optional.** They point every writable path away from the checkout so a
-test can never scribble on real settings, secrets or auth files. CI sets exactly the same set.
-
-A single class while iterating:
+The serial aggregator still runs the same classes, and is how you run one class while
+iterating. It needs the env that points every writable path away from the checkout:
 
 ```bash
-python -m unittest test_sidecar.TestStoredKeysStayHome -v
+LOG_TO_FILE=0 SETTINGS_PATH=/tmp/t.json SECRETS_PATH=/tmp/s.json ADMIN_AUTH_PATH=/tmp/a.json CALLS_PATH=/tmp/calls LISTENERS_PATH=/tmp/l.json LISTENER_SAMPLE_INTERVAL=0 python -m unittest test_sidecar.TestStoredKeysStayHome -v
 ```
+
+**Those env vars are not optional.** They point every writable path away from the checkout so a
+test can never scribble on real settings, secrets, auth, call or listener files — the same set
+`run_tests.py` gives each of its workers.
 
 ## Running it inside the deployed image
 
 The strongest check available — it runs against the image the operator is actually running:
 
 ```bash
-docker exec -e SETTINGS_PATH=/tmp/t.json -e SECRETS_PATH=/tmp/s.json -e ADMIN_AUTH_PATH=/tmp/a.json -e LOG_TO_FILE=0 <worker-container> python -m unittest test_sidecar
+docker exec -e SETTINGS_PATH=/tmp/t.json -e SECRETS_PATH=/tmp/s.json -e ADMIN_AUTH_PATH=/tmp/a.json -e CALLS_PATH=/tmp/calls -e LISTENERS_PATH=/tmp/l.json -e LISTENER_SAMPLE_INTERVAL=0 -e LOG_TO_FILE=0 <worker-container> python -m unittest test_sidecar
 ```
 
 Keep anything against the live deployment **read-only**: run the suite, dump state, never mint

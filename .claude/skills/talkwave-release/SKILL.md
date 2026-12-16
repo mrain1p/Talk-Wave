@@ -29,10 +29,10 @@ measured: on 2026-08-15 the newest release was fourteen builds and twenty commit
 else. Tagging when a batch "feels finished" is what produced that gap; a heading is a decision
 somebody already made, so it cannot drift.
 
-**The number reads as distance from 1.0.** The series restarted at **0.97.0** on 2026-08-15,
-from 0.10.159 — the operator's ask, "close to a 1.0 but not quite there". 0.98 and 0.99 are in
-hand; 1.0.0 is a deliberate call, not an accident of counting. Patch within the series
-(0.97.1, 0.97.2…) for ordinary work.
+**How the number got here.** The series restarted at **0.97.0** on 2026-08-15, from 0.10.159 —
+the operator's ask, "close to a 1.0 but not quite there" — and 1.0.0 shipped on 2026-11-15 as a
+deliberate call, not an accident of counting. Patch within the series (1.0.1, 1.0.2…) for
+ordinary work; the next minor or major is the operator's call too.
 
 **It only ever goes UP.** Everything that compares two versions — the panel's update flag,
 the container-skew check — parses them part by part, so 0.9.7 would sort *below* 0.10.159 and
