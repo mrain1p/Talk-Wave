@@ -1948,8 +1948,9 @@
     const card = document.querySelector('.card');
     if (card) card.dataset.mode = m;
     // The LISTEN chip belongs to the idle card alone; every mode change is a
-    // chance for it to appear or get out of the way.
+    // chance for it to appear or get out of the way. So does the install offer.
     paintListenChip();
+    paintInstallBtn();
   }
 
   // Which way round the three doors sit. Written as flex `order` rather than
@@ -2610,6 +2611,7 @@
       // go as the operator's switch and the stream come and go, and an open
       // sheet repaints for a record change without the caller doing anything.
       paintListenChip();
+      paintInstallBtn();
       // Only once /live has landed: whether the player is offered at all is
       // the server's answer, and the stream URL arrives with it.
       if (first) resumeFromHandoff();
@@ -9573,6 +9575,54 @@
         (e) => console.info('Talk Wave: no service worker —', e.message));
     });
   }
+
+  // The offer to install. Nothing ever told a listener this page installs (operator,
+  // 2026-12-16), so nobody did. Chrome and Edge announce an installable page with
+  // `beforeinstallprompt`; we hold that event and show one quiet icon in each face's header,
+  // which hands it straight back to the browser's own dialog — there is no install of ours.
+  // Asked ONCE: a "no" in that dialog is remembered on this phone for good, and the event stops
+  // firing once the app is installed. Phones only (a coarse pointer; a laptop's address bar
+  // already offers it), never framed (an embed must not offer somebody else's station to a
+  // stranger's home screen, and the panel's preview is framed too), never mid-conversation (a
+  // call is the card's one job), and the operator's switch on /live can take it away. Safari has
+  // no such event and no button that could install, so an iPhone simply never sees it.
+  const INSTALL_ASKED = 'callinInstallAsked';
+  const INSTALL_BTNS = ['installBtn', 'plInstallBtn', 'gdInstallBtn'];
+  let installEvt = null;
+  function installAsked() { return store.getItem(INSTALL_ASKED) === '1'; }
+  function paintInstallBtn() {
+    const offered = (shown || live || {}).installPrompt !== false;
+    const show = !!installEvt && offered && !installAsked() && !inConversation();
+    INSTALL_BTNS.forEach((id) => { const b = $(id); if (b) b.hidden = !show; });
+  }
+  if (!framed && matchMedia('(pointer: coarse)').matches && !installAsked()) {
+    window.addEventListener('beforeinstallprompt', (e) => {
+      // Holding it also keeps Chrome's own mini-infobar away: the icon is the one offer.
+      e.preventDefault();
+      installEvt = e;
+      paintInstallBtn();
+    });
+  }
+  window.addEventListener('appinstalled', () => { installEvt = null; paintInstallBtn(); });
+  INSTALL_BTNS.forEach((id) => {
+    const b = $(id);
+    if (!b) return;
+    b.onclick = async () => {
+      const evt = installEvt;
+      if (!evt) return;
+      // A held prompt shows once; a second prompt() on it throws.
+      installEvt = null;
+      paintInstallBtn();
+      try {
+        evt.prompt();
+        const choice = await evt.userChoice;
+        if (choice && choice.outcome === 'dismissed') store.setItem(INSTALL_ASKED, '1');
+      } catch (e) {
+        // The browser withdrew the offer (it can) — nothing a listener needs to hear.
+      }
+      paintInstallBtn();
+    };
+  });
 
   // Before /live, not after it: the glyph (and the window's colour) are
   // painted from what this browser already knows — the stored theme, the

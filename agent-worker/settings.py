@@ -680,6 +680,11 @@ FIELDS: dict[str, tuple[str | tuple[str, ...] | None, Any]] = {
     # the picker back to switch speakers or stop casting. The widget still
     # hides it on browsers with no casting API at all.
     "player_cast_button": (None, True),
+    # The card's offer to install itself as an app (2026-12-16, operator's ask). ON by default,
+    # which is a change every deployment sees: a phone that opens the page in a browser tab
+    # gets a small install icon in the header, once. That is the point — nobody was ever told
+    # the page installs, so nobody did. Off removes it for everyone.
+    "install_prompt":     (None, True),
     # The player's Lyrics tab (2026-11-27). ON by default like the station's
     # own lyrics panel (SUB/WAVE 1.28): it shows only while the record has
     # words, and it shipped in the same release as this switch, so no
