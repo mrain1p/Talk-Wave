@@ -38,12 +38,13 @@ from api.readback import (
     handle_logs,
     handle_mark_call,
 )
-from api.env import LIVEKIT_PUBLIC_URL, PORT
+from api.env import LIVEKIT_PUBLIC_URL, PORT, refuse_published_secret
 from api.stats import handle_stats_listeners, sample_listeners
 from api.station_views import handle_station_listeners, handle_station_untagged
 from api.hook_receiver import handle_hooks_recent, handle_station_hook
 from api.hooks import handle_hooks_test, keep_station_warm
 from api.auth import handle_guest_login, handle_set_password
+from api.sessions import handle_session
 from api.guide import handle_guide
 from api.art import handle_avatar, handle_cover
 from api.live import (
@@ -179,6 +180,8 @@ def build_app() -> web.Application:
     app.router.add_options("/settings/secrets", handle_options)
     app.router.add_post("/auth/password", handle_set_password)
     app.router.add_options("/auth/password", handle_options)
+    app.router.add_post("/auth/session", handle_session)
+    app.router.add_options("/auth/session", handle_options)
     app.router.add_post("/auth/guest", handle_guest_login)
     app.router.add_options("/auth/guest", handle_options)
     app.router.add_get("/settings/options", handle_settings_options)
@@ -305,6 +308,7 @@ if __name__ == "__main__":
     from version import APP_VERSION as _V
 
     print(f"talk-wave token server {_V} starting", flush=True)
+    refuse_published_secret()
     log.info("call-in widget + token server on http://localhost:%s", PORT)
     warn_if_open_to_the_web()
     log.info("browser will be told to connect to %s", LIVEKIT_PUBLIC_URL)

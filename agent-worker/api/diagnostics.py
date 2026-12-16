@@ -21,12 +21,13 @@ from livekit import api
 import llm_pace
 import secrets_store
 import settings as settings_store
+import who_answers
 from api.auth import _write_allowed
 from api.credentials import _credentials_travel_to
 from api.env import LIVEKIT_API_KEY, LIVEKIT_API_SECRET
 from api.hooks import _hook_state
 from api.stats import _listener_count
-from api.wire import _cors, refused
+from api.wire import _cors, json_body, refused
 from station import StationClient
 from station_config import StationConfig
 from tts_adapter import available_voices as tts_voice_list
@@ -219,7 +220,7 @@ async def handle_test_tts(request: web.Request) -> web.Response:
         return refused(request)
     secrets_store.apply_to_env()
 
-    body = await request.json() if request.can_read_body else {}
+    body = await json_body(request)
     cfg = settings_store.permissions_for(settings_store.load(), "admin")
     saved_tts = cfg.get("tts_base_url") or ""
     cfg.update({k: v for k, v in body.items() if v not in (None, "")})
@@ -433,9 +434,8 @@ async def _a_calls_worth_of_context(cfg: dict) -> tuple[str, list, str]:
     station = StationClient()
     try:
         snap = await station.snapshot()
-        override = str(cfg.get("persona_override") or "").strip()
-        roster = {p.get("id"): p for p in snap["personas"]}
-        persona = roster.get(override) or station.persona_from(snap["dj"], snap["personas"])
+        persona = (who_answers.pick(cfg, snap["personas"], roll=False)
+                   or station.persona_from(snap["dj"], snap["personas"]))
         # No snapshot= : this one was fetched WITHOUT with_skills, and handing
         # it over made assemble skip both the skills read and the narrowing its
         # own comment promises — so the measured prompt was missing the
@@ -496,7 +496,7 @@ async def handle_test_stt(request: web.Request) -> web.Response:
         return refused(request)
     secrets_store.apply_to_env()
 
-    body = await request.json() if request.can_read_body else {}
+    body = await json_body(request)
     cfg = settings_store.permissions_for(settings_store.load(), "admin")
     saved_tts = cfg.get("tts_base_url") or ""
     cfg.update({k: v for k, v in body.items() if v not in (None, "")})
@@ -618,7 +618,7 @@ async def handle_test_llm(request: web.Request) -> web.Response:
         return refused(request)
     secrets_store.apply_to_env()
 
-    body = await request.json() if request.can_read_body else {}
+    body = await json_body(request)
     cfg = settings_store.permissions_for(settings_store.load(), "admin")
     saved_llm = cfg.get("llm_base_url") or ""
     cfg.update({k: v for k, v in body.items() if v not in (None, "")})
@@ -802,9 +802,8 @@ async def handle_prompt_preview(request: web.Request) -> web.Response:
     station = StationClient()
     try:
         snap = await station.snapshot()
-        override = str(cfg.get("persona_override") or "").strip()
-        roster = {p.get("id"): p for p in snap["personas"]}
-        persona = roster.get(override) or station.persona_from(snap["dj"], snap["personas"])
+        persona = (who_answers.pick(cfg, snap["personas"], roll=False)
+                   or station.persona_from(snap["dj"], snap["personas"]))
         # The snapshot above is for resolving the PERSONA only. It is fetched
         # without with_skills, and passing it on made assemble use it as-is —
         # so the operator's preview never carried "Segments you can run on air"
@@ -846,7 +845,7 @@ async def handle_speed_test(request: web.Request) -> web.Response:
     import time as _time
 
     secrets_store.apply_to_env()
-    body = await request.json() if request.can_read_body else {}
+    body = await json_body(request)
     cfg = settings_store.permissions_for(settings_store.load(), "admin")
     saved_llm = cfg.get("llm_base_url") or ""
     saved_tts = cfg.get("tts_base_url") or ""
@@ -1129,7 +1128,7 @@ async def handle_test_env(request: web.Request) -> web.Response:
         return refused(request)
 
     secrets_store.apply_to_env()
-    body = await request.json() if request.can_read_body else {}
+    body = await json_body(request)
     cfg = settings_store.permissions_for(settings_store.load(), "admin")
     cfg.update({k: v for k, v in (body or {}).items() if v not in (None, "")})
 
@@ -1308,7 +1307,7 @@ async def handle_test_admin(request: web.Request) -> web.Response:
     if not _write_allowed(request):
         return refused(request)
 
-    body = await request.json() if request.can_read_body else {}
+    body = await json_body(request)
     from station_config import admin_credentials
 
     user = str((body or {}).get("subwave_admin_user") or "").strip()

@@ -137,6 +137,24 @@ def refused(request: web.Request, message: str = "not allowed") -> web.Response:
     ))
 
 
+async def json_body(request: web.Request) -> dict:
+    """The request's JSON OBJECT, or {} for anything else.
+
+    `await request.json()` answers whatever the client sent: `[1]`, `"x"` and
+    `null` are all valid JSON, and every handler that then called `.get()` on
+    the result was a 500 one curl away, including the public /call-feedback and
+    the two password routes, which parse before they check anything. Two
+    handlers had already grown their own isinstance check ("a JSON array or
+    string was a 500"); this is that check, written once. A handler that must
+    tell "no body" from "bad body" still parses for itself.
+    """
+    try:
+        body = await request.json() if getattr(request, "can_read_body", True) else {}
+    except Exception:                                           # noqa: BLE001
+        return {}
+    return body if isinstance(body, dict) else {}
+
+
 async def handle_options(request: web.Request) -> web.Response:
     return _cors(request, web.Response(status=204))
 

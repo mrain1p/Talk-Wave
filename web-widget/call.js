@@ -8,7 +8,7 @@
 (function () {
   const {
     $, params, compact, captionsMode, framed, themeForcedByHost, themeDefault,
-    applySkin, skinForced, LINK_ICONS, store,
+    applySkin, skinForced, LINK_ICONS, store, tabStore,
     ASKS, ASK_GROUPS, NEVER, CALL_KEY, callKey, rememberCallKey, callKeyExpired,
     ctx, resetCtx, pack, playSound, startRinging, stopRinging,
     setSounds, setVolume, getVolume, THEME_ICONS,
@@ -2385,6 +2385,30 @@
   // decides when silence is an outage.
   const LIVE_TIMEOUT_MS = 15000;
 
+  // AN OPEN PAGE NEVER LEARNED THE SERVER HAD BEEN UPDATED. The service worker
+  // fetches a fresh card on a NAVIGATION, and an installed app that Android
+  // keeps alive for days is resumed, not navigated: it ran last week's call.js
+  // against this week's server until somebody swiped it away. /live carries
+  // the build now. The first answer is this page's own; a different one later
+  // means the server moved on, and the page reloads itself the first moment
+  // nothing would be lost by it: no call, no text chat, no music, no
+  // voicemail take, nobody typing. Once per build per tab — a list, not the
+  // last one — so two servers on different builds behind one address cannot
+  // bounce the page between them.
+  let bootVersion = '', staleFor = '';
+  function reloadIfStale(version) {
+    if (version && !bootVersion) bootVersion = version;
+    if (version && version !== bootVersion) staleFor = version;
+    if (!staleFor || previewMode) return;
+    const typing = document.activeElement
+      && /^(INPUT|TEXTAREA)$/.test(document.activeElement.tagName);
+    if (room || chatWs || playerEl || vmDraft || vmRec || typing) return;
+    const done = (tabStore.getItem('callinReloadedFor') || '').split(',');
+    if (done.indexOf(staleFor) !== -1) return;
+    tabStore.setItem('callinReloadedFor', done.concat(staleFor).slice(-8).join(','));
+    location.reload();
+  }
+
   async function refreshLive() {
     const seq = ++liveSeq;
     const ctl = typeof AbortController === 'function' ? new AbortController() : null;
@@ -2412,6 +2436,7 @@
       const first = !lastLiveAt;
       lastLiveAt = Date.now();
       live = d;
+      reloadIfStale(d.version);
       // The kiosk clock: a stored code past the operator's ceiling is
       // forgotten before anything else reads it, and the door re-locks.
       if (callKeyExpired(d.guestSessionMinutes)) rememberCallKey('');
@@ -4375,6 +4400,8 @@
       // closes the line straight away — the first press reopens it without
       // a permission prompt mid-sentence.
       await room.localParticipant.setMicrophoneEnabled(true);
+      // Hung up at the mic prompt and called again: `room` is the NEW call's.
+      if (myGen !== callGen) return;
       // The permission just landed = device labels just became readable;
       // the speaker button's probe gets its one honest look (see
       // probeRouting). Fire-and-forget — the call must not wait on it.
@@ -4416,7 +4443,11 @@
       // green On the line at the DJ's first word.
       document.querySelector('.card').classList.add('oncall');
       if (!rafId) tick();
-      setStatus(word('waiting', 'Connected — waiting for the DJ…'), 'connected');
+      // Only if the DJ is not already here. The worker answers in a fraction of a second now,
+      // and its voice can arrive while this side is still publishing the mic: "go ahead,
+      // talk" was then painted over with "waiting for the DJ" for the whole call (a test
+      // call against the deployed stack, 2026-12-16, while the DJ greeted and checked in).
+      if (!djTrack) setStatus(word('waiting', 'Connected — waiting for the DJ…'), 'connected');
       settled = true;
     } catch (err) {
       // A deliberate Hang up during connect lands in here too: endCall has
@@ -8970,6 +9001,11 @@
     if (skip) skip.hidden = !a.skip;
     const op = $('plOpBtn');
     if (op) op.hidden = !a.command;
+    // The request row answers to allow_requests, as the send does. Only an explicit false
+    // hides it: a failed read must not take the box away from everyone. The operator's
+    // command face shares the input, so a key that clears commands keeps the row.
+    const req = document.querySelector('.plreq');
+    if (req) req.hidden = a.request === false && !a.command;
     if (!a.command && plOpMode) setOpMode(false);
     // The remembered face comes back the moment the key still clears it.
     let kept = '';
@@ -9633,7 +9669,14 @@
   paintThemeGlyph();
   syncThemeColor();
   refreshLive();
-  setInterval(() => { if (!room) refreshLive(); }, 20000);
+  // Not from a tab nobody is looking at: a background desktop tab polled
+  // /live every 20 seconds for as long as it stayed open. Coming back to it
+  // reads at once (the visibilitychange hook above). The exception is music:
+  // a hidden page that is PLAYING still needs the record's name for the lock
+  // screen.
+  setInterval(() => {
+    if (!room && (!document.hidden || playerEl)) refreshLive();
+  }, 20000);
 
   // The gear is a link now, not a toggle. The panel is its own page, so there
   // is nothing on this one to slide open — and a settings save no longer has

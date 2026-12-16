@@ -561,6 +561,8 @@ class StationConfig:
                 return {}
             r.raise_for_status()
             data = r.json()
+            if not isinstance(data, dict):      # cached and .get()-ed by every caller
+                raise ValueError(f"expected an object, got {type(data).__name__}")
         except Exception as e:
             log.warning("station config read %s failed: %s", path, describe(e))
             self._failed[path] = time.monotonic()

@@ -510,7 +510,7 @@ class TestPanelLoadsOnOpen(unittest.TestCase):
         gate = self._open_handler()
         gate = gate[gate.index("probe.status === 401"):]
         self.assertIn(
-            "localStorage.removeItem('callinAdminKey')", gate,
+            "signedOut();", gate,
             "a stale stored key is worse than none — left in place it spends "
             "one of the five on every reload")
         self.assertIn("showLoginGate(", gate)
@@ -6074,7 +6074,7 @@ class TestSigningOutAsksFirst(unittest.TestCase):
         self.assertNotIn("localStorage.removeItem", press)
         # Both credentials go, and only from the yes.
         out = self.panel_js.split("function signOutHere() {")[1].split("\n  }\n")[0]
-        self.assertIn("localStorage.removeItem('callinAdminKey');", out)
+        self.assertIn("signedOut();", out)
         self.assertIn("rememberCallKey('');", out)
         self.assertIn("$('signoutYes').onclick = signOutHere;", self.panel_js)
         # The dashboard's copy of the button goes through the same question.

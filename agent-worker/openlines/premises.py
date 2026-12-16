@@ -118,7 +118,10 @@ def _mark_shipped(items: list[dict]) -> list[dict]:
 
 def _write(items: list[dict]) -> None:
     try:
-        write_atomic(PREMISES_PATH, {"items": items}, indent=1)
+        # guard: read() answers [] for a shelf it could not read, and writing
+        # that back is the operator's whole shelf gone. The refusal is an
+        # OSError, so it lands in the warning below like any failed write.
+        write_atomic(PREMISES_PATH, {"items": items}, indent=1, guard=True)
     except OSError as e:
         log.warning("could not write the premise shelf: %s", e)
 

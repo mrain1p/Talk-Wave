@@ -36,6 +36,7 @@ from livekit.plugins import silero
 
 import secrets_store
 import settings as settings_store
+from call import unanswered
 from call.providers import effective_stt
 from call.session import CallSession
 
@@ -44,7 +45,7 @@ load_dotenv(Path(__file__).parent.parent / ".env")
 # The LiveKit keypair may live only in livekit.yaml (one file, one secret —
 # see api/env.py). The SDK reads os.environ, so the fallback must land before
 # anything LiveKit-shaped runs; importing api.env applies it.
-from api.env import apply_livekit_keys  # noqa: E402
+from api.env import apply_livekit_keys, refuse_published_secret  # noqa: E402
 
 apply_livekit_keys()
 
@@ -159,14 +160,15 @@ async def entrypoint(ctx: JobContext) -> None:
         return
 
     call = CallSession(ctx)
-    # The join rides prepare()'s station wait — neither leg needs the other,
-    # and the caller hears both as the same ringing.
-    await call.prepare(connecting=ctx.connect())
-    await call.start()      # the DJ is on the line
+    # The join rides prepare()'s station wait: the caller hears both as ringing.
+    with unanswered.noted(call):    # a call that dies here still leaves a record
+        await call.prepare(connecting=ctx.connect())
+        await call.start()      # the DJ is on the line
     await call.greet()
 
 
 if __name__ == "__main__":
+    refuse_published_secret()
     cli.run_app(
         WorkerOptions(
             entrypoint_fnc=entrypoint,

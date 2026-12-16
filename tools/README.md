@@ -1,5 +1,7 @@
 # The instruments
 
+**In plain words:** these are the scripts for testing and measuring Talk Wave: placing pretend calls, checking the pages in a browser, timing a model. This page says which one answers which question, so you pick the right one first time. Back to the [README](../README.md).
+
 Four of these place or simulate a call and it has never been written down which one to reach for, so the answer has lived in whoever last used one. That cost real time: `tools/tool_eval.py` was maintained for months alongside a harness that already subsumed it, and was only retired at 0.10.146 once somebody compared them.
 
 Pick by what you are trying to find out.
@@ -24,6 +26,10 @@ These three all place genuine calls, and they differ in what they bring with the
 
 **[`widget_check.py`](widget_check.py)** — both pages plus the embed's compact mode in a real headless browser, checking what the Python suite's text reads cannot see: a page that throws on load, CSS that parsed but died (computed-style spot checks — the class of bug that once re-inflated every embed to 896px and once ate `.skinart` with 23 modules green), and the two-pages contract as the browser actually resolved it. Playwright for Python, dev-box only (`pip install playwright && playwright install chromium`) — the image and CI need nothing. Boots its own stub; refuses any non-localhost base with no override flag, same rule as the call harness. Run it after any change to `web-widget/`, before a release. Proven on adoption day by recreating the comment-eats-rule incident: the suite stayed green, this failed on the exact dead rule. Since 2026-09-17 it also drives the three faces (phone, player, guide) on four surfaces — a portrait phone, a landscape phone, a folded phone's cover, the 620x544 page card — pinning what the card's design system says in words (only a face's own middle scrolls, the rail in landscape, the card's fixed size), then presses every control a caller can reach and reads back the state each should leave (the route lit, the heart filled on both faces, the theme home again, the call at its honest "Could not connect" and the card back to idle, the request posted, the week grid up, the portrait open with the name still readable, a takeover taken), and ends by killing the stub and reloading: the installed app must open with the server gone, which is the service worker's one job. With `--base` the offline check is skipped, since there is no stub of its own to take away. The stub answers `/token`, `/player/abilities` and `/player/skip` for this, and stands a refusing LiveKit client in for the SDK so the call walks its real path to the failure.
 
+## Does the station still answer the way we read it?
+
+**[`station_contract.py`](station_contract.py)** — reads the running station through Talk Wave's own client and names every field the code relies on that is not there. Every read is best-effort, so a field the station moved reads as an empty answer and nothing fails; this is how you find out. Read-only. Run it inside the deployed web container, or from `agent-worker/` with a `.env` pointing at the station; worth running after any SUB/WAVE update. `upstream_drift.py` reads the station's source, this reads the station itself.
+
 ## What actually happened on the line?
 
 **[`fetch_records.py`](fetch_records.py)** — the finished-call records, fetched over the panel's own HTTP auth and printed as conversations: problems up top, turns and tool runs merged in time order. Built after the 2026-08-27 text-exchange review cost an evening of hand-SSH and raw JSON for a question the records already answered. `save` archives them into `livecall/records-archive/` (gitignored — caller words never reach the public repo) before the server's 20-record window rotates them away. The `talkwave-records` skill carries the reading guide.
@@ -31,6 +37,8 @@ These three all place genuine calls, and they differ in what they bring with the
 ## Everything else
 
 **[`panel_dev_server.py`](panel_dev_server.py)** — the widget and panel against a fake backend, for driving them in a browser without a stack. Dev only, and it lives here so the Dockerfile cannot ship it.
+
+**[`release_check.py`](release_check.py)** — whether what is about to reach `main` is a release: shipped code carries a higher `APP_VERSION` and a `CHANGELOG.md` heading, and a tag names the version its commit calls itself. CI runs it on every pull request and push to `main` and on every `v*` tag, before anything installs; run it bare before opening the PR and it compares this checkout against `origin/main`. Read-only, stdlib and git.
 
 **[`make_library_sounds.py`](make_library_sounds.py)** — run once, commit the WAVs. Synthesizes the bundled sound packs from pure maths, which is a licensing decision before it is an aesthetic one.
 

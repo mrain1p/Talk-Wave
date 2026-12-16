@@ -1,5 +1,7 @@
 # What to run
 
+**In plain words:** which AI model, voice and speech recogniser to pick, from the ideal setup down to the least that still works, and how to measure whether yours is fast enough for a phone call.
+
 Talk Wave is a phone call, and that is the whole constraint: a caller hears every second you spend thinking, with no spinner to hide behind. Three models run every call — the brains that think (LLM), the voice that speaks (TTS), and the ears that listen (STT), the same three sections the settings panel wears — and this page is what to run for each, and where a caller starts to notice.
 
 Three numbers decide a call. The settings panel measures all three on your own box — **Diagnostics → full pipeline check**, and the **speed test** for the total.

@@ -263,7 +263,7 @@ TOOLS: tuple[Tool, ...] = (
          "No station credentials needed, and the lowest-harm action here: a "
          "like changes no one's audio, and it is exactly what a listener does "
          "from the app. The station gates it on its own Likes toggle and rate-"
-         "limits it per caller. Off by default like every action, and it counts "
+         "limits it per caller. Open to every caller by default, and it counts "
          "against Actions per call."),
     Tool("subwave_unlike_track", "allow_unfavorite", LOCAL,
          "Removes the OPERATOR's heart from the track playing now.",

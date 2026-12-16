@@ -103,7 +103,14 @@ async def hush_janitor(app: web.Application) -> None:
 
     async def loop() -> None:
         while True:
-            await hush.janitor_tick(settings_store.load())
+            # The tick never raises; its ARGUMENT could. One exception here
+            # ended the task silently, and the station's Voice switch was then
+            # never restored after an on-air call until the web container was
+            # restarted. Every other background loop already catches per tick.
+            try:
+                await hush.janitor_tick(settings_store.load())
+            except Exception as e:                              # noqa: BLE001
+                log.warning("hush janitor tick failed: %s", e)
             await asyncio.sleep(interval)
 
     task = asyncio.create_task(loop())

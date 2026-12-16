@@ -12,6 +12,8 @@ api/               the HTTP surface, one module per job
   env.py           what the environment said (LiveKit creds, port)
   wire.py          the HTTP edge — CORS, and who we believe a request is from
   auth.py          the two gates: ADMIN (panel) and GUEST (the phone)
+  sessions.py      signing in to the panel: a password in, a session out
+  tier_pace.py     how fast a stranger may ask the public card which tier a key earns
   tokens.py        /token, /call-ended, and the ceilings on minting
   live.py          the call card's payload; live_cache.py is what stales it
   booth.py         which record the DJ's booth note is about
@@ -52,6 +54,7 @@ admin_auth.py      PBKDF2 password store, ADMIN + GUEST
 caller_tiers.py    the permission ladder: who may do what on the phone
 station.py         SUB/WAVE REST client: reads, and the admin-gated writes behind the DJ's station tools
 station_config.py  mirrors the station's DJ/TTS config
+who_answers.py     the "Who answers" setting, applied once for every door
 station_prefetch.py the station snapshot, fetched while the caller's browser is still joining
 jsonstore.py       the one atomic JSON write for data/ stores
 tts_adapter.py     pluggable TTS, configured by tts-adapters/*.json
@@ -116,6 +119,14 @@ tests/test_tee.py                the two taps, and the running order they hand t
 tests/test_voice.py              TTS and STT backends
 tests/test_docs.py               whether README.md and docs/ still describe the code
 tests/test_house_rules.py        tests about this repo: structure, skills, the commit gate
+tests/test_release_path.py       how a build reaches an operator: the workflow, the version rule
+tests/test_unreadable_stores.py  a store that is there and cannot be read is not an empty store
+tests/test_cut_short.py          a call, a turn or a request cut short still tells the truth about it
+tests/test_widget_recovery.py    the card and panel recovering: a stale page, an ended stream, a signed-out save
+tests/test_who_answers.py        the "Who answers" setting reaching every door through one resolver
+tests/test_security_review.py    the 2026-12-16 security review: each gap it found, kept shut
+tests/test_generated_files.py    files a script makes, held to the script; the sound shelf's receipts
+tests/test_backfill.py           fixes that shipped untested, pinned after the 2026-12-16 sweep
 ```
 
 The directory listing is the map. It cannot go stale the way a written index would.

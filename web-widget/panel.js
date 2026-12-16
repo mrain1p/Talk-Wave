@@ -214,12 +214,36 @@
   });
 
 
-  // Every admin request carries the panel password (kept in localStorage so
-  // the login persists across visits, until Sign out) as the X-Admin-Key
-  // header. Public endpoints — /live, call tokens, /call-ended, /health —
-  // never use this.
+  // Every admin request carries this browser's SESSION as the X-Admin-Key
+  // header: a token the server issued at sign-in, good for thirty days and
+  // dead the moment the password changes. It used to be the password itself,
+  // kept in localStorage for good, where anyone at this computer (and any
+  // script that ever ran on this page) could read the real thing. Public
+  // endpoints — /live, call tokens, /call-ended, /health — never use this.
+  const SESSION_KEY = 'callinAdminSession';
+  const LEGACY_PW_KEY = 'callinAdminKey';
+  const signedOut = () => {
+    localStorage.removeItem(SESSION_KEY);
+    localStorage.removeItem(LEGACY_PW_KEY);
+  };
+  // The one place the password travels: once, to be exchanged. Throws the
+  // server's own sentence (a wrong password, a lockout) for the gate to show.
+  async function signIn(pw) {
+    const r = await fetch('/auth/session', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ password: pw }),
+    });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok || !d.token) {
+      const err = new Error(d.error || 'wrong password');
+      err.auth = true; err.body = d;
+      throw err;
+    }
+    localStorage.setItem(SESSION_KEY, d.token);
+    localStorage.removeItem(LEGACY_PW_KEY);
+  }
   function afetch(url, opts) {
-    const key = localStorage.getItem('callinAdminKey');
+    const key = localStorage.getItem(SESSION_KEY);
     if (key) {
       opts = Object.assign({}, opts);
       opts.headers = Object.assign({}, opts.headers, { 'X-Admin-Key': key });
@@ -3166,7 +3190,7 @@
     // so on a kiosk call.js started the timer at the first visit to the call
     // page instead of when the operator stored it — and clearing it by hand
     // left the stale stamp standing.
-    localStorage.removeItem('callinAdminKey');
+    signedOut();
     rememberCallKey('');
     location.reload();
   }
@@ -3917,7 +3941,10 @@
         showResult(out, false, d.error || 'failed');
         return;
       }
-      localStorage.setItem('callinAdminKey', newPw);
+      // Every session issued under the old password stopped working when it
+      // changed, this browser's included. The new one buys a fresh session;
+      // if that fails the gate asks on the next request, which is honest.
+      await signIn(newPw).catch(signedOut);
       authConfigured = true;
       $('sec_current_pw').value = ''; $('sec_new_pw').value = '';
       $('sec_new_pw').hidden = true;
@@ -4181,6 +4208,10 @@
   // behind a proxy that blocks github.com, still gets their version, which is
   // the part that was there before.
   const REPO_URL = 'https://github.com/mrain1p/Talk-Wave';
+  // A link from GitHub's answer is followed only when it points back into this repo:
+  // everything else in that answer is painted as text, and the link was the one field
+  // trusted as an address.
+  const ownLink = (u) => (typeof u === 'string' && u.indexOf(REPO_URL + '/') === 0 ? u : '');
   // Kept for the container-skew check, which is the only place the two
   // halves' versions are ever compared. `serverSince` is when this server
   // process started, and it is what stops that check reading a transcript
@@ -4224,7 +4255,7 @@
         const before = rels.filter((r) => tagOf(r) && !newer(tagOf(r), v))
           .sort((a, b) => (newer(tagOf(a), tagOf(b)) ? -1 : 1))[0];
         const cover = at || before;
-        if (cover && cover.html_url) {
+        if (cover && ownLink(cover.html_url)) {
           link.href = cover.html_url;
           link.title = at ? 'Release notes for this build'
             : 'The newest release notes at or before this build (v'
@@ -4238,7 +4269,7 @@
         const rel = rels.filter((r) => tagOf(r) === top)[0] || {};
         const flag = document.createElement('a');
         flag.className = 'vnew';
-        flag.href = rel.html_url || (REPO_URL + '/releases/latest');
+        flag.href = ownLink(rel.html_url) || (REPO_URL + '/releases/latest');
         flag.target = '_blank';
         flag.rel = 'noopener';
         flag.textContent = 'v' + top + ' available';
@@ -4286,26 +4317,29 @@
   async function tryUnlock() {
     const pw = $('loginPw').value;
     if (!pw) return;
-    localStorage.setItem('callinAdminKey', pw);
     $('loginMsg').textContent = 'Checking…';
     try {
-      // Single probe first: loadSettings fires two requests in parallel, and
-      // a wrong password would count twice against the five-try lockout.
-      const probe = await afetch('/settings');
-      if (probe.status === 401) {
-        const body = await probe.json().catch(() => ({}));
-        const err = new Error(body.error || 'wrong password');
-        err.auth = true; err.body = body;
-        throw err;
-      }
+      // One request decides it, so a wrong password counts once against the
+      // five-try lockout. Everything after this rides the session.
+      await signIn(pw);
+      // Signing back in after a save was refused must not cost the edits
+      // that save was carrying. loadSettings' paint is authoritative on
+      // purpose (it is what a fresh load is), so what the operator typed is
+      // held across it and put back. A first sign-in holds nothing.
+      const held = Array.from(dirty).filter((f) => $(f)).map((f) => (
+        [f, $(f).type === 'checkbox' ? $(f).checked : $(f).value]));
       await loadSettings();
+      held.forEach(([f, v]) => {
+        if ($(f).type === 'checkbox') $(f).checked = v; else $(f).value = v;
+      });
+      if (held.length) markClean();
       $('panel').classList.remove('locked');
       $('loginGate').hidden = true;
       $('loginPw').value = '';
       $('loginMsg').textContent = '';
       afterSignIn();
     } catch (e) {
-      localStorage.removeItem('callinAdminKey');
+      signedOut();
       $('loginMsg').textContent = (e && e.body && e.body.error) || 'wrong password';
     }
   }
@@ -5430,6 +5464,14 @@
       if (!r.ok) {
         const e = await r.json().catch(() => ({}));
         verdict = e.error || 'Save failed';
+        if (r.status === 401) {
+          // NOT saved, and the edits are still on screen. This printed
+          // "password required" and stopped: no gate, so the only way to sign
+          // in was a reload, which threw the edits away. The gate opens over
+          // them, and signing in keeps them (tryUnlock).
+          showLoginGate(e);
+          verdict = 'Not saved — this browser was signed out. Sign in, then Save again.';
+        }
         return;
       }
       wrote = true;
@@ -6865,11 +6907,15 @@
     // it. Everything keyed now waits behind this probe: on 401 nothing else
     // is sent, and on success afterSignIn() releases the rest.
     try {
+      // A browser that signed in before sessions existed still holds the
+      // password. Trade it for a session once, and stop holding it either way.
+      const legacy = localStorage.getItem(LEGACY_PW_KEY);
+      if (legacy && !localStorage.getItem(SESSION_KEY)) await signIn(legacy).catch(() => {});
+      localStorage.removeItem(LEGACY_PW_KEY);
       const probe = await afetch('/settings');
       if (probe.status === 401) {
-        // A stored key that no longer works is worse than none — it spends
-        // one of the five on every reload. Forget it and ask.
-        localStorage.removeItem('callinAdminKey');
+        // A session that no longer works is worse than none: forget it and ask.
+        signedOut();
         showLoginGate(await probe.json().catch(() => ({})));
         $('saveMsg').textContent = '';
         return;

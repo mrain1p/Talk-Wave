@@ -4,7 +4,6 @@
 # bit us once; GHCR does not redirect old package paths).
 #
 #   ghcr.io/<owner>/talk-wave:latest   <- every push to main
-#   ghcr.io/<owner>/talk-wave:beta     <- every push to a `beta` branch
 #   ghcr.io/<owner>/talk-wave:dev      <- every push to the `dev` branch
 #   ghcr.io/<owner>/talk-wave:1.2.3    <- tags like v1.2.3
 #
@@ -21,7 +20,7 @@ name: docker
 
 on:
   push:
-    branches: [main, beta, dev]
+    branches: [main, dev]
     tags: ["v*"]
   # A dev -> main pull request runs the suite before you can merge it.
   # It builds nothing: PRs publish no image.
@@ -40,6 +39,21 @@ permissions:
   contents: read
   packages: write
 
+# One run per branch at a time, in the order they were pushed. Two merges to
+# main a few minutes apart used to race: nothing stopped the older commit's
+# build finishing second and leaving `:latest` on the older image, with a green
+# tick on both runs. Queued, never cancelled: a cancelled run is the "no image
+# and nothing red to explain why" shape the workflow_dispatch note above is
+# about. GitHub keeps only the NEWEST waiting run in a group, which is the one
+# that should win.
+concurrency:
+  group: docker-${{ github.ref }}
+  cancel-in-progress: false
+
+# Every action is pinned to a commit, with the release it was read from beside it. A tag
+# such as @v7 is a name its owner can move to different code, and these steps hold the
+# registry token. Dependabot is off here by the operator's choice, so they move only when
+# somebody moves them: `gh api repos/<owner>/<repo>/commits/<tag> --jq .sha` gives the next.
 jobs:
   # Nothing reaches :latest without the suite passing. Two broken images
   # shipped in one afternoon — an unresolvable adapter path and a shadowed
@@ -48,8 +62,27 @@ jobs:
   test:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # The release check below compares against what main WAS, so it
+          # needs more than the one commit a default checkout brings.
+          fetch-depth: 0
+      # A merge to main is a release: shipped code carries a version bump and
+      # a CHANGELOG heading. The local commit hook says the same thing, but a
+      # pull request merged on GitHub never meets it. PRs #159-#161
+      # (2026-12-15) each moved :latest while still calling themselves 1.0.13.
+      # First, and before anything installs: it is stdlib and git only, and it
+      # fails in a second. On a pull request HEAD is the merge commit, so its
+      # first parent is main as it stands; on a push it is what main was.
+      - name: Release check (main only ships a version)
+        if: github.event_name == 'pull_request' || github.ref == 'refs/heads/main'
+        run: python3 tools/release_check.py --base "${{ github.event_name == 'pull_request' && 'HEAD^1' || github.event.before }}"
+      # A tag names the version its commit calls itself. A tag has landed on
+      # the wrong commit twice here.
+      - name: Release check (the tag names version.py)
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: python3 tools/release_check.py --tag "${{ github.ref_name }}"
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
           python-version: "3.12"
           cache: pip
@@ -95,12 +128,15 @@ jobs:
   widget:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
           python-version: "3.12"
           cache: pip
-      - run: pip install -r agent-worker/requirements.txt -c agent-worker/constraints.txt playwright
+      # Pinned like ruff: an unpinned Playwright brought a new Chromium on whatever day it
+      # released, so the browser check could go red, or quietly measure something else, with no
+      # change of ours (and it ran 1.66 here while contributors' machines had 1.62).
+      - run: pip install -r agent-worker/requirements.txt -c agent-worker/constraints.txt playwright==1.66.0
       - run: python -m playwright install --with-deps chromium
       - name: Widget check (headless browser)
         env:
@@ -112,17 +148,22 @@ jobs:
     if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
-
-      - uses: docker/setup-buildx-action@v4
-
-      - uses: docker/login-action@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # The hosted runner ships logged in to Docker Hub as its own account, and on 2026-12-16
+      # Docker Hub rejected that login for hours: every pull, even of the public BuildKit
+      # image, failed "incorrect username or password" while both status pages read green.
+      # Nothing here needs Docker Hub credentials (the image goes to ghcr.io), so pull as
+      # anonymous and let somebody else's broken login stop being our build's problem.
+      - name: Pull public images anonymously
+        run: docker logout
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - uses: docker/metadata-action@v6
+      - uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
         id: meta
         with:
           images: ghcr.io/${{ github.repository_owner }}/talk-wave
@@ -131,7 +172,7 @@ jobs:
             type=ref,event=branch
             type=semver,pattern={{version}}
 
-      - uses: docker/build-push-action@v6
+      - uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
         with:
           context: .
           file: agent-worker/Dockerfile

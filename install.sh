@@ -8,10 +8,25 @@
 # that already holds a deployment — it is an installer, not an updater.
 set -euo pipefail
 
-RAW="https://raw.githubusercontent.com/mrain1p/Talk-Wave/main"
+REPO="mrain1p/Talk-Wave"
 DIR="${1:-talk-wave}"
 
 say() { printf '\n== %s\n' "$*"; }
+
+# The stack files come from the newest RELEASE, not from main: the compose file runs the
+# :latest image, which is built from a release, and main between releases can describe an
+# image nobody has been given yet. TALKWAVE_REF names a tag or branch to use instead.
+REF="${TALKWAVE_REF:-}"
+if [ -z "$REF" ]; then
+  REF="$(curl -fsSL "https://api.github.com/repos/$REPO/releases/latest" \
+    | sed -n 's/.*"tag_name": *"\([^"]*\)".*/\1/p' | head -n1)" || REF=""
+fi
+if [ -z "$REF" ]; then
+  echo "could not find the newest release (GitHub may be rate-limiting this address)."
+  echo "name one yourself and run again, for example: TALKWAVE_REF=v1.0.0"
+  exit 1
+fi
+RAW="https://raw.githubusercontent.com/$REPO/$REF"
 
 command -v docker >/dev/null || { echo "docker is required — install it first"; exit 1; }
 docker compose version >/dev/null 2>&1 || { echo "docker compose v2 is required"; exit 1; }
@@ -21,7 +36,7 @@ if [ -e "$DIR/.env" ] || [ -e "$DIR/livekit.yaml" ]; then
   exit 1
 fi
 
-say "Fetching the stack into $DIR/"
+say "Fetching the stack ($REF) into $DIR/"
 mkdir -p "$DIR"
 cd "$DIR"
 curl -fsSL "$RAW/docker-compose.yaml" -o docker-compose.yaml

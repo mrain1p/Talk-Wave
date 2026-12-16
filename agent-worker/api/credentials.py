@@ -38,6 +38,15 @@ def _host_of(url: str) -> str:
     return (parsed.netloc or "").lower()
 
 
+def _site_of(url: str) -> tuple[str, str]:
+    """(scheme, host:port). The scheme is part of where a key travels: the saved
+    https address and its plain-http twin are the same host and not the same wire."""
+    from urllib.parse import urlparse
+
+    parsed = urlparse(str(url or "").strip())
+    return (parsed.scheme or "").lower(), (parsed.netloc or "").lower()
+
+
 def _is_saved_host(url: str, *saved: str) -> bool:
     """True when `url` points at a host the operator has already configured.
 
@@ -45,10 +54,15 @@ def _is_saved_host(url: str, *saved: str) -> bool:
     more than one home — the MCP endpoint is derived from the station base URL
     when it isn't set explicitly.
     """
-    host = _host_of(url)
-    if not host:
+    text = str(url or "").strip()
+    if not text:
         return True                 # nothing supplied: the saved value is in use
-    return any(host == _host_of(s) for s in saved if s)
+    if not _host_of(text):
+        # Something was typed and it has no host (`http:example.net`). That used to read
+        # as "nothing supplied" and was cleared to carry the key; only the saved value
+        # itself, to the letter, is the saved value.
+        return any(text == str(s).strip() for s in saved if s)
+    return any(_site_of(text) == _site_of(s) for s in saved if s)
 
 
 def _credentials_travel_to(url: str, *saved: str) -> tuple[bool, str]:

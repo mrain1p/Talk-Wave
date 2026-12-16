@@ -255,7 +255,15 @@ def attach_first_word(session: AgentSession, record=None) -> None:
     session.on("agent_state_changed", _on_state)
 
 
-def attach_heard_logging(session: AgentSession, counter: dict, record=None) -> None:
+def _unkept(text: str) -> str:
+    """What the log gets when "Keep transcripts" is off. The switch stopped the call
+    record and nothing else: both sides of a stranger's call still went to the log, word
+    for word. The log still shows that a turn happened and how long it was."""
+    return f"({len(text)} characters; transcripts are off)"
+
+
+def attach_heard_logging(session: AgentSession, counter: dict, record=None,
+                         words: bool = True) -> None:
     """Both halves of the conversation, in the log and in the call record.
 
     `heard:` alone was not enough. It showed the CALLER's side, so a report
@@ -268,7 +276,7 @@ def attach_heard_logging(session: AgentSession, counter: dict, record=None) -> N
         text = str(getattr(ev, "transcript", "") or "").strip()
         if text and getattr(ev, "is_final", True):
             counter["n"] += 1
-            log.info("heard: %s", text[:160])
+            log.info("heard: %s", text[:160] if words else _unkept(text))
             if record:
                 record.turn("caller", text)
 
@@ -280,7 +288,7 @@ def attach_heard_logging(session: AgentSession, counter: dict, record=None) -> N
             return
         text = str(getattr(item, "text_content", "") or "").strip()
         if text:
-            log.info("said: %s", text[:160])
+            log.info("said: %s", text[:160] if words else _unkept(text))
             if record:
                 record.turn("dj", text)
                 # Kept off the air by the speech filter, but silently — and to

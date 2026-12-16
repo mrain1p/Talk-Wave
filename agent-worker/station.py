@@ -408,7 +408,11 @@ class StationClient:
                 r = await self._client.get(path)
                 r.raise_for_status()
                 _read_stats["consecutive_failures"] = 0
-                return r.json()
+                # Every read here is asked for an object. A 200 carrying `null`
+                # or a list (a proxy, a route that changed) is an empty answer,
+                # not an AttributeError in snapshot() that ends the call.
+                data = r.json()
+                return data if isinstance(data, dict) else {}
             except Exception as e:
                 if attempt < retries:
                     log.info("station read %s failed (%s) — retrying",

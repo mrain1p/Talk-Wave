@@ -1910,6 +1910,8 @@
   #plPlayBtn .plpi { flex: none; display: block; }
   .player.playing #plPlayBtn .plpi-play { display: none; }
   .plreq { display: flex; gap: 10px; position: relative; }
+  /* The flex above beats [hidden]: a caller allow_requests refuses is not offered the row. */
+  .plreq[hidden] { display: none !important; }
   /* Operator mode's toggle, lit while the row wears its command face. */
   .card #plOpBtn.on { color: var(--coral); border-color: var(--coral); }
   /* The command's receipt, flashed over the spot the words were typed and

@@ -627,6 +627,7 @@ from tests.test_chat import (  # noqa: F401
     TestTheTypedBrainIsTheSameBrainInADifferentRegister,
 )
 from tests.test_docs import (  # noqa: F401
+    TestAContributorIsToldWhatIsTrue,
     TestTheOperationsPagesSayWhatTheEdgeDoes,
     TestTheDocsKeepUpWithTheCode,
     TestTheDocsStayInThePresent,
@@ -752,4 +753,73 @@ from tests.test_slow_and_parallel import (  # noqa: F401
     TestASlowStationIsNotTheSumOfItsReads,
     TestLyricsAnswerForTheRecordTheyAreFor,
     TestATextMessageReadsTheStationsConfigOnce,
+)
+from tests.test_release_path import (  # noqa: F401
+    TestAMergeToMainMustCarryAVersion,
+    TestTheWorkflowStillGatesTheImage,
+    TestTheShippedComposeRunsOneImageTwice,
+    TestTheLiveKitScriptIsPinnedToItsBytes,
+    TestEveryActionIsPinnedToACommit,
+    TestTheInstallerFetchesARelease,
+    TestTheBuildDoesNotLeanOnTheRunnersDockerHubLogin,
+    TestTheStationContractNamesOnlyWhatWeRead,
+)
+from tests.test_unreadable_stores import (  # noqa: F401
+    TestAnUnreadableStoreIsNotWrittenOver,
+    TestASaveCannotWipeWhatItCouldNotRead,
+    TestTheSmallerStoresAreGuardedToo,
+)
+from tests.test_voicemail import (  # noqa: F401
+    TestASoundbiteIsSentOnce,
+)
+from tests.test_cut_short import (  # noqa: F401
+    TestACallNobodyAnsweredStillLeavesARecord,
+    TestATextTurnCutOffMidActionSaysSo,
+    TestABodyThatIsNotAnObjectIsNotACrash,
+    TestAStationAnswerThatIsNotAnObjectIsAnEmptyRead,
+)
+from tests.test_settings import (  # noqa: F401
+    TestTheWebPortHasOneDocumentedName,
+)
+from tests.test_widget_recovery import (  # noqa: F401
+    TestAnOpenPageLearnsTheServerMovedOn,
+    TestTheStationPlayerSurvivesTheStreamEnding,
+    TestASaveRefusedForSignInDoesNotCostTheEdits,
+    TestAHiddenTabStopsAsking,
+    TestAStorageWriteThatFailsLaterIsDropped,
+    TestACallAbandonedAtTheMicPromptStaysAbandoned,
+    TestAnEarlyDjIsNotPaintedOverWithWaiting,
+    TestOlderFixesStayFixed,
+)
+from tests.test_who_answers import (  # noqa: F401
+    TestWhoAnswersIsOneAnswerForEveryDoor,
+    TestNoDoorAsksTheStationForItself,
+)
+from tests.test_security_review import (  # noqa: F401
+    TestThePlayersButtonsAnswerToThePermissionMatrix,
+    TestTheDayLogCarriesNoCallerWords,
+    TestTheStudioObeysTheMachinesLimits,
+    TestThePublishedSecretIsRefused,
+    TestGuessingAtThePublicReadCoolsDown,
+    TestAllowedOriginsDecidesWhoMayFrameTheCard,
+    TestThePictureProxyServesPicturesOnly,
+    TestAStoredKeyTravelsToTheSavedAddressOnly,
+    TestAnUnansweredSocketIsOnAClock,
+    TestBeforeAPasswordExistsAnotherSitesRequestIsRefused,
+    TestSmallerPromisesKept,
+    TestTheBrowserKeepsASessionNotThePassword,
+    TestTheCardOnlyOffersWhatTheCallerMayDo,
+)
+from tests.test_generated_files import (  # noqa: F401
+    TestTheSoundLibraryMatchesWhatMakesIt,
+)
+from tests.test_backfill import (  # noqa: F401
+    TestTheAudioJanitorRunsOnAClock,
+    TestTheWrapCueRetriesABusyFloor,
+    TestTheHandBackWaitsForTheGap,
+    TestTheCommandLineAnswersInReceipts,
+    TestNoPlayerRequestWritesItsWordsToTheDayLog,
+    TestTheBlankOptionDescribesTheLayerBeneath,
+    TestTheBoothLineIsTheDJsTrackCommentary,
+    TestTheModelCheckTellsReachingAgainFromSilence,
 )

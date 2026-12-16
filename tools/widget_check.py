@@ -50,6 +50,7 @@ flag, and none should be added.
 from __future__ import annotations
 
 import argparse
+import json
 import re
 import socket
 import subprocess
@@ -990,6 +991,244 @@ _FACE = """() => { const vis = (id) => { const el = document.getElementById(id);
   return vis('guideView') ? 'guide' : vis('playerView') ? 'player' : 'phone'; }"""
 
 
+def check_update_flag(browser, rep: Report, base: str) -> None:
+    """The two version notices, driven: "a newer release is out" and "the two
+    containers disagree".
+
+    They are the only way an operator learns the box is behind or half
+    upgraded, both compare version strings in the browser, and until
+    2026-12-16 nothing ran either: no test, no stub route, no row here. The
+    stub's /health says "dev", which paints the version and skips every
+    branch below it. So the three answers are staged per load: GitHub's
+    release list (never the real one: a CI run must not depend on, or spend,
+    an anonymous rate limit), this server's /health, and /calls.
+
+    What each row is for:
+
+      * 1.0.10 is newer than 1.0.9. A string compare says the opposite, and
+        the list is handed over in GitHub's own order with the older patch
+        first, so "newest by position" fails the same row;
+      * a box already on the newest shows no flag;
+      * GitHub being unreachable costs the flag and nothing else;
+      * a call answered since this server started, by a worker on another
+        version, raises the skew row; the same call from BEFORE the start
+        does not (a transcript from before an upgrade is not a disagreement).
+    """
+    releases = [{"tag_name": f"v{v}",
+                 "html_url": f"https://github.com/example/talk-wave/releases/tag/v{v}"}
+                for v in ("1.0.9", "1.0.10", "0.99.60")]
+    now = time.time()
+    since = now - 3600
+    seed = browser.new_context()
+    try:
+        fixture = (seed.request.get(f"{base}/calls").json().get("calls") or [{}])[0]
+    finally:
+        seed.close()
+
+    def call_at(when: float, version: str) -> dict:
+        iso = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(when))
+        return {**fixture, "startedAt": iso, "appVersion": version, "problems": []}
+
+    def load(version: str, github_status: int = 200, calls=None) -> dict:
+        ctx = browser.new_context(viewport={"width": 1100, "height": 900})
+        ctx.route("https://api.github.com/**", lambda r: r.fulfill(
+            status=github_status, content_type="application/json",
+            body=json.dumps(releases if github_status == 200 else {})))
+        ctx.route(re.compile(r"/health$"), lambda r: r.fulfill(
+            status=200, content_type="application/json",
+            body=json.dumps({"ok": True, "version": version, "since": since})))
+        if calls is not None:
+            ctx.route(re.compile(r"/calls(\?.*)?$"), lambda r: r.fulfill(
+                status=200, content_type="application/json",
+                body=json.dumps({"calls": calls})))
+        page = ctx.new_page()
+        errors: list[str] = []
+        page.on("pageerror", lambda e: errors.append(str(e)))
+        try:
+            page.goto(f"{base}/settings", wait_until="load")
+            _wait_for(page, "!!document.querySelector('#versionLine a')")
+            # The flag arrives a fetch after the version does, and the skew
+            # row a /calls read after that; neither has an event to wait on.
+            page.wait_for_timeout(900)
+            got = page.evaluate(
+                "() => ({"
+                " line: (document.getElementById('versionLine') || {}).textContent || '',"
+                " flag: (document.querySelector('#versionLine .vnew') || {}).textContent || '',"
+                " needs: (document.getElementById('needsList') || {}).textContent || '' })")
+        finally:
+            ctx.close()
+        got["errors"] = errors
+        return got
+
+    def row(ok: bool, name: str, detail: str) -> None:
+        rep.add("ok" if ok else "FAIL", name, "" if ok else detail)
+
+    behind = load("1.0.9")
+    row(behind["flag"] == "v1.0.10 available" and "Version 1.0.10 is out" in behind["needs"],
+        "update flag: a box on 1.0.9 is told 1.0.10 is out",
+        f"flag {behind['flag']!r}, needs {behind['needs'][:120]!r}")
+
+    current = load("1.0.10")
+    row("Talk Wave v1.0.10" in current["line"] and not current["flag"]
+        and "is out" not in current["needs"],
+        "update flag: a box on the newest release shows no flag",
+        f"line {current['line']!r}, flag {current['flag']!r}")
+
+    dark = load("1.0.9", github_status=503)
+    row("Talk Wave v1.0.9" in dark["line"] and not dark["flag"] and not dark["errors"],
+        "update flag: GitHub unreachable costs the flag and nothing else",
+        f"line {dark['line']!r}, flag {dark['flag']!r}, errors {dark['errors'][:1]}")
+
+    skewed = load("1.0.10", calls=[call_at(now - 60, "1.0.9")])
+    row("The two containers disagree" in skewed["needs"] and not skewed["errors"],
+        "skew check: a call since boot answered by another version is reported",
+        f"needs {skewed['needs'][:160]!r}, errors {skewed['errors'][:1]}")
+
+    stale = load("1.0.10", calls=[call_at(since - 3600, "1.0.9")])
+    row("The two containers disagree" not in stale["needs"],
+        "skew check: a call from before this server started is not a disagreement",
+        f"needs {stale['needs'][:160]!r}")
+
+    agreed = load("1.0.10", calls=[call_at(now - 60, "1.0.10")])
+    row("The two containers disagree" not in agreed["needs"],
+        "skew check: two halves on one version raise nothing",
+        f"needs {agreed['needs'][:160]!r}")
+
+
+def check_stale_page(browser, rep: Report, base: str) -> None:
+    """A page left open across an upgrade reloads itself, once, when idle.
+
+    The service worker fetches a fresh card on a NAVIGATION, and an installed
+    app that Android keeps alive is resumed, not navigated: it ran the old
+    call.js against the new server until it was swiped away. /live carries
+    the build and call.js compares it (reloadIfStale). The stub's /live has
+    no version, so the build is staged per answer here, and the poll is
+    poked through the same visibilitychange hook a phone unlock fires.
+    """
+    ctx = browser.new_context(viewport={"width": 420, "height": 800})
+    build = {"v": "1.0.0"}
+
+    def live(route) -> None:
+        resp = route.fetch()
+        body = resp.json()
+        body["version"] = build["v"]
+        route.fulfill(status=200, content_type="application/json",
+                      body=json.dumps(body))
+
+    ctx.route(re.compile(r"/live$"), live)
+    page = ctx.new_page()
+    loads: list[int] = []
+    page.on("load", lambda _p: loads.append(1))
+    errors: list[str] = []
+    page.on("pageerror", lambda e: errors.append(str(e)))
+    poke = "() => document.dispatchEvent(new Event('visibilitychange'))"
+    try:
+        page.goto(f"{base}/index.html", wait_until="load")
+        page.wait_for_timeout(800)
+        page.evaluate(poke)
+        page.wait_for_timeout(800)
+        same = len(loads)
+
+        build["v"] = "1.0.1"
+        page.evaluate(poke)
+        page.wait_for_timeout(1500)
+        moved = len(loads)
+
+        # Now ON the new build: asking again changes nothing.
+        page.evaluate(poke)
+        page.wait_for_timeout(800)
+        settled = len(loads)
+
+        # Typing is something to lose. A newer build still waits for it.
+        build["v"] = "1.0.2"
+        page.evaluate("() => { const i = document.createElement('input');"
+                      " document.body.appendChild(i); i.focus(); }")
+        page.evaluate(poke)
+        page.wait_for_timeout(1000)
+        held = len(loads)
+    finally:
+        ctx.close()
+
+    def row(ok: bool, name: str, detail: str) -> None:
+        rep.add("ok" if ok else "FAIL", name, "" if ok else detail)
+
+    row(same == 1, "stale page: the same build never reloads", f"{same} loads")
+    row(moved == 2 and not errors, "stale page: a newer build reloads an idle card once",
+        f"{moved} loads, errors {errors[:1]}")
+    row(settled == 2, "stale page: once on the new build it stays put", f"{settled} loads")
+    row(held == 2, "stale page: it waits while somebody is typing", f"{held} loads")
+
+
+def check_save_while_signed_out(browser, rep: Report, base: str) -> None:
+    """A Save refused with 401 opens the sign-in gate and keeps the edits.
+
+    It printed "password required" and stopped: no gate, so the only way to
+    sign in was a reload, which discarded everything unsaved. The stub has no
+    auth, so the 401 is staged on the POST alone; signing in then reads
+    /settings from the stub as normal.
+    """
+    ctx = browser.new_context(viewport={"width": 1100, "height": 900})
+
+    def settings(route) -> None:
+        if route.request.method == "POST":
+            route.fulfill(status=401, content_type="application/json",
+                          body=json.dumps({"error": "password required"}))
+        else:
+            route.continue_()
+
+    ctx.route(re.compile(r"/settings$"), settings)
+    page = ctx.new_page()
+    errors: list[str] = []
+    page.on("pageerror", lambda e: errors.append(str(e)))
+    state = ("() => ({ gate: !document.getElementById('loginGate').hidden,"
+             " value: document.getElementById('greeting').value,"
+             " msg: document.getElementById('saveMsg').textContent })")
+    try:
+        page.goto(f"{base}/settings", wait_until="load")
+        page.wait_for_selector("#keys_station .testrow button", state="attached",
+                               timeout=20000)
+        # TYPED, not assigned: the panel only believes trusted input events
+        # about which boxes hold the operator's intent, and that is the list
+        # the repaint after sign-in protects. The field's section is closed
+        # and on a page that is not showing (`offpage`), so both are undone
+        # by hand first.
+        page.evaluate(
+            "() => { let el = document.getElementById('greeting');"
+            " while (el && el !== document.body) {"
+            "   if (el.tagName === 'DETAILS') el.open = true;"
+            "   el.classList.remove('offpage');"
+            "   el = el.parentElement; } }")
+        page.fill("#greeting", "widget-check greeting")
+        page.evaluate("() => document.getElementById('saveBtn').click()")
+        page.wait_for_timeout(900)
+        refused = page.evaluate(state)
+        page.evaluate(
+            "() => { document.getElementById('loginPw').value = 'widget-check';"
+            " document.getElementById('loginBtn').click(); }")
+        page.wait_for_timeout(1500)
+        back = page.evaluate(state)
+        # What the browser is left holding after a sign-in: a session, and nowhere the
+        # password that was typed (it used to be stored whole, under callinAdminKey).
+        kept = page.evaluate(
+            "() => ({ session: localStorage.getItem('callinAdminSession') || '',"
+            " everything: JSON.stringify(Object.assign({}, localStorage, sessionStorage)) })")
+    finally:
+        ctx.close()
+
+    def row(ok: bool, name: str, detail: str) -> None:
+        rep.add("ok" if ok else "FAIL", name, "" if ok else detail)
+
+    row(refused["gate"] and "Not saved" in refused["msg"],
+        "panel: a Save refused with 401 opens the sign-in gate", str(refused))
+    row(not back["gate"] and back["value"] == "widget-check greeting" and not errors,
+        "panel: signing back in keeps the unsaved edit",
+        f"{back}, errors {errors[:1]}")
+    row(kept["session"].startswith("tws1.") and "widget-check\"" not in kept["everything"]
+        and "callinAdminKey" not in kept["everything"],
+        "panel: after sign-in the browser holds a session, not the password",
+        kept["everything"][:200])
+
+
 def check_hidden_controls(browser, rep: Report, base: str) -> None:
     """A control the SERVER withheld must not paint.
 
@@ -1057,6 +1296,173 @@ def check_hidden_controls(browser, rep: Report, base: str) -> None:
     page.wait_for_timeout(400)
     probe(page, "faceBar")
     ctx.close()
+
+
+def check_refused_controls(browser, rep: Report, base: str) -> None:
+    """A caller the permissions refuse is not offered the heart or the request box.
+
+    The presses obeyed allow_favorite and allow_requests from the 2026-12-16 security review,
+    but both still painted for a caller below that tier, so every press was a refusal. The
+    stub answers as admin, so the server's no is played in here, and so is its yes: the row
+    must come back for a caller who may request, or hiding it would pass by hiding it always.
+    """
+    import json as _json
+
+    def seen(abilities: dict, like: dict) -> dict:
+        # sw.js fetches on the page's behalf, and a service worker's requests never reach
+        # page.route: with it running, the stub's admin answer won and this row measured
+        # nothing (found the first time it ran).
+        ctx = browser.new_context(viewport={"width": 1100, "height": 800},
+                                  reduced_motion="reduce", service_workers="block")
+        page = ctx.new_page()
+        page.route("**/player/abilities", lambda r: r.fulfill(
+            status=200, content_type="application/json", body=_json.dumps(abilities)))
+        page.route("**/player/like", lambda r: r.fulfill(
+            status=200, content_type="application/json", body=_json.dumps(like))
+            if r.request.method == "GET" else r.continue_())
+        try:
+            page.goto(f"{base}/", wait_until="networkidle")
+            page.wait_for_timeout(400)
+            page.click("#facePlayer")
+            page.wait_for_timeout(600)
+            return page.evaluate("""() => {
+                const box = (el) => el ? el.getBoundingClientRect().height > 0 : null;
+                return { req: box(document.querySelector('.plreq')),
+                         heart: box(document.getElementById('plHeartBtn')) };
+            }""")
+        finally:
+            ctx.close()
+
+    no = seen({"tier": "open", "like": False, "request": False, "command": False},
+              {"enabled": False})
+    yes = seen({"tier": "admin", "like": True, "request": True, "command": False},
+               {"enabled": True, "liked": False, "count": 0})
+    rep.add("ok" if no == {"req": False, "heart": False} else "FAIL",
+            "player: a refused caller sees no heart and no request box", str(no))
+    rep.add("ok" if yes["req"] and yes["heart"] else "FAIL",
+            "player: a caller who may like and request sees both", str(yes))
+
+
+def check_backfill(browser, rep: Report, base: str) -> None:
+    """Fixes that shipped with no row, found by the 2026-12-16 sweep of the fix history.
+
+    Each row names the commit it holds. /live is played through page.route so one poll can
+    lie, and a poll is asked for by the page's own visibilitychange hook rather than waiting
+    out the 20s timer. Service workers are blocked: sw.js fetches past page.route.
+    """
+    import json as _json
+    import time as _time
+
+    live = {"patch": None}
+
+    def serve_live(route):
+        resp = route.fetch()
+        body = resp.json()
+        if live["patch"]:
+            body.update(live["patch"])
+        route.fulfill(response=resp, body=_json.dumps(body))
+
+    ctx = browser.new_context(viewport={"width": 390, "height": 844},
+                              reduced_motion="reduce", service_workers="block")
+    page = ctx.new_page()
+    errors: list[str] = []
+    page.on("pageerror", lambda e: errors.append(str(e)))
+    likes: list[str] = []
+    page.on("request", lambda r: likes.append(r.post_data or "")
+            if r.method == "POST" and r.url.split("?")[0].endswith("/player/like") else None)
+    page.route(re.compile(r"/live(\?.*)?$"), serve_live)
+
+    def poll(patch=None) -> None:
+        live["patch"] = patch
+        page.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
+        page.wait_for_timeout(700)
+
+    def row(name: str, ok: bool, why: str = "") -> None:
+        if errors:
+            ok, why = False, "JS exception: " + errors.pop(0)[:120]
+        rep.add("ok" if ok else "FAIL", f"backfill: {name}", "" if ok else why)
+
+    try:
+        page.goto(f"{base}/", wait_until="networkidle")
+        page.wait_for_timeout(500)
+        track = lambda: page.evaluate("document.getElementById('npTrack').textContent")  # noqa: E731
+
+        # 0c4b84d: one poll with no record, inside a minute of a good one, keeps the record.
+        before = track()
+        poll({"track": "", "nowPlaying": {}})
+        held = track()
+        poll(None)
+        row("one empty poll does not blank the card's record (0c4b84d)",
+            bool(before) and held == before, f"before {before!r}, after the empty poll {held!r}")
+
+        # a3805d7: the player holds its record through the same flap.
+        page.click("#facePlayer")
+        page.wait_for_timeout(500)
+        title = lambda: page.evaluate("document.getElementById('plTrack').textContent")  # noqa: E731
+        before = title()
+        poll({"nowPlaying": {}})
+        held = title()
+        poll(None)
+        page.click("#facePhone")
+        page.wait_for_timeout(300)
+        row("the player keeps its record through an empty poll (a3805d7)",
+            bool(before) and held == before, f"before {before!r}, after {held!r}")
+
+        # 297947d: the card's heart says WHICH record it means.
+        page.click(".nplike")
+        page.wait_for_timeout(600)
+        sent = likes[-1] if likes else ""
+        try:
+            song = _json.loads(sent).get("songId")
+        except ValueError:
+            song = None
+        row("the card's heart names the record it likes (297947d)", bool(song), f"body {sent!r}")
+
+        # 2291000: the theme button shows the theme you are ON, not the next stop.
+        names = {"light": "light", "dark": "dark", "station": "the station's colours", "": None}
+        wrong = []
+        for _ in range(4):
+            page.click("#themeBtn")
+            page.wait_for_timeout(150)
+            cur = page.evaluate("localStorage.getItem('callinTheme') || ''")
+            tip = page.evaluate("document.getElementById('themeBtn').title")
+            want = names.get(cur)
+            if want and not tip.startswith(f"Theme: {want} "):
+                wrong.append(f"{cur!r}: {tip!r}")
+        row("the theme button names the theme it is on (2291000)", not wrong, "; ".join(wrong))
+
+        # e5490df: an unreachable cover stays on the fallback poll after poll.
+        art = {"nowPlaying": {"title": "I Want You", "artist": "The Cadets",
+                              "art": "/cover/definitely-missing.jpg"}}
+        poll(art)
+        poll(art)
+        page.wait_for_timeout(500)
+        hidden = page.evaluate("document.getElementById('npArt').hidden")
+        poll(None)
+        row("a cover that will not load stays hidden across polls (e5490df)", hidden)
+
+        # 0c4b84d: past the record's length the rail clock, bar and total all stand down.
+        poll({"trackStartedAt": int(_time.time()) - 215 - 60, "trackSeconds": 215})
+        page.wait_for_timeout(1300)
+        rail = page.evaluate("""() => ({ clock: document.getElementById('npElapsed').textContent,
+            total: (document.getElementById('npTotal') || {hidden: true}).hidden })""")
+        poll(None)
+        row("a record past its end leaves no frozen clock (0c4b84d)",
+            rail["clock"] == "" and rail["total"], str(rail))
+
+        # 676e40a: a call that never connects leaves no on-air badge behind.
+        page.click("#routeOn")
+        page.wait_for_timeout(200)
+        page.click("#callBtn")
+        failed = _wait_for(page, "() => /could not connect/i.test("
+                                 "document.getElementById('statusText').textContent)")
+        page.wait_for_timeout(300)
+        badge = page.evaluate("document.getElementById('onAirBadge').hidden")
+        page.click("#routeOff")
+        row("a failed on-air call leaves no badge behind (676e40a)", failed and badge,
+            f"failed={failed} badgeHidden={badge}")
+    finally:
+        ctx.close()
 
 
 def check_guide_gestures(browser, rep: Report, base: str) -> None:
@@ -1266,10 +1672,15 @@ def main() -> None:
                 check_faces(browser, rep, base)
                 check_controls(browser, rep, base)
                 check_hidden_controls(browser, rep, base)
+                check_refused_controls(browser, rep, base)
+                check_backfill(browser, rep, base)
                 check_guide_gestures(browser, rep, base)
                 check_idle_line(browser, rep, base)
                 check_panel(browser, rep, base)
                 check_panel_controls(browser, rep, base)
+                check_update_flag(browser, rep, base)
+                check_save_while_signed_out(browser, rep, base)
+                check_stale_page(browser, rep, base)
                 check_error_paths(browser, rep, base)
                 # Last: it takes the server away.
                 check_offline(browser, rep, base, proc)

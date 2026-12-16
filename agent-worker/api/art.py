@@ -96,10 +96,17 @@ def _note_hit(url: str, now: float) -> None:
     _known[url] = now + _KNOWN_TTL
 
 
+_MAX_IMAGE = 8 * 1024 * 1024
+
+
 async def _station_image(what: str, ident: str, path: str, fallback_type: str,
                          max_age: int) -> web.Response:
     # Quoted: the id arrives from the browser, and an unescaped path segment
     # can walk the request somewhere other than the image endpoint.
+    # Quoting escapes a slash and does not touch a dot, and the HTTP client resolves a
+    # bare `..` before it sends: /cover/.. fetched the station's parent path.
+    if ident in (".", ".."):
+        raise web.HTTPNotFound()
     url = f"{settings_store.station_base_url()}/{path}/{quote(ident, safe='')}"
     if _skip_the_station(url, time.monotonic()):
         raise web.HTTPNotFound()
@@ -107,10 +114,15 @@ async def _station_image(what: str, ident: str, path: str, fallback_type: str,
         async with httpx.AsyncClient(timeout=8.0) as c:
             r = await c.get(url)
             r.raise_for_status()
+        # An image or nothing. The station's own content type used to pass straight
+        # through, so anything it answered with (HTML, SVG) was served from THIS origin.
+        kind = r.headers.get("content-type", fallback_type).split(";")[0].strip().lower()
+        if not kind.startswith("image/") or kind == "image/svg+xml" or len(r.content) > _MAX_IMAGE:
+            raise ValueError(f"not a usable image ({kind}, {len(r.content)} bytes)")
         answer = web.Response(
-            body=r.content,
-            content_type=r.headers.get("content-type", fallback_type).split(";")[0],
-            headers={"Cache-Control": f"public, max-age={max_age}"},
+            body=r.content, content_type=kind,
+            headers={"Cache-Control": f"public, max-age={max_age}",
+                     "X-Content-Type-Options": "nosniff"},
         )
     except Exception as e:
         _note_miss(url, time.monotonic())

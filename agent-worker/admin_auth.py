@@ -203,13 +203,74 @@ def _hash(password: str) -> dict:
 def _write(data: dict) -> None:
     AUTH_PATH.parent.mkdir(parents=True, exist_ok=True)
     tmp = AUTH_PATH.with_suffix(".tmp")
-    with open(tmp, "w", encoding="utf-8") as f:
+    # Owner-only from the moment it exists: it was created world-readable and narrowed
+    # a line later. Hashes, not passwords, and still nobody else's to read.
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w", encoding="utf-8") as f:
         json.dump(data, f)
     try:
-        os.chmod(tmp, 0o600)
+        os.chmod(tmp, 0o600)        # a temp left by an older build keeps its old mode
     except OSError:
         pass
     tmp.replace(AUTH_PATH)
+
+
+# --- panel sessions -----------------------------------------------------------
+# What the operator's browser keeps after signing in. It used to keep the PASSWORD, in
+# localStorage, for good: anyone at that computer, and any script that ever ran on the
+# page, could read the real thing, and the only way to take it back was to change it
+# (2026-12-16 security review). It keeps one of these instead.
+#
+# Stateless on purpose: two processes share data/ and neither needs a session table. The
+# token is an expiry, a nonce and an HMAC under a key derived from the STORED RECORD, so
+# changing the password is a new salt and a new hash and every session issued under the
+# old one stops verifying, with nothing to sweep. A session opened with CALLIN_ADMIN_KEY
+# is signed under that key instead, and dies when the key is changed.
+#
+# A session is not a password: it opens the panel, and it can never be offered as the
+# CURRENT password to set a new one (api/auth.handle_set_password).
+SESSION_TTL_SECS = 30 * 86400
+_SESSION_MARK = "tws1"
+
+
+def is_session(key: str) -> bool:
+    return str(key or "").startswith(_SESSION_MARK + ".")
+
+
+def _session_keys(break_glass: str) -> dict[str, bytes]:
+    keys = {}
+    record = _slot(_read(), "admin")
+    if record.get("hash"):
+        keys["p"] = hmac.new(bytes.fromhex(record["hash"]), b"talkwave panel session",
+                             hashlib.sha256).digest()
+    if break_glass:
+        keys["k"] = hmac.new(break_glass.encode("utf-8", "surrogatepass"),
+                             b"talkwave panel session", hashlib.sha256).digest()
+    return keys
+
+
+def session_issue(*, break_glass: str = "", by_break_glass: bool = False) -> str:
+    """A fresh session token. `by_break_glass` says which credential opened it."""
+    kind = "k" if by_break_glass else "p"
+    key = _session_keys(break_glass).get(kind)
+    if not key:
+        raise ValueError("no credential to sign a session under")
+    body = f"{_SESSION_MARK}.{kind}.{int(time.time()) + SESSION_TTL_SECS}.{secrets.token_hex(8)}"
+    return body + "." + hmac.new(key, body.encode(), hashlib.sha256).hexdigest()
+
+
+def session_valid(token: str, *, break_glass: str = "") -> bool:
+    try:
+        mark, kind, expires, nonce, mac = str(token or "").split(".")
+        if mark != _SESSION_MARK or int(expires) < time.time():
+            return False
+        key = _session_keys(break_glass).get(kind)
+    except (ValueError, OSError):
+        return False
+    if not key:
+        return False
+    body = f"{mark}.{kind}.{expires}.{nonce}"
+    return hmac.compare_digest(mac, hmac.new(key, body.encode(), hashlib.sha256).hexdigest())
 
 
 def is_set() -> bool:

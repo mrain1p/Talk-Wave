@@ -4,15 +4,42 @@ Release notes for operators. One entry per release to `main`; work in flight on
 `dev` sits under Unreleased until then, and the version bumps once at release
 (the full commit-by-commit detail is in git history).
 
-## 1.0.15
+## 1.0.16
 
-Phones are now offered the app, and a host page can dress the card in its own type.
+A hardening pass, plus this morning's 1.0.15: phones are offered the app, and nothing stored can be lost by a save.
 
 - **A phone is offered the installed app.** Open the card in Chrome or Edge on Android and a small install icon appears in the header, in teal. One press opens the browser's own install dialog; say no and it never asks again on that phone. It never shows in an embed, in the installed app, or during a call. **Offer to install the app on phones** under On the caller's phone turns it off.
 - **A host page can turn the card's capitals off.** Set `--skin-label-case: none` and every label, chip, switch and button shows as written ("On air", not "ON AIR"); `--skin-label-tracking` sets their letter spacing. Leave both unset and the card looks as it did.
 - **The card can draw in Inter.** It now ships the font, so a host that asks for Inter in `--font-body` or `--font-mono` gets it inside the frame instead of the phone's system font.
 - **A narrow embed keeps its shape during a call.** The status chips take a second row instead of being cut off, the talk bar lines up with the rows around it, and every control follows `--skin-radius-ctl`.
 - **The compact card fills the frame it is given.** A taller frame grows the lines box instead of leaving a gap, and the song line gets its own row in larger type.
+- **A settings file the server cannot read is no longer wiped by the next save.** If `settings.json` or your API keys lost their permissions (a Synology share does this), the panel showed defaults and one saved change replaced everything stored. Save now refuses and says to fix the file's permissions; a file that is damaged for good is kept aside and a fresh one is written.
+- **An open app picks up an update by itself.** A card left open on a phone kept running the old version until it was closed. It now reloads once after an upgrade, and only when idle: never during a call, a text chat, music or a voicemail take.
+- **The player comes back after the station restarts.** It used to show "playing" over silence until you pressed stop and play.
+- **Signing in again no longer costs your unsaved changes.** A Save refused because the browser was signed out now opens the sign-in box and keeps what you typed.
+- **A call that fails before the DJ picks up now shows in the call list,** with the reason. With no AI provider set, callers heard ringing and the list stayed empty.
+- **"Who answers" now means every door.** A pinned DJ used to answer phone calls only, while the card, the text line and voicemail showed whoever was on air. Pin one and all four follow. "Roll a different one" rolls per call and per text chat; the card and voicemail stay with the live DJ.
+- **A soundbite cannot air twice from a double tap on Send.**
+- **A slow station no longer makes the text line send a request twice.** When a reply times out mid-action the caller is told it may still have gone through.
+- **Both services refuse to start on the example LiveKit secret.** If your `livekit.yaml` still says `REPLACE_WITH_A_FRESH_SECRET`, put a fresh secret in before you pull this: that value is public, and anyone holding it can join as an admin-tier caller. The log says exactly what to change.
+- **The panel no longer keeps your password in the browser.** Signing in now leaves a 30-day session instead of the password itself. Changing the admin password signs every browser out at once. You'll be asked to sign in once after this update.
+- **Guessing a code through the call card now cools down.** Six wrong keys from one address and it reads as an ordinary caller for two minutes, doubling up to an hour.
+- **The player's heart and request box obey your permissions.** Likes or requests set to guest, admin or off were still open to anyone posting directly.
+- **Soundbites obey the pause switch and the hourly and daily limits,** like voicemail calls do.
+- **"Allowed origins" now also decides who may put the card in a frame.** Empty means this page only; add the site your embed lives on.
+- **With "Keep transcripts" off, the words stay out of the server log too.**
+- **The call library is checked before it runs.** Both pages now verify LiveKit's script against a known fingerprint, so a file changed at the CDN is refused by the browser instead of running beside a caller's microphone.
+- **The one-line installer fetches the newest release, not whatever is on `main`.** Set `TALKWAVE_REF` to pick a different tag.
+- **`main` cannot ship code without a version any more.** The build checks for a version bump and its changelog heading, so the panel's "update available" flag always has something to compare.
+- **The card no longer says "waiting for the DJ" over a DJ who is already talking.** The DJ now answers so fast its voice could arrive before the card finished setting up; the green On the line button was right, the words under it were not.
+- **The heart and the request box hide for a caller who isn't allowed to use them,** instead of showing a button that only says no.
+- **The DJ stops inventing an action nobody asked for.** A caller who only said hello could be met with "let me pull up some…" and nothing, or a record queued unasked; the check that catches empty promises was causing it.
+- **Typed operator commands no longer land in the log the DJ reads back to later callers.** A request handed on to the station is logged as "from the player", like the request box.
+- **`tools/station_contract.py` checks your station still answers the way Talk Wave reads it.** Worth a run after a SUB/WAVE update; it names any field that has gone.
+
+## 1.0.15
+
+Released the same day as 1.0.16 and folded forward — the full story rides 1.0.16's notes.
 
 ## 1.0.14
 

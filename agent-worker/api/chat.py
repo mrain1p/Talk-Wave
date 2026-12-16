@@ -153,6 +153,16 @@ async def _relay(ws: web.WebSocketResponse, chat, make_coro) -> None:
         finally:
             if not task.done():
                 task.cancel()
+                # Wait for the cancel to LAND, briefly. A turn cut off inside
+                # a tool writes that tool's line into the record on its way
+                # out (ChatSession._run_tool), and _run_turn reads what was
+                # interrupted to choose what to tell the caller. Unawaited,
+                # both happened after the caller had already been answered.
+                await asyncio.wait([task], timeout=1.0)
+
+
+SLOW_STATION = ("The station is being slow to answer, so that may still have gone "
+                "through. Give it a moment before asking again.")
 
 
 async def _run_turn(ws: web.WebSocketResponse, chat, make_coro, cfg: dict) -> None:
@@ -167,11 +177,20 @@ async def _run_turn(ws: web.WebSocketResponse, chat, make_coro, cfg: dict) -> No
         else:
             await _relay(ws, chat, make_coro)
     except asyncio.TimeoutError:
-        log.warning("chat %s turn timed out after %ss", chat.id, timeout)
+        # WHICH kind of slow. The reply timeout and a station write's own
+        # timeout are both 45s by default, so on a stalled station this fires
+        # first, mid-POST: the station may well have queued, skipped or pinned.
+        # "Give me another go" then sent the same thing twice, and the first
+        # one left no line anywhere (review, 2026-12-16). A model that is
+        # merely slow keeps the old sentence.
+        cut, chat.cut_off = getattr(chat, "cut_off", ""), ""
+        log.warning("chat %s turn timed out after %ss%s", chat.id, timeout,
+                    f" inside {cut}" if cut else "")
         await ws.send_json(
             {"type": "done",
-             "text": "Still digging for that one — give me another go in a "
-                     "moment?"})
+             "text": (SLOW_STATION if cut else
+                      "Still digging for that one — give me another go in a "
+                      "moment?")})
 
 
 async def _run_noted_turn(ws: web.WebSocketResponse, chat, text: str,
@@ -193,6 +212,43 @@ async def _run_noted_turn(ws: web.WebSocketResponse, chat, text: str,
 # a socket and task indefinitely, and nothing capped how many (0.10.57
 # review). This bounds the pre-auth window; a real client sends hello at once.
 _PREAUTH_SECS = 20.0
+_UNANSWERED_MAX = 40        # sockets open that have not passed the gate yet
+
+
+class _Unanswered:
+    """One socket that has not said hello yet.
+
+    It costs nothing to open and was easy to keep: the leash restarted with every frame,
+    so junk every 19 seconds held one for good, and nothing counted them (2026-12-16
+    security review). The leash is a deadline from the moment the socket opened, and the
+    sockets still on it are counted."""
+
+    open_now = 0
+
+    def __init__(self):
+        self.waiting = True
+        self.hello_by = asyncio.get_running_loop().time() + _PREAUTH_SECS
+        _Unanswered.open_now += 1
+
+    def leash(self, chat) -> float:
+        """Seconds this socket may still wait for its hello; 0 once it has a chat."""
+        if chat is not None:
+            self.leave()
+            return 0
+        return max(0.01, self.hello_by - asyncio.get_running_loop().time())
+
+    def leave(self) -> None:
+        if self.waiting:
+            self.waiting = False
+            _Unanswered.open_now -= 1
+
+
+def _refuse_socket(request: web.Request) -> web.Response | None:
+    if not origin_allowed(request):
+        return web.Response(status=403, text="origin not allowed")
+    if _Unanswered.open_now >= _UNANSWERED_MAX:
+        return web.Response(status=503, text="the text line is busy")
+    return None
 
 #: The ceiling on idle nudges in ONE chat. The old shape was once per
 #: silence, re-armed by every caller message — a long exchange filled with
@@ -204,11 +260,13 @@ async def handle_chat_ws(request: web.Request) -> web.WebSocketResponse:
     # A WebSocket handshake is not subject to CORS, so without this the chat
     # line — which spends model budget per turn — was drivable from any
     # origin that /token would refuse. Reject before upgrading.
-    if not origin_allowed(request):
-        return web.Response(status=403, text="origin not allowed")
+    refusal = _refuse_socket(request)
+    if refusal:
+        return refusal
 
     ws = web.WebSocketResponse(heartbeat=30)
     await ws.prepare(request)
+    slot = _Unanswered()
 
     cfg = settings_store.load()
     SHELF.sweep(cfg)
@@ -221,7 +279,7 @@ async def handle_chat_ws(request: web.Request) -> web.WebSocketResponse:
             # Until a chat exists (the caller has said hello and passed the
             # gate), the socket lives on a short leash — no authenticated
             # conversation to keep it open.
-            preauth = _PREAUTH_SECS if chat is None else 0
+            preauth = slot.leash(chat)
             # When the ball is in the CALLER's court, wait only so long before
             # the DJ nudges — a text line that sits silent after its own last
             # message feels dead and turn-based (operator's ask). On by
@@ -377,5 +435,6 @@ async def handle_chat_ws(request: web.Request) -> web.WebSocketResponse:
                                  "go here. Open a fresh one any time."})
                     break
     finally:
+        slot.leave()
         SHELF.sweep(settings_store.load())
     return ws

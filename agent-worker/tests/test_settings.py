@@ -1481,12 +1481,35 @@ class TestEverySettingIsRealAndEveryKeyIsDeclared(unittest.TestCase):
     consumed and exactly one phantom existed — a docstring example — which
     is why settings.py itself is excluded from the typo scan."""
 
+    # `cfg.get("x")` in its three spellings, and a read straight off the
+    # resolver — `settings_store.load().get("x")` / `load()["x"]` — which the
+    # scan could not see until 2026-12-16 (api/guide.py and api/override.py
+    # read that way, so a typo there was invisible).
     _GET = re.compile(
-        r"""(?:\bcfg|self\.cfg|self\._cfg)\.get\(\s*["']([a-z0-9_]+)["']""")
+        r"""(?:(?:\bcfg|self\.cfg|self\._cfg)\.get\(|\bload\(\)\s*(?:\.get\(|\[))"""
+        r"""\s*["']([a-z0-9_]+)["']""")
 
-    def _python_sources(self):
+    # Consumed, but never by NAME: each is read through a loop or a helper
+    # that builds the key, so no source line outside the declarations spells
+    # it. Listed with its reader so the entry can be checked, and so a key
+    # that is genuinely dead cannot hide behind "probably indirect".
+    INDIRECT = {
+        **{f"{surface}_{part}": "api/look.py builds show_*/embed_* from one tuple"
+           for surface in ("show", "embed")
+           for part in ("dj_avatar", "dj_show", "dj_tagline", "now_playing")},
+        **{f"sound_{slot}": "api/sounds.py reads sound_<slot> for every slot"
+           for slot in ("ring", "pickup", "hold", "hangup", "failed")},
+        "start_on_player": "settings.py's own start-face helper",
+    }
+
+    def _python_sources(self, declarations: bool = True):
         for p in AGENT_WORKER.rglob("*.py"):
             s = str(p)
+            # settings_schema.py names every panel key in its SCHEMA table, so
+            # as a CONSUMER it vouches for all of them. Read for typos, not
+            # for consumption.
+            if not declarations and p == AGENT_WORKER / "settings_schema.py":
+                continue
             # Exclude ONLY the FIELDS declaration file — its table names
             # every key by construction. `endswith("settings.py")` also
             # swallowed api/settings.py, a normal handler with 13 real
@@ -1514,22 +1537,37 @@ class TestEverySettingIsRealAndEveryKeyIsDeclared(unittest.TestCase):
     def test_no_setting_is_declared_that_nothing_consumes(self):
         # settings.py itself is NOT consumption — the FIELDS table names
         # every key by definition, and counting it would make this vacuous.
-        py = "\n".join(self._python_sources())
+        #
+        # It WAS vacuous anyway until 2026-12-16, by the same mistake one
+        # file over: settings_schema.py quotes every SCHEMA key and
+        # panel.html carries every field's DOM id, and both were counted. A
+        # setting whose only reader was deleted stayed green; the test could
+        # fail for the five schema-less keys and nothing else. Neither is
+        # read now, and what is consumed without being named is in INDIRECT.
+        py = "\n".join(self._python_sources(declarations=False))
         web = ""
-        widget = REPO / "web-widget"
-        for p in list(widget.glob("*.js")) + [widget / "panel.html"]:
+        for p in (REPO / "web-widget").glob("*.js"):
             web += p.read_text(encoding="utf-8", errors="replace")
         dead = []
         for key in settings_store.FIELDS:
             if re.search(r"""[."'\[]""" + key + r"""["'\]]""", py):
                 continue
-            if key in web:
+            if key in web or key in self.INDIRECT:
                 continue
             dead.append(key)
         self.assertEqual(
             sorted(dead), [],
             "declared in FIELDS but consumed by neither the python nor the "
             "widget — the panel offers a dial wired to nothing")
+
+    def test_the_indirect_list_is_not_a_hiding_place(self):
+        # An entry is only earned by a key that exists and that no python
+        # source names. One that gains a named reader, or is retired, leaves.
+        py = "\n".join(self._python_sources(declarations=False))
+        stale = [key for key in self.INDIRECT
+                 if key not in settings_store.FIELDS
+                 or re.search(r"""[."'\[]""" + key + r"""["'\]]""", py)]
+        self.assertEqual([], stale, "INDIRECT entries that no longer need to be there")
 
 
 class TestTheThinkingSoundShipsOff(unittest.TestCase):
@@ -2057,3 +2095,27 @@ class TestTheCardOffersToInstallItselfOnce(_TempStores):
         for bid in ("installBtn", "plInstallBtn", "gdInstallBtn"):
             self.assertIn(f'id="{bid}"', html)
             self.assertRegex(html, rf'id="{bid}"[^>]*\bhidden\b')    # hidden until offered
+
+
+class TestTheWebPortHasOneDocumentedName(unittest.TestCase):
+    """The mixer is told where to fetch on-air clips from, and that address was built from
+    TOKEN_PORT alone: a name in no template and no doc. An operator who moved the web port
+    with the documented TOKEN_SERVER_PORT left the mixer fetching from :8100."""
+
+    def _url(self, **env):
+        from onair import transport
+
+        scrub = {"HOST_IP": "192.168.1.10", "TOKEN_PORT": "", "TOKEN_SERVER_PORT": ""}
+        scrub.update(env)
+        with mock.patch.dict(os.environ, scrub):
+            return transport.air_base_url({})
+
+    def test_the_documented_name_moves_the_fetch_address(self):
+        self.assertEqual("http://192.168.1.10:8200", self._url(TOKEN_SERVER_PORT="8200"))
+
+    def test_a_published_port_still_outranks_the_listening_one(self):
+        self.assertEqual("http://192.168.1.10:9000",
+                         self._url(TOKEN_SERVER_PORT="8200", TOKEN_PORT="9000"))
+
+    def test_neither_set_is_the_default(self):
+        self.assertEqual("http://192.168.1.10:8100", self._url())

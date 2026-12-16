@@ -1073,9 +1073,10 @@ SCHEMA: dict[str, dict] = {
              "answers in character and lets the caller lead. Neither reads out "
              "a menu."),
     "persona_override": dict(group="call", kind="select", label="Who answers",
-        help="Default is whoever is actually live on air. Pin one DJ to force "
-             "every call to them, or roll a different one from the roster each "
-             "call."),
+        help="Default is whoever is actually live on air. Pin one DJ and every "
+             "door answers as them: calls, the text line, voicemail and the "
+             "card. Or roll a different one from the roster for each call and "
+             "each text chat; voicemail and the card stay with the live DJ."),
     "greeting": dict(group="call", kind="text", label="Opening line",
         placeholder="default: in character, following the greeting style above",
         help="An instruction to the DJ, not a script it reads out. Writing one "

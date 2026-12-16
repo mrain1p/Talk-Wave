@@ -1,5 +1,7 @@
 # Architecture and invariants
 
+**In plain words:** Talk Wave is one program run twice, once to answer calls and once to serve the web page, and the two share a folder of files. This page says which part may lean on which, and lists the promises every change has to keep, each with the test that catches a break.
+
 The committed home for the cross-cutting rules that hold across Talk Wave — the
 ones a code review checks a change against. Per-file and per-subsystem detail
 lives in [agent-worker/CLAUDE.md](../agent-worker/CLAUDE.md) and

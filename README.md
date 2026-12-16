@@ -120,6 +120,10 @@ copy livekit.example.yaml livekit.yaml
 
 And no caller reaches the broadcast stream unless you open the [on-air doors](docs/on-air.md) — shipped shut, chosen per caller, running a turn behind the room, with a pull-off-air button in your hand.
 
+## Contributing
+
+Changes are welcome. [CONTRIBUTING.md](CONTRIBUTING.md) has the setup, the three checks every commit passes, and the rules a change must keep.
+
 ## License
 
 MIT — free to use, tinker with, and build on. See [LICENSE](LICENSE).
