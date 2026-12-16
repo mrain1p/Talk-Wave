@@ -3565,6 +3565,13 @@
   .card .gear.signout:hover:not(:disabled) {
     color: var(--cool); border-color: color-mix(in srgb, var(--cool) 50%, transparent);
   }
+  /* INSTALL wears the caller's colour for the same reason: it is their phone it changes, and
+     it is an offer a listener has never seen, so it must not blend into the grey furniture the
+     way sign-out once did. Same box as the rest; the colour is the only difference. */
+  .card .gear.install { color: var(--cool); }
+  .card .gear.install:hover:not(:disabled) {
+    color: var(--cool); border-color: color-mix(in srgb, var(--cool) 50%, transparent);
+  }
 
   /* "What can I ask?" — a fixed overlay rather than a box inside the card.
      Absolutely positioning it inside the widget meant it was squeezed into

@@ -4,12 +4,19 @@ Release notes for operators. One entry per release to `main`; work in flight on
 `dev` sits under Unreleased until then, and the version bumps once at release
 (the full commit-by-commit detail is in git history).
 
-## 1.0.14
+## 1.0.15
 
+Phones are now offered the app, and a host page can dress the card in its own type.
+
+- **A phone is offered the installed app.** Open the card in Chrome or Edge on Android and a small install icon appears in the header, in teal. One press opens the browser's own install dialog; say no and it never asks again on that phone. It never shows in an embed, in the installed app, or during a call. **Offer to install the app on phones** under On the caller's phone turns it off.
 - **A host page can turn the card's capitals off.** Set `--skin-label-case: none` and every label, chip, switch and button shows as written ("On air", not "ON AIR"); `--skin-label-tracking` sets their letter spacing. Leave both unset and the card looks as it did.
 - **The card can draw in Inter.** It now ships the font, so a host that asks for Inter in `--font-body` or `--font-mono` gets it inside the frame instead of the phone's system font.
 - **A narrow embed keeps its shape during a call.** The status chips take a second row instead of being cut off, the talk bar lines up with the rows around it, and every control follows `--skin-radius-ctl`.
 - **The compact card fills the frame it is given.** A taller frame grows the lines box instead of leaving a gap, and the song line gets its own row in larger type.
+
+## 1.0.14
+
+Shipped the same day as 1.0.15; its notes are in that entry.
 
 ## 1.0.13
 

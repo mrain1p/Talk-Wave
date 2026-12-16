@@ -2022,3 +2022,38 @@ class TestTheOperatorCanKeepLyricsOffTheCard(_TempStores):
         js = (REPO / "web-widget" / "call.js").read_text(encoding="utf-8")
         self.assertIn('"playerLyrics": bool(cfg.get("player_lyrics", True))', live)
         self.assertIn("d.playerLyrics !== false", js)
+
+
+class TestTheCardOffersToInstallItselfOnce(_TempStores):
+    """The operator's ask, 2026-12-16: a phone that opens the page in a browser tab should be
+    offered the installed app — once, quietly, and never where it does not belong. On by default
+    (that is the point: nobody was ever told the page installs), carried to the card on /live,
+    and gated in the widget on everything the help text promises."""
+
+    def test_on_by_default_and_heard_by_the_card(self):
+        import settings as settings_store
+        from tests.support import AGENT_WORKER
+
+        self.assertIs(settings_store.FIELDS["install_prompt"][1], True)
+        self.assertEqual(settings_store.SCHEMA["install_prompt"]["group"], "phone")
+        live = (AGENT_WORKER / "api" / "live.py").read_text(encoding="utf-8")
+        self.assertIn('"installPrompt": bool(cfg.get("install_prompt", True))', live)
+
+    def test_the_widget_keeps_every_promise_the_help_makes(self):
+        # Each clause of the help text is a guard in call.js; a refactor that drops one would
+        # put the offer inside an embed, an installed app or a live call with nothing failing.
+        from tests.support import REPO
+
+        js = (REPO / "web-widget" / "call.js").read_text(encoding="utf-8")
+        start = js.index("const INSTALL_ASKED")
+        block = js[start:start + 3000]
+        self.assertIn(".installPrompt !== false", block)            # the operator's switch
+        self.assertIn("!inConversation()", block)                    # never mid-conversation
+        self.assertIn("!framed", block)                              # never in an embed
+        self.assertIn("(pointer: coarse)", block)                    # phones only
+        self.assertIn("'dismissed'", block)                          # a "no" is remembered
+        self.assertIn("e.preventDefault()", block)                   # the icon is the one offer
+        html = (REPO / "web-widget" / "index.html").read_text(encoding="utf-8")
+        for bid in ("installBtn", "plInstallBtn", "gdInstallBtn"):
+            self.assertIn(f'id="{bid}"', html)
+            self.assertRegex(html, rf'id="{bid}"[^>]*\bhidden\b')    # hidden until offered

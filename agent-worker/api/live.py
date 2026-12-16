@@ -556,6 +556,7 @@ async def _build_live(request: web.Request) -> web.Response:
                     # Whether the player keeps its cast control on show.
                     # The widget still requires a casting API in the browser.
                     "castButton": bool(cfg.get("player_cast_button", True)),
+                    "installPrompt": bool(cfg.get("install_prompt", True)),
                     # Whether the player may offer its Lyrics tab at all;
                     # /player/lyrics refuses on its own when this is off.
                     "playerLyrics": bool(cfg.get("player_lyrics", True)),

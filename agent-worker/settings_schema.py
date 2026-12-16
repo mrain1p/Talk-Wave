@@ -960,6 +960,14 @@ SCHEMA: dict[str, dict] = {
              "it starts the stream and opens the picker, and reopening the "
              "picker is how you switch speakers or stop casting. Hidden "
              "only on browsers with no casting at all."),
+    "install_prompt": dict(group="phone", kind="check",
+        label="Offer to install the app on phones", alias="pwa home screen add",
+        help="A small install icon in the card's header, on a phone that has the page "
+             "open in a browser tab and whose browser can install it (Chrome and Edge on "
+             "Android). Pressing it opens the browser's own install dialog; turned down "
+             "once, it never comes back on that phone. Never shown in an embed, in the "
+             "installed app, or while a call or text line is open. iPhones have no "
+             "install button to press, so they never see it."),
     "player_lyrics": dict(group="phone", kind="check",
         needs=("swipe_player", True),
         label="Lyrics on the player", alias="words karaoke lyric",
