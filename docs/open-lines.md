@@ -2,6 +2,8 @@
 
 [← back to the README](../README.md)
 
+**In plain words:** the DJ asks the audience a question on air, and remembers the question when someone calls, texts or leaves a message about it. It is off until you turn it on, and nothing airs until you press the button or set a timer.
+
 Everything in [Live on air](on-air.md) is about a listener reaching the booth. This is the booth reaching out: the DJ puts a subject to the audience on the broadcast, and then knows what it asked when somebody arrives — on the phone, on the text line, or on the machine.
 
 **Off by default, and manual by default.** Turning **Open Lines** on (panel → Open Lines) does nothing on its own. A line opens when you press **Open a line now**, or on a cadence you set with *Open one automatically every*, which ships at 0.

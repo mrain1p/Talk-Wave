@@ -279,6 +279,55 @@ class TestTheDocsKeepUpWithTheCode(unittest.TestCase):
                 "be satisfied — the stack would not start")
 
 
+class TestAContributorIsToldWhatIsTrue(unittest.TestCase):
+    """CONTRIBUTING.md is the first page a stranger with a patch reads, and it names commands
+    and files. Prose cannot notice a renamed script; this can."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.page = (REPO / "CONTRIBUTING.md").read_text(encoding="utf-8")
+
+    def test_the_readme_points_at_it(self):
+        self.assertIn("(CONTRIBUTING.md)", (REPO / "README.md").read_text(encoding="utf-8"))
+
+    def test_every_file_it_names_exists(self):
+        import re
+
+        named = set(re.findall(r"`((?:agent-worker|web-widget|tools|docs)/[\w./-]+\.\w+)`", self.page))
+        named |= set(re.findall(r"\]\(([\w./-]+\.md)\)", self.page))
+        self.assertGreater(len(named), 8, "the scan stopped finding paths")
+        missing = sorted(n for n in named if not (REPO / n).is_file())
+        self.assertEqual(missing, [], f"CONTRIBUTING.md names files that are gone: {missing}")
+
+    def test_the_checks_it_lists_are_the_ones_ci_runs(self):
+        ci = (REPO / ".github" / "workflows" / "docker.yml").read_text(encoding="utf-8")
+        for script in ("run_tests.py", "tools/widget_check.py", "tools/release_check.py"):
+            with self.subTest(script=script):
+                self.assertIn(script, self.page)
+                self.assertIn(script, ci)
+        self.assertIn("ruff check agent-worker tools", self.page)
+        self.assertIn("ruff check agent-worker tools", ci)
+
+    def test_it_holds_the_same_line_as_the_docs(self):
+        # No version archaeology, and nothing that could be a real deployment's address.
+        import re
+
+        self.assertIsNone(re.search(r"\b[01]\.\d+\.\d+\b", self.page.replace("192.168.1.10", "")))
+        hosts = set(re.findall(r"\b(?:\d{1,3}\.){3}\d{1,3}\b", self.page))
+        self.assertEqual(hosts, {"192.168.1.10"})
+
+    def test_every_reference_page_opens_by_saying_what_it_is(self):
+        # A page that starts in its own vocabulary loses the reader who most needs it. The
+        # three that did (architecture, the review ledger, the instruments) now open plainly.
+        pages = [REPO / "CONTRIBUTING.md", REPO / "tools" / "README.md",
+                 REPO / "docs" / "adr" / "review-ledger.md", REPO / "docs" / "architecture.md",
+                 REPO / "docs" / "open-lines.md", REPO / "docs" / "models.md"]
+        for page in pages:
+            with self.subTest(page=page.name):
+                head = "\n".join(page.read_text(encoding="utf-8").splitlines()[:6])
+                self.assertIn("**In plain words:**", head)
+
+
 class TestTheOperationsPagesSayWhatTheEdgeDoes(unittest.TestCase):
     """Five places where the written material and the HTTP edge had come
     apart, each found by review rather than by a reader being bitten

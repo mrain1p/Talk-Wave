@@ -1,5 +1,7 @@
 # Architecture review ledger
 
+**In plain words:** a log of code reviews. For each file looked at, it records what was found and what was decided, so the same question is not argued again next time. Read the entry for a file before proposing to restructure it. Back to the [README](../../README.md).
+
 A per-batch record of the file-by-file review (the maintainability plan): what
 was found, what was fixed, what was accepted with a reason, and what was
 deferred. This is the committed home so a decision stops being re-litigated

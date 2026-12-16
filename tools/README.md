@@ -1,5 +1,7 @@
 # The instruments
 
+**In plain words:** these are the scripts for testing and measuring Talk Wave: placing pretend calls, checking the pages in a browser, timing a model. This page says which one answers which question, so you pick the right one first time. Back to the [README](../README.md).
+
 Four of these place or simulate a call and it has never been written down which one to reach for, so the answer has lived in whoever last used one. That cost real time: `tools/tool_eval.py` was maintained for months alongside a harness that already subsumed it, and was only retired at 0.10.146 once somebody compared them.
 
 Pick by what you are trying to find out.
