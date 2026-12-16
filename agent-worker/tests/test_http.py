@@ -205,8 +205,12 @@ class TestHttpSurface(_TempStores):
         # pages split (two-pages-on-purpose); 0.99.2 makes it a header on
         # BOTH addresses that serve the panel markup — /settings and the
         # static /panel.html the widget mount also exposes. The CALL page
-        # must stay frameable forever (embeds are an iframe onto /), so its
-        # absence there is asserted just as hard.
+        # must stay frameable forever (embeds are an iframe onto /), so it is
+        # asserted just as hard that it never refuses: it names WHO may frame
+        # it (itself, plus "Allowed origins"), which the 2026-12-16 security
+        # review added. This asserted the header's absence until then, and
+        # passed on the operator's machine only because the checkout's own
+        # .env allows every origin: CI, which has no .env, was the one that saw it.
         async def check(client, ts):
             out = {}
             for path, hdrs in (("/settings", {"Accept": "text/html"}),
@@ -218,7 +222,13 @@ class TestHttpSurface(_TempStores):
                              r.headers.get("Content-Security-Policy") or "")
             return out
 
-        served = self._serve(check)
+        from unittest import mock
+
+        from api import wire
+
+        with mock.patch.object(wire, "allowed_origins",
+                               return_value=["https://radio.example.org"]):
+            served = self._serve(check)
         for path in ("/settings", "/panel.html"):
             with self.subTest(path=path):
                 self.assertEqual(served[path][0], "DENY")
@@ -228,7 +238,8 @@ class TestHttpSurface(_TempStores):
                 self.assertIsNone(
                     served[path][0],
                     f"{path} must stay frameable — embeds are an iframe onto it")
-                self.assertNotIn("frame-ancestors", served[path][1])
+                self.assertEqual(served[path][1],
+                                 "frame-ancestors 'self' https://radio.example.org")
 
     def test_health_reports_the_running_version(self):
         async def check(client, ts):
