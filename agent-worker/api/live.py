@@ -15,6 +15,7 @@ from aiohttp import web
 import admin_auth
 import settings as settings_store
 import station as station_mod
+import who_answers
 import tune_in
 import voice_effects
 from api.booth import _booth_about
@@ -406,7 +407,7 @@ async def _build_live(request: web.Request) -> web.Response:
         # (review, 2026-11-28, H4). None of them needs another's answer
         # except the show, which needs now-playing.
         health, persona, now, palette, tuned, snap, feed = await asyncio.gather(
-            station.health(), station.resolve_live_persona(),
+            station.health(), who_answers.resolve(station, cfg, roll=False),
             station.now_playing(), _palette(station),
             # Cached inside tune_in, so a station that publishes a mount
             # list is asked for it every few minutes, not on every /live.

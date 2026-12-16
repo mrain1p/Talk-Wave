@@ -52,6 +52,7 @@ admin_auth.py      PBKDF2 password store, ADMIN + GUEST
 caller_tiers.py    the permission ladder: who may do what on the phone
 station.py         SUB/WAVE REST client: reads, and the admin-gated writes behind the DJ's station tools
 station_config.py  mirrors the station's DJ/TTS config
+who_answers.py     the "Who answers" setting, applied once for every door
 station_prefetch.py the station snapshot, fetched while the caller's browser is still joining
 jsonstore.py       the one atomic JSON write for data/ stores
 tts_adapter.py     pluggable TTS, configured by tts-adapters/*.json
@@ -120,6 +121,7 @@ tests/test_release_path.py       how a build reaches an operator: the workflow, 
 tests/test_unreadable_stores.py  a store that is there and cannot be read is not an empty store
 tests/test_cut_short.py          a call, a turn or a request cut short still tells the truth about it
 tests/test_widget_recovery.py    the card and panel recovering: a stale page, an ended stream, a signed-out save
+tests/test_who_answers.py        the "Who answers" setting reaching every door through one resolver
 ```
 
 The directory listing is the map. It cannot go stale the way a written index would.

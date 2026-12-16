@@ -25,6 +25,7 @@ from livekit import rtc
 from livekit.agents import JobContext, stt as lk_stt
 
 import settings as settings_store
+import who_answers
 from call.background import spawn
 from call.providers import build_stt
 from station import StationClient
@@ -239,7 +240,7 @@ async def answer(ctx: JobContext) -> None:
     station = StationClient()
     persona = {"id": "", "name": ""}
     try:
-        persona = await station.resolve_live_persona()
+        persona = await who_answers.resolve(station, cfg, roll=False)
     except Exception as e:                                    # noqa: BLE001
         log.warning("voicemail could not resolve the live persona: %s", e)
 

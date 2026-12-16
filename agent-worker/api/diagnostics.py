@@ -21,6 +21,7 @@ from livekit import api
 import llm_pace
 import secrets_store
 import settings as settings_store
+import who_answers
 from api.auth import _write_allowed
 from api.credentials import _credentials_travel_to
 from api.env import LIVEKIT_API_KEY, LIVEKIT_API_SECRET
@@ -433,9 +434,8 @@ async def _a_calls_worth_of_context(cfg: dict) -> tuple[str, list, str]:
     station = StationClient()
     try:
         snap = await station.snapshot()
-        override = str(cfg.get("persona_override") or "").strip()
-        roster = {p.get("id"): p for p in snap["personas"]}
-        persona = roster.get(override) or station.persona_from(snap["dj"], snap["personas"])
+        persona = (who_answers.pick(cfg, snap["personas"], roll=False)
+                   or station.persona_from(snap["dj"], snap["personas"]))
         # No snapshot= : this one was fetched WITHOUT with_skills, and handing
         # it over made assemble skip both the skills read and the narrowing its
         # own comment promises — so the measured prompt was missing the
@@ -802,9 +802,8 @@ async def handle_prompt_preview(request: web.Request) -> web.Response:
     station = StationClient()
     try:
         snap = await station.snapshot()
-        override = str(cfg.get("persona_override") or "").strip()
-        roster = {p.get("id"): p for p in snap["personas"]}
-        persona = roster.get(override) or station.persona_from(snap["dj"], snap["personas"])
+        persona = (who_answers.pick(cfg, snap["personas"], roll=False)
+                   or station.persona_from(snap["dj"], snap["personas"]))
         # The snapshot above is for resolving the PERSONA only. It is fetched
         # without with_skills, and passing it on made assemble use it as-is —
         # so the operator's preview never carried "Segments you can run on air"

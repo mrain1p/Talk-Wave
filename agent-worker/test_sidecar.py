@@ -783,3 +783,7 @@ from tests.test_widget_recovery import (  # noqa: F401
     TestAStorageWriteThatFailsLaterIsDropped,
     TestACallAbandonedAtTheMicPromptStaysAbandoned,
 )
+from tests.test_who_answers import (  # noqa: F401
+    TestWhoAnswersIsOneAnswerForEveryDoor,
+    TestNoDoorAsksTheStationForItself,
+)

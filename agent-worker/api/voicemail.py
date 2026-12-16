@@ -13,6 +13,7 @@ import logging
 from aiohttp import web
 
 import settings as settings_store
+import who_answers
 from api.auth import _write_allowed
 from api.wire import _cors, json_body, refused
 from station import StationClient
@@ -549,7 +550,7 @@ async def handle_vm_greeting(request: web.Request) -> web.StreamResponse:
     station = StationClient(base_url=cfg.get("station_base_url"))
     persona, dj = {}, {}
     try:
-        persona = await station.resolve_live_persona()
+        persona = await who_answers.resolve(station, cfg, roll=False)
         dj = await station.live_dj()
     except Exception as e:                                    # noqa: BLE001
         log.info("vm greeting could not resolve the live persona: %s", e)

@@ -22,7 +22,6 @@ from __future__ import annotations
 
 import logging
 import os
-import random
 import time
 
 from livekit.agents import AgentSession, JobContext, mcp
@@ -36,6 +35,7 @@ import llm_pace
 import settings as settings_store
 import speech_filter
 import station_prefetch
+import who_answers
 from log_setup import describe
 import station_config as station_config_mod
 from station import StationClient
@@ -487,18 +487,8 @@ class CallSession:
 
     def _resolve_persona(self, snap: dict) -> dict:
         """One button, whoever is live answers — unless settings say otherwise."""
-        override = str(self.cfg.get("persona_override") or "").strip()
-        roster = {p.get("id"): p for p in snap["personas"] if p.get("id")}
-
-        if override == settings_store.RANDOM_PERSONA and roster:
-            persona = roster[random.choice(list(roster))]
-            log.info("persona rolled for this call: %s (%s)",
-                     persona.get("name"), persona.get("id"))
-            return persona
-        if override and override in roster:
-            log.info("persona pinned by settings: %s", override)
-            return roster[override]
-        return self.station.persona_from(snap["dj"], snap["personas"])
+        return (who_answers.pick(self.cfg, snap["personas"])
+                or self.station.persona_from(snap["dj"], snap["personas"]))
 
     def _station_server(self) -> mcp.MCPServerHTTP:
         """The station's MCP endpoint for this call. Built (and connected —

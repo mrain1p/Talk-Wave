@@ -34,6 +34,7 @@ import types
 import uuid
 
 import settings as settings_store
+import who_answers
 from chat import openers
 from call import background
 from call.asks import Asks
@@ -278,7 +279,7 @@ class ChatSession:
         """
         held = self.persona or {}
         if not (held.get("id") or held.get("name")):
-            self.persona = await station.resolve_live_persona()
+            self.persona = await who_answers.resolve(station, settings_store.load())
         persona = self.persona or {}
         self.persona_name = persona.get("name") or self.persona_name
         self.persona_id = persona.get("id") or self.persona_id
@@ -659,8 +660,7 @@ class ChatSession:
             # the idle nudge's veto lifts.
             self.owes_action = False
             return str(out), False
-        except asyncio.CancelledError:
-            # The reply timeout fired mid-tool. See api/chat._run_turn.
+        except asyncio.CancelledError:      # the reply timeout: api/chat._run_turn
             self.cut_off = call.name
             self._note_tool(call.name, CUT_OFF, args=kwargs, failed=True)
             raise

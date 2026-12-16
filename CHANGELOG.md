@@ -13,6 +13,7 @@ A hardening pass: things that could lose your settings or leave you guessing.
 - **The player comes back after the station restarts.** It used to show "playing" over silence until you pressed stop and play.
 - **Signing in again no longer costs your unsaved changes.** A Save refused because the browser was signed out now opens the sign-in box and keeps what you typed.
 - **A call that fails before the DJ picks up now shows in the call list,** with the reason. With no AI provider set, callers heard ringing and the list stayed empty.
+- **"Who answers" now means every door.** A pinned DJ used to answer phone calls only, while the card, the text line and voicemail showed whoever was on air. Pin one and all four follow. "Roll a different one" rolls per call and per text chat; the card and voicemail stay with the live DJ.
 - **A soundbite cannot air twice from a double tap on Send.**
 - **A slow station no longer makes the text line send a request twice.** When a reply times out mid-action the caller is told it may still have gone through.
 - **`main` cannot ship code without a version any more.** The build checks for a version bump and its changelog heading, so the panel's "update available" flag always has something to compare.
