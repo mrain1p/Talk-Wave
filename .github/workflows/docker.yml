@@ -146,6 +146,13 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # The hosted runner ships logged in to Docker Hub as its own account, and on 2026-12-16
+      # Docker Hub rejected that login for hours: every pull, even of the public BuildKit
+      # image, failed "incorrect username or password" while both status pages read green.
+      # Nothing here needs Docker Hub credentials (the image goes to ghcr.io), so pull as
+      # anonymous and let somebody else's broken login stop being our build's problem.
+      - name: Pull public images anonymously
+        run: docker logout
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
       - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:

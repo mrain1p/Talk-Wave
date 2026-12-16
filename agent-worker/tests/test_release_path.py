@@ -295,3 +295,13 @@ class TestTheInstallerFetchesARelease(unittest.TestCase):
         lookup = self.sh[self.sh.index('if [ -z "$REF" ]; then\n  echo'):]
         self.assertLess(lookup.index("exit 1"), lookup.index('RAW='),
                         "with no release found it must stop, not fetch from an empty ref")
+
+
+class TestTheBuildDoesNotLeanOnTheRunnersDockerHubLogin(unittest.TestCase):
+    """2026-12-16: the hosted runner's own Docker Hub login was rejected for hours, and every
+    image build died pulling public BuildKit before reading a line of ours."""
+
+    def test_the_build_job_logs_out_before_setting_up_buildx(self):
+        wf = (REPO / ".github" / "workflows" / "docker.yml").read_text(encoding="utf-8")
+        job = wf.split("  build-and-push:", 1)[1]
+        self.assertLess(job.index("run: docker logout"), job.index("docker/setup-buildx-action@"))
