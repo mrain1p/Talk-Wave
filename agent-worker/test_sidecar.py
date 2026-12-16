@@ -788,6 +788,7 @@ from tests.test_widget_recovery import (  # noqa: F401
     TestAStorageWriteThatFailsLaterIsDropped,
     TestACallAbandonedAtTheMicPromptStaysAbandoned,
     TestAnEarlyDjIsNotPaintedOverWithWaiting,
+    TestOlderFixesStayFixed,
 )
 from tests.test_who_answers import (  # noqa: F401
     TestWhoAnswersIsOneAnswerForEveryDoor,
@@ -807,4 +808,7 @@ from tests.test_security_review import (  # noqa: F401
     TestSmallerPromisesKept,
     TestTheBrowserKeepsASessionNotThePassword,
     TestTheCardOnlyOffersWhatTheCallerMayDo,
+)
+from tests.test_generated_files import (  # noqa: F401
+    TestTheSoundLibraryMatchesWhatMakesIt,
 )
