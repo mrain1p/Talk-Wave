@@ -1,0 +1,223 @@
+"""How a build reaches an operator, pinned as it works today.
+
+The workflow, the tag scheme and the version rule were all held by habit and one local hook
+until 2026-12-16. Nothing here judges whether the release path is the right one: it fails
+when somebody changes it without meaning to, which is how `:latest` came to carry three
+different images all called 1.0.13.
+
+Stdlib only, and no YAML parser: the workflow is read as text, the same way the suite reads
+the widget's JavaScript.
+"""
+
+from __future__ import annotations
+
+import importlib.util
+import json
+import re
+import unittest
+
+from tests.support import REPO
+
+WORKFLOW = REPO / ".github" / "workflows" / "docker.yml"
+CHECK = REPO / "tools" / "release_check.py"
+
+
+def _release_check():
+    spec = importlib.util.spec_from_file_location("release_check_under_test", CHECK)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def _job(workflow: str, name: str) -> str:
+    """One job's text: from its two-space key to the next one."""
+    m = re.search(rf"^  {re.escape(name)}:\n(.*?)(?=^  [a-z][a-z-]*:\n|\Z)", workflow,
+                  re.M | re.S)
+    return m.group(1) if m else ""
+
+
+@unittest.skipUnless(CHECK.is_file(), "tools/ is not in this checkout (not copied into the image)")
+class TestAMergeToMainMustCarryAVersion(unittest.TestCase):
+    """PRs #159, #160 and #161 (2026-12-15) each changed shipped files and moved `:latest`
+    while still calling themselves 1.0.13. The commit hook that would have refused them fires
+    on a local `git commit` on main; a pull request merged on GitHub never meets it. The
+    panel's update flag and the container-skew check both compare version strings, so three
+    different images were indistinguishable to both."""
+
+    LOG = "# Changelog\n\n## 1.0.14\n\nnotes\n\n## 1.0.13\n\nolder\n"
+
+    def setUp(self):
+        self.tool = _release_check()
+
+    def test_shipped_code_with_no_bump_is_refused(self):
+        why = self.tool.verdict(["web-widget/style.css"], "1.0.13", "1.0.13", self.LOG)
+        self.assertTrue(why)
+        self.assertIn("did not go up", why[0])
+
+    def test_a_bump_with_its_heading_passes(self):
+        self.assertEqual(
+            [], self.tool.verdict(["agent-worker/version.py", "web-widget/call.js"],
+                                  "1.0.13", "1.0.14", self.LOG))
+
+    def test_a_change_that_ships_nothing_needs_no_version(self):
+        # Docs, the workflow, the tools: none of it is in the image's behaviour, and making
+        # a README fix wait for a release would teach people to route around the gate.
+        self.assertEqual(
+            [], self.tool.verdict(["README.md", "docs/settings.md", "tools/x.py",
+                                   ".github/workflows/docker.yml"],
+                                  "1.0.13", "1.0.13", self.LOG))
+
+    def test_the_version_only_ever_goes_up(self):
+        why = self.tool.verdict(["agent-worker/main.py"], "1.0.13", "1.0.12", self.LOG)
+        self.assertTrue(why)
+
+    def test_ten_is_newer_than_nine(self):
+        # The one comparison a string compare gets wrong, and the reason panel.js's `newer`
+        # is numeric too. The gate and the flag must agree on what "went up" means.
+        self.assertTrue(self.tool.newer("1.0.10", "1.0.9"))
+        self.assertFalse(self.tool.newer("1.0.9", "1.0.10"))
+        self.assertFalse(self.tool.newer("1.0.9", "1.0.9"))
+        self.assertTrue(self.tool.newer("1.1", "1.0.99"))
+        self.assertFalse(self.tool.newer("1.0", "1.0.0"))
+
+    def test_a_bump_with_no_changelog_heading_is_refused(self):
+        why = self.tool.verdict(["agent-worker/main.py"], "1.0.14", "1.0.15", self.LOG)
+        self.assertEqual(1, len(why))
+        self.assertIn("## 1.0.15", why[0])
+
+    def test_an_unreleased_heading_is_not_a_release(self):
+        log = self.LOG.replace("## 1.0.14", "## Unreleased\n\nwork\n\n## 1.0.14")
+        why = self.tool.verdict(["agent-worker/main.py"], "1.0.13", "1.0.14", log)
+        self.assertEqual(1, len(why))
+        self.assertIn("Unreleased", why[0])
+
+    def test_a_tag_names_the_version_its_commit_carries(self):
+        # A tag has landed on the wrong commit twice (CLAUDE.md, the `git commit -F` rule).
+        self.assertEqual([], self.tool.tag_verdict("v1.0.15", "1.0.15"))
+        self.assertTrue(self.tool.tag_verdict("v1.0.14", "1.0.15"))
+
+    def test_this_checkout_would_pass_its_own_rule(self):
+        # The version in version.py has a heading in the changelog right now. Unreleased is
+        # allowed here: this runs on dev, where work in flight sits under it.
+        version = self.tool.version_in(
+            (REPO / "agent-worker" / "version.py").read_text(encoding="utf-8"))
+        self.assertTrue(version, "version.py has no APP_VERSION the check can read")
+        log = (REPO / "CHANGELOG.md").read_text(encoding="utf-8")
+        self.assertRegex(log, r"(?m)^## v?" + re.escape(version) + r"\s*$")
+
+    def test_the_hook_and_the_gate_agree_on_what_shipped_code_is(self):
+        # Two spellings of one rule, in two languages: the hook is a shell one-liner in a
+        # JSON file and cannot import this. Held equal here so they cannot drift.
+        settings = REPO / ".claude" / "settings.json"
+        if not settings.is_file():
+            self.skipTest(".claude/ not in this checkout")
+        commands = [
+            hook.get("command", "")
+            for entry in json.loads(settings.read_text(encoding="utf-8"))
+            .get("hooks", {}).get("PreToolUse", [])
+            for hook in entry.get("hooks", [])
+        ]
+        self.assertTrue(
+            any(self.tool.SHIPPED in c and "version" in c for c in commands),
+            f"no commit hook checks {self.tool.SHIPPED!r} against version.py any more")
+
+
+@unittest.skipUnless(WORKFLOW.is_file(), ".github/ is not in this checkout (not copied into the image)")
+class TestTheWorkflowStillGatesTheImage(unittest.TestCase):
+    """The workflow is the only thing between a push and every operator's next
+    `docker compose pull`, and nothing read it. Each test here is one promise CLAUDE.md or
+    the workflow's own comments already make, held to."""
+
+    def setUp(self):
+        self.text = WORKFLOW.read_text(encoding="utf-8")
+        self.build = _job(self.text, "build-and-push")
+        self.test = _job(self.text, "test")
+        self.widget = _job(self.text, "widget")
+
+    def test_the_three_jobs_are_still_there(self):
+        for name, body in (("test", self.test), ("widget", self.widget),
+                           ("build-and-push", self.build)):
+            self.assertTrue(body.strip(), f"the {name} job is gone or renamed")
+
+    def test_no_image_builds_before_the_suite_and_the_widget_check(self):
+        self.assertRegex(self.build, r"needs:\s*\[\s*test\s*,\s*widget\s*\]")
+
+    def test_a_pull_request_publishes_nothing(self):
+        self.assertIn("if: github.event_name != 'pull_request'", self.build)
+
+    def test_the_branches_that_build_are_main_and_dev(self):
+        m = re.search(r"^  push:\n    branches:\s*\[([^\]]*)\]\n    tags:\s*\[([^\]]*)\]",
+                      self.text, re.M)
+        self.assertTrue(m, "the push trigger changed shape")
+        # `beta` was folded into main and deleted at 0.98.60 and `:beta` is frozen. Left in
+        # this list, a push to any branch of that name would have moved it again.
+        self.assertEqual(["main", "dev"], [b.strip() for b in m.group(1).split(",")])
+        self.assertEqual(['"v*"'], [t.strip() for t in m.group(2).split(",")])
+
+    def test_a_pull_request_to_main_runs_the_gates(self):
+        self.assertRegex(self.text, r"(?m)^  pull_request:\n    branches:\s*\[main\]")
+
+    def test_it_can_still_be_run_by_hand(self):
+        # The way back after the Actions outage that left ghcr eleven versions behind.
+        self.assertRegex(self.text, r"(?m)^  workflow_dispatch:")
+
+    def test_latest_moves_only_from_the_default_branch(self):
+        self.assertIn("type=raw,value=latest,enable={{is_default_branch}}", self.build)
+        # :dev and :main come from the branch name, the version tag from a v* tag.
+        self.assertIn("type=ref,event=branch", self.build)
+        self.assertIn("type=semver,pattern={{version}}", self.build)
+
+    def test_ci_installs_what_the_image_installs(self):
+        for name, body in (("test", self.test), ("widget", self.widget)):
+            self.assertIn(
+                "-r agent-worker/requirements.txt -c agent-worker/constraints.txt", body,
+                f"the {name} job no longer installs under the image's constraints")
+
+    def test_the_gates_are_the_ones_the_commit_hook_runs(self):
+        self.assertRegex(self.test, r"pip install ruff==\d+\.\d+\.\d+")
+        self.assertIn("ruff check agent-worker tools", self.test)
+        self.assertIn("python run_tests.py", self.test)
+        self.assertIn("python tools/widget_check.py", self.widget)
+
+    def test_a_merge_to_main_meets_the_release_check(self):
+        self.assertIn("tools/release_check.py --base", self.test)
+        self.assertIn(
+            "if: github.event_name == 'pull_request' || github.ref == 'refs/heads/main'",
+            self.test)
+        # It reads main as it was, which a one-commit checkout does not have.
+        self.assertIn("fetch-depth: 0", self.test)
+        # And before the install, so a missing bump costs a second, not the suite.
+        self.assertLess(self.test.index("tools/release_check.py"),
+                        self.test.index("pip install"))
+
+    def test_a_tag_push_meets_the_tag_check(self):
+        self.assertIn('tools/release_check.py --tag "${{ github.ref_name }}"', self.test)
+
+    def test_two_pushes_cannot_finish_out_of_order(self):
+        m = re.search(r"^concurrency:\n  group:\s*(\S+.*)\n  cancel-in-progress:\s*(\w+)",
+                      self.text, re.M)
+        self.assertTrue(m, "no top-level concurrency group: two merges to main minutes "
+                           "apart can leave :latest on the older commit")
+        self.assertIn("github.ref", m.group(1))
+        # Queued, not cancelled: a cancelled run is an image that silently never built.
+        self.assertEqual("false", m.group(2))
+
+    def test_the_image_name_follows_the_repository_owner(self):
+        # GHCR does not redirect an old package path after an account rename; that bit once.
+        self.assertIn("ghcr.io/${{ github.repository_owner }}/talk-wave", self.build)
+
+
+class TestTheShippedComposeRunsOneImageTwice(unittest.TestCase):
+    """Both containers name the same image and tag. Two different tags in the template is
+    the version skew the panel warns about, shipped as the default."""
+
+    def test_both_services_name_the_same_image(self):
+        compose = (REPO / "docker-compose.yaml")
+        if not compose.is_file():
+            self.skipTest("docker-compose.yaml is not in this checkout")
+        images = re.findall(r"^\s+image:\s*(ghcr\.io/\S+talk-wave\S*)", compose.read_text(
+            encoding="utf-8"), re.M)
+        self.assertEqual(2, len(images), images)
+        self.assertEqual(1, len(set(images)), images)
+        self.assertTrue(images[0].endswith(":latest"),
+                        "the template an operator copies no longer runs :latest")

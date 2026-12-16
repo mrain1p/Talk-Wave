@@ -56,7 +56,11 @@ went to 97 and not to 9.
 4. **Push to `dev`.** CI builds `:dev`; check what tag the NAS compose names before
    telling the operator to pull.
 5. **When it is good, PR `dev` → `main`.** The suite also runs on those PRs; PRs build no
-   image. Merge, and `:latest` moves. Fast-forward `dev` after the merge so
+   image. So does `tools/release_check.py`: a PR that changes `agent-worker/` or
+   `web-widget/` without a higher `APP_VERSION` and its `CHANGELOG.md` heading (or with
+   `## Unreleased` still standing) goes red before anything installs. Run it yourself
+   first with no arguments: it compares this checkout against `origin/main`. Merge, and
+   `:latest` moves. Fast-forward `dev` after the merge so
    "are these in sync?" stays answerable at a glance.
 6. **Tag and publish the GitHub Release** — merging alone leaves the Releases page stale,
    which sat on v0.9.45 for 85 versions before anyone noticed. The notes are the version's

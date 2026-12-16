@@ -753,3 +753,8 @@ from tests.test_slow_and_parallel import (  # noqa: F401
     TestLyricsAnswerForTheRecordTheyAreFor,
     TestATextMessageReadsTheStationsConfigOnce,
 )
+from tests.test_release_path import (  # noqa: F401
+    TestAMergeToMainMustCarryAVersion,
+    TestTheWorkflowStillGatesTheImage,
+    TestTheShippedComposeRunsOneImageTwice,
+)

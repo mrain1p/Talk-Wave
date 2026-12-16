@@ -116,6 +116,7 @@ tests/test_tee.py                the two taps, and the running order they hand t
 tests/test_voice.py              TTS and STT backends
 tests/test_docs.py               whether README.md and docs/ still describe the code
 tests/test_house_rules.py        tests about this repo: structure, skills, the commit gate
+tests/test_release_path.py       how a build reaches an operator: the workflow, the version rule
 ```
 
 The directory listing is the map. It cannot go stale the way a written index would.

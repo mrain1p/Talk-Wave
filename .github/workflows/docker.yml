@@ -4,7 +4,6 @@
 # bit us once; GHCR does not redirect old package paths).
 #
 #   ghcr.io/<owner>/talk-wave:latest   <- every push to main
-#   ghcr.io/<owner>/talk-wave:beta     <- every push to a `beta` branch
 #   ghcr.io/<owner>/talk-wave:dev      <- every push to the `dev` branch
 #   ghcr.io/<owner>/talk-wave:1.2.3    <- tags like v1.2.3
 #
@@ -21,7 +20,7 @@ name: docker
 
 on:
   push:
-    branches: [main, beta, dev]
+    branches: [main, dev]
     tags: ["v*"]
   # A dev -> main pull request runs the suite before you can merge it.
   # It builds nothing: PRs publish no image.
@@ -40,6 +39,17 @@ permissions:
   contents: read
   packages: write
 
+# One run per branch at a time, in the order they were pushed. Two merges to
+# main a few minutes apart used to race: nothing stopped the older commit's
+# build finishing second and leaving `:latest` on the older image, with a green
+# tick on both runs. Queued, never cancelled: a cancelled run is the "no image
+# and nothing red to explain why" shape the workflow_dispatch note above is
+# about. GitHub keeps only the NEWEST waiting run in a group, which is the one
+# that should win.
+concurrency:
+  group: docker-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
   # Nothing reaches :latest without the suite passing. Two broken images
   # shipped in one afternoon — an unresolvable adapter path and a shadowed
@@ -49,6 +59,25 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+        with:
+          # The release check below compares against what main WAS, so it
+          # needs more than the one commit a default checkout brings.
+          fetch-depth: 0
+      # A merge to main is a release: shipped code carries a version bump and
+      # a CHANGELOG heading. The local commit hook says the same thing, but a
+      # pull request merged on GitHub never meets it. PRs #159-#161
+      # (2026-12-15) each moved :latest while still calling themselves 1.0.13.
+      # First, and before anything installs: it is stdlib and git only, and it
+      # fails in a second. On a pull request HEAD is the merge commit, so its
+      # first parent is main as it stands; on a push it is what main was.
+      - name: Release check (main only ships a version)
+        if: github.event_name == 'pull_request' || github.ref == 'refs/heads/main'
+        run: python3 tools/release_check.py --base "${{ github.event_name == 'pull_request' && 'HEAD^1' || github.event.before }}"
+      # A tag names the version its commit calls itself. A tag has landed on
+      # the wrong commit twice here.
+      - name: Release check (the tag names version.py)
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: python3 tools/release_check.py --tag "${{ github.ref_name }}"
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"

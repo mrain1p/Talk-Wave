@@ -32,6 +32,8 @@ These three all place genuine calls, and they differ in what they bring with the
 
 **[`panel_dev_server.py`](panel_dev_server.py)** — the widget and panel against a fake backend, for driving them in a browser without a stack. Dev only, and it lives here so the Dockerfile cannot ship it.
 
+**[`release_check.py`](release_check.py)** — whether what is about to reach `main` is a release: shipped code carries a higher `APP_VERSION` and a `CHANGELOG.md` heading, and a tag names the version its commit calls itself. CI runs it on every pull request and push to `main` and on every `v*` tag, before anything installs; run it bare before opening the PR and it compares this checkout against `origin/main`. Read-only, stdlib and git.
+
 **[`make_library_sounds.py`](make_library_sounds.py)** — run once, commit the WAVs. Synthesizes the bundled sound packs from pure maths, which is a licensing decision before it is an aesthetic one.
 
 ## `upstream_drift.py`
