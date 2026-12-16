@@ -427,3 +427,42 @@ class TestTheBrowserKeepsASessionNotThePassword(_TempStores):
         # And a browser still holding one from before trades it in and lets it go.
         self.assertIn("if (legacy && !localStorage.getItem(SESSION_KEY)) "
                       "await signIn(legacy).catch(() => {});", js)
+
+
+class TestTheCardOnlyOffersWhatTheCallerMayDo(_TempStores):
+    """The heart and the request box obeyed their permissions when pressed (2026-12-16), but
+    still showed to a caller below that tier: a button whose every press is refused."""
+
+    def test_the_heart_read_says_off_to_a_caller_who_may_not_like(self):
+        import json
+
+        from api import player
+
+        req = _FakeRequest()
+        with mock.patch.object(player, "_door", return_value=None), \
+                mock.patch("api.auth.caller_tier", return_value="open"), \
+                mock.patch.object(player.settings_store, "load",
+                                  return_value={"allow_favorite": "admin"}), \
+                mock.patch.object(player, "_relay") as relay:
+            resp = asyncio.run(player.handle_player_like_status(req))
+        self.assertEqual(json.loads(resp.body), {"enabled": False})
+        relay.assert_not_called()
+
+    def test_a_caller_who_may_like_still_gets_the_stations_answer(self):
+        from api import player
+
+        async def _ok(*a, **k):
+            return "relayed"
+
+        with mock.patch.object(player, "_door", return_value=None), \
+                mock.patch("api.auth.caller_tier", return_value="admin"), \
+                mock.patch.object(player.settings_store, "load",
+                                  return_value={"allow_favorite": "admin"}), \
+                mock.patch.object(player, "_relay", side_effect=_ok):
+            self.assertEqual(asyncio.run(player.handle_player_like_status(_FakeRequest())),
+                             "relayed")
+
+    def test_the_request_row_hides_only_on_an_explicit_no(self):
+        js = (REPO / "web-widget" / "call.js").read_text(encoding="utf-8")
+        paint = js.split("function paintOperatorSide() {", 1)[1].split("\n  }\n", 1)[0]
+        self.assertIn("req.hidden = a.request === false && !a.command;", paint)

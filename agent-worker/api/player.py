@@ -111,6 +111,13 @@ async def handle_player_like_status(request: web.Request) -> web.Response:
     refuse = _door(request, ("swipe_player", "show_track_like"))
     if refuse:
         return refuse
+    # The card paints the heart from this read and hides it on enabled: false. Once the
+    # press obeyed allow_favorite (2026-12-16), a caller below that tier still saw a heart
+    # whose every press was refused: the read has to answer to the same row as the press.
+    from api.auth import caller_tier
+
+    if not _abilities(settings_store.load(), caller_tier(request)).get("like"):
+        return _cors(request, web.json_response({"enabled": False}))
     return await _relay(request, "GET", "/like")
 
 

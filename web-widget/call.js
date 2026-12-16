@@ -8997,6 +8997,11 @@
     if (skip) skip.hidden = !a.skip;
     const op = $('plOpBtn');
     if (op) op.hidden = !a.command;
+    // The request row answers to allow_requests, as the send does. Only an explicit false
+    // hides it: a failed read must not take the box away from everyone. The operator's
+    // command face shares the input, so a key that clears commands keeps the row.
+    const req = document.querySelector('.plreq');
+    if (req) req.hidden = a.request === false && !a.command;
     if (!a.command && plOpMode) setOpMode(false);
     // The remembered face comes back the moment the key still clears it.
     let kept = '';

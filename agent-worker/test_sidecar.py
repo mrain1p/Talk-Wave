@@ -804,4 +804,5 @@ from tests.test_security_review import (  # noqa: F401
     TestBeforeAPasswordExistsAnotherSitesRequestIsRefused,
     TestSmallerPromisesKept,
     TestTheBrowserKeepsASessionNotThePassword,
+    TestTheCardOnlyOffersWhatTheCallerMayDo,
 )

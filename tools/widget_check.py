@@ -1298,6 +1298,51 @@ def check_hidden_controls(browser, rep: Report, base: str) -> None:
     ctx.close()
 
 
+def check_refused_controls(browser, rep: Report, base: str) -> None:
+    """A caller the permissions refuse is not offered the heart or the request box.
+
+    The presses obeyed allow_favorite and allow_requests from the 2026-12-16 security review,
+    but both still painted for a caller below that tier, so every press was a refusal. The
+    stub answers as admin, so the server's no is played in here, and so is its yes: the row
+    must come back for a caller who may request, or hiding it would pass by hiding it always.
+    """
+    import json as _json
+
+    def seen(abilities: dict, like: dict) -> dict:
+        # sw.js fetches on the page's behalf, and a service worker's requests never reach
+        # page.route: with it running, the stub's admin answer won and this row measured
+        # nothing (found the first time it ran).
+        ctx = browser.new_context(viewport={"width": 1100, "height": 800},
+                                  reduced_motion="reduce", service_workers="block")
+        page = ctx.new_page()
+        page.route("**/player/abilities", lambda r: r.fulfill(
+            status=200, content_type="application/json", body=_json.dumps(abilities)))
+        page.route("**/player/like", lambda r: r.fulfill(
+            status=200, content_type="application/json", body=_json.dumps(like))
+            if r.request.method == "GET" else r.continue_())
+        try:
+            page.goto(f"{base}/", wait_until="networkidle")
+            page.wait_for_timeout(400)
+            page.click("#facePlayer")
+            page.wait_for_timeout(600)
+            return page.evaluate("""() => {
+                const box = (el) => el ? el.getBoundingClientRect().height > 0 : null;
+                return { req: box(document.querySelector('.plreq')),
+                         heart: box(document.getElementById('plHeartBtn')) };
+            }""")
+        finally:
+            ctx.close()
+
+    no = seen({"tier": "open", "like": False, "request": False, "command": False},
+              {"enabled": False})
+    yes = seen({"tier": "admin", "like": True, "request": True, "command": False},
+               {"enabled": True, "liked": False, "count": 0})
+    rep.add("ok" if no == {"req": False, "heart": False} else "FAIL",
+            "player: a refused caller sees no heart and no request box", str(no))
+    rep.add("ok" if yes["req"] and yes["heart"] else "FAIL",
+            "player: a caller who may like and request sees both", str(yes))
+
+
 def check_guide_gestures(browser, rep: Report, base: str) -> None:
     """The guide's two reader-owned states, on a phone.
 
@@ -1505,6 +1550,7 @@ def main() -> None:
                 check_faces(browser, rep, base)
                 check_controls(browser, rep, base)
                 check_hidden_controls(browser, rep, base)
+                check_refused_controls(browser, rep, base)
                 check_guide_gestures(browser, rep, base)
                 check_idle_line(browser, rep, base)
                 check_panel(browser, rep, base)
