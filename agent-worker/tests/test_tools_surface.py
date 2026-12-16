@@ -108,6 +108,7 @@ class TestExposedSurface(unittest.TestCase):
         "POST /hooks/station": "public",
         "POST /auth/guest": "public",          # verifying a code needs no code
         "POST /auth/password": "admin",
+        "POST /auth/session": "admin",         # signing in: the password in the body is the gate
         # Takes an arbitrary settings patch and says what it resolves to.
         # Writes nothing — but it answers questions about the stored config
         # to whoever asks, which is the operator's business alone.

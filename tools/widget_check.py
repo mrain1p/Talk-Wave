@@ -1207,6 +1207,11 @@ def check_save_while_signed_out(browser, rep: Report, base: str) -> None:
             " document.getElementById('loginBtn').click(); }")
         page.wait_for_timeout(1500)
         back = page.evaluate(state)
+        # What the browser is left holding after a sign-in: a session, and nowhere the
+        # password that was typed (it used to be stored whole, under callinAdminKey).
+        kept = page.evaluate(
+            "() => ({ session: localStorage.getItem('callinAdminSession') || '',"
+            " everything: JSON.stringify(Object.assign({}, localStorage, sessionStorage)) })")
     finally:
         ctx.close()
 
@@ -1218,6 +1223,10 @@ def check_save_while_signed_out(browser, rep: Report, base: str) -> None:
     row(not back["gate"] and back["value"] == "widget-check greeting" and not errors,
         "panel: signing back in keeps the unsaved edit",
         f"{back}, errors {errors[:1]}")
+    row(kept["session"].startswith("tws1.") and "widget-check\"" not in kept["everything"]
+        and "callinAdminKey" not in kept["everything"],
+        "panel: after sign-in the browser holds a session, not the password",
+        kept["everything"][:200])
 
 
 def check_hidden_controls(browser, rep: Report, base: str) -> None:

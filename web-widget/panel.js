@@ -214,12 +214,36 @@
   });
 
 
-  // Every admin request carries the panel password (kept in localStorage so
-  // the login persists across visits, until Sign out) as the X-Admin-Key
-  // header. Public endpoints — /live, call tokens, /call-ended, /health —
-  // never use this.
+  // Every admin request carries this browser's SESSION as the X-Admin-Key
+  // header: a token the server issued at sign-in, good for thirty days and
+  // dead the moment the password changes. It used to be the password itself,
+  // kept in localStorage for good, where anyone at this computer (and any
+  // script that ever ran on this page) could read the real thing. Public
+  // endpoints — /live, call tokens, /call-ended, /health — never use this.
+  const SESSION_KEY = 'callinAdminSession';
+  const LEGACY_PW_KEY = 'callinAdminKey';
+  const signedOut = () => {
+    localStorage.removeItem(SESSION_KEY);
+    localStorage.removeItem(LEGACY_PW_KEY);
+  };
+  // The one place the password travels: once, to be exchanged. Throws the
+  // server's own sentence (a wrong password, a lockout) for the gate to show.
+  async function signIn(pw) {
+    const r = await fetch('/auth/session', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ password: pw }),
+    });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok || !d.token) {
+      const err = new Error(d.error || 'wrong password');
+      err.auth = true; err.body = d;
+      throw err;
+    }
+    localStorage.setItem(SESSION_KEY, d.token);
+    localStorage.removeItem(LEGACY_PW_KEY);
+  }
   function afetch(url, opts) {
-    const key = localStorage.getItem('callinAdminKey');
+    const key = localStorage.getItem(SESSION_KEY);
     if (key) {
       opts = Object.assign({}, opts);
       opts.headers = Object.assign({}, opts.headers, { 'X-Admin-Key': key });
@@ -3166,7 +3190,7 @@
     // so on a kiosk call.js started the timer at the first visit to the call
     // page instead of when the operator stored it — and clearing it by hand
     // left the stale stamp standing.
-    localStorage.removeItem('callinAdminKey');
+    signedOut();
     rememberCallKey('');
     location.reload();
   }
@@ -3917,7 +3941,10 @@
         showResult(out, false, d.error || 'failed');
         return;
       }
-      localStorage.setItem('callinAdminKey', newPw);
+      // Every session issued under the old password stopped working when it
+      // changed, this browser's included. The new one buys a fresh session;
+      // if that fails the gate asks on the next request, which is honest.
+      await signIn(newPw).catch(signedOut);
       authConfigured = true;
       $('sec_current_pw').value = ''; $('sec_new_pw').value = '';
       $('sec_new_pw').hidden = true;
@@ -4290,18 +4317,11 @@
   async function tryUnlock() {
     const pw = $('loginPw').value;
     if (!pw) return;
-    localStorage.setItem('callinAdminKey', pw);
     $('loginMsg').textContent = 'Checking…';
     try {
-      // Single probe first: loadSettings fires two requests in parallel, and
-      // a wrong password would count twice against the five-try lockout.
-      const probe = await afetch('/settings');
-      if (probe.status === 401) {
-        const body = await probe.json().catch(() => ({}));
-        const err = new Error(body.error || 'wrong password');
-        err.auth = true; err.body = body;
-        throw err;
-      }
+      // One request decides it, so a wrong password counts once against the
+      // five-try lockout. Everything after this rides the session.
+      await signIn(pw);
       // Signing back in after a save was refused must not cost the edits
       // that save was carrying. loadSettings' paint is authoritative on
       // purpose (it is what a fresh load is), so what the operator typed is
@@ -4319,7 +4339,7 @@
       $('loginMsg').textContent = '';
       afterSignIn();
     } catch (e) {
-      localStorage.removeItem('callinAdminKey');
+      signedOut();
       $('loginMsg').textContent = (e && e.body && e.body.error) || 'wrong password';
     }
   }
@@ -6887,11 +6907,15 @@
     // it. Everything keyed now waits behind this probe: on 401 nothing else
     // is sent, and on success afterSignIn() releases the rest.
     try {
+      // A browser that signed in before sessions existed still holds the
+      // password. Trade it for a session once, and stop holding it either way.
+      const legacy = localStorage.getItem(LEGACY_PW_KEY);
+      if (legacy && !localStorage.getItem(SESSION_KEY)) await signIn(legacy).catch(() => {});
+      localStorage.removeItem(LEGACY_PW_KEY);
       const probe = await afetch('/settings');
       if (probe.status === 401) {
-        // A stored key that no longer works is worse than none — it spends
-        // one of the five on every reload. Forget it and ask.
-        localStorage.removeItem('callinAdminKey');
+        // A session that no longer works is worse than none: forget it and ask.
+        signedOut();
         showLoginGate(await probe.json().catch(() => ({})));
         $('saveMsg').textContent = '';
         return;

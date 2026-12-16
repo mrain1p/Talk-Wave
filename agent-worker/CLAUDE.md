@@ -12,6 +12,8 @@ api/               the HTTP surface, one module per job
   env.py           what the environment said (LiveKit creds, port)
   wire.py          the HTTP edge — CORS, and who we believe a request is from
   auth.py          the two gates: ADMIN (panel) and GUEST (the phone)
+  sessions.py      signing in to the panel: a password in, a session out
+  tier_pace.py     how fast a stranger may ask the public card which tier a key earns
   tokens.py        /token, /call-ended, and the ceilings on minting
   live.py          the call card's payload; live_cache.py is what stales it
   booth.py         which record the DJ's booth note is about

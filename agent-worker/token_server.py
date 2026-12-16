@@ -44,6 +44,7 @@ from api.station_views import handle_station_listeners, handle_station_untagged
 from api.hook_receiver import handle_hooks_recent, handle_station_hook
 from api.hooks import handle_hooks_test, keep_station_warm
 from api.auth import handle_guest_login, handle_set_password
+from api.sessions import handle_session
 from api.guide import handle_guide
 from api.art import handle_avatar, handle_cover
 from api.live import (
@@ -179,6 +180,8 @@ def build_app() -> web.Application:
     app.router.add_options("/settings/secrets", handle_options)
     app.router.add_post("/auth/password", handle_set_password)
     app.router.add_options("/auth/password", handle_options)
+    app.router.add_post("/auth/session", handle_session)
+    app.router.add_options("/auth/session", handle_options)
     app.router.add_post("/auth/guest", handle_guest_login)
     app.router.add_options("/auth/guest", handle_options)
     app.router.add_get("/settings/options", handle_settings_options)

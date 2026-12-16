@@ -158,7 +158,7 @@ class TestGuessingAtThePublicReadCoolsDown(unittest.TestCase):
     a minute it was good for 8,600 guesses a day per address."""
 
     def setUp(self):
-        from api import auth
+        from api import tier_pace as auth
 
         self.auth = auth
         auth._tier_hashes.clear()
@@ -327,3 +327,103 @@ class TestSmallerPromisesKept(unittest.TestCase):
     def test_the_like_tools_note_matches_its_default(self):
         self.assertEqual(settings_store.FIELDS["allow_favorite"][1], "open")
         self.assertNotIn("Off by default like every action", _src("call/tools/registry.py"))
+
+
+class TestTheBrowserKeepsASessionNotThePassword(_TempStores):
+    """The panel kept the operator's real password in localStorage, for good. It keeps a
+    session: thirty days, dead when the password changes, and never usable as a password."""
+
+    PW = "correct horse battery"
+
+    def setUp(self):
+        super().setUp()
+        import admin_auth
+
+        self.aa = admin_auth
+        admin_auth.set_password(self.PW)
+
+    def test_a_session_opens_the_panel_and_a_forgery_does_not(self):
+        from api import auth
+
+        token = self.aa.session_issue()
+        self.assertTrue(self.aa.is_session(token))
+        self.assertTrue(auth._key_valid(token))
+        self.assertFalse(auth._key_valid(token[:-1] + ("0" if token[-1] != "0" else "1")))
+        self.assertFalse(auth._key_valid("tws1.p.9999999999.aaaa.bbbb"))
+
+    def test_it_ends_after_thirty_days(self):
+        token = self.aa.session_issue()
+        self.assertEqual(self.aa.SESSION_TTL_SECS, 30 * 86400)
+        later = self.aa.time.time() + self.aa.SESSION_TTL_SECS + 5
+        with mock.patch.object(self.aa.time, "time", return_value=later):
+            self.assertFalse(self.aa.session_valid(token))
+
+    def test_changing_the_password_ends_every_session(self):
+        token = self.aa.session_issue()
+        self.aa.set_password("a different password")
+        self.assertFalse(self.aa.session_valid(token))
+
+    def test_a_session_is_never_the_current_password(self):
+        from api import auth
+
+        token = self.aa.session_issue()
+        self.assertFalse(auth._password_valid(token))
+        self.assertTrue(auth._password_valid(self.PW))
+        change = inspect.getsource(auth.handle_set_password)
+        self.assertIn("if not _password_valid(current):", change)
+
+    def test_an_ended_session_is_a_sign_in_prompt_and_not_a_strike(self):
+        from api import auth
+
+        class _Req(dict):
+            headers: dict = {}
+            remote = "7.7.7.7"
+            transport = None
+
+        req = _Req()
+        with mock.patch.object(auth, "_auth_fail") as strike:
+            self.assertFalse(auth._check_admin_key(req, "tws1.p.1.aaaa.bbbb"))
+        strike.assert_not_called()
+        self.assertIn("sign in again", req["auth_error"])
+
+    def test_signing_in_trades_the_password_for_a_session(self):
+        from api import auth, sessions
+
+        class _Req(dict):
+            headers: dict = {}
+            remote = "7.7.7.8"
+            transport = None
+
+            def __init__(self, body):
+                super().__init__()
+                self._body = body
+
+            async def json(self):
+                return self._body
+
+        import json
+
+        good = asyncio.run(sessions.handle_session(_Req({"password": self.PW})))
+        token = json.loads(good.body)["token"]
+        self.assertTrue(auth._key_valid(token))
+        bad = asyncio.run(sessions.handle_session(_Req({"password": "not the password"})))
+        self.assertEqual(bad.status, 401)
+        # A session cannot be traded for a longer one.
+        again = asyncio.run(sessions.handle_session(_Req({"password": token})))
+        self.assertEqual(again.status, 400)
+
+    def test_the_break_glass_key_buys_a_session_that_dies_with_the_key(self):
+        token = self.aa.session_issue(break_glass="recovery-key-one", by_break_glass=True)
+        self.assertTrue(self.aa.session_valid(token, break_glass="recovery-key-one"))
+        self.assertFalse(self.aa.session_valid(token, break_glass="recovery-key-two"))
+        self.assertFalse(self.aa.session_valid(token))
+
+    def test_the_panel_never_writes_a_password_to_storage(self):
+        js = (REPO / "web-widget" / "panel.js").read_text(encoding="utf-8")
+        writes = re.findall(r"localStorage\.setItem\(([^,]+),", js)
+        self.assertIn("SESSION_KEY", writes)
+        self.assertNotIn("LEGACY_PW_KEY", writes)
+        self.assertNotIn("'callinAdminKey'", writes)
+        # And a browser still holding one from before trades it in and lets it go.
+        self.assertIn("if (legacy && !localStorage.getItem(SESSION_KEY)) "
+                      "await signIn(legacy).catch(() => {});", js)

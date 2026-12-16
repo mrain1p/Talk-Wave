@@ -479,6 +479,10 @@ class Handler(BaseHTTPRequestHandler):
         # Freeing the slot needs that same secret. Answered ok either way,
         # like the real route, but a widget that forgot it says so on the
         # console here instead of silently holding a line in production.
+        # Signing in: the panel trades a password for a session and sends that from
+        # then on. No auth here, so any password buys one.
+        if self.path.split("?")[0] == "/auth/session":
+            return self._json({"token": "tws1.p.9999999999.stub.stub", "expires": 9999999999})
         if self.path.split("?")[0] == "/call-ended":
             try:
                 n = int(self.headers.get("Content-Length") or 0)

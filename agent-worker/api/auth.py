@@ -23,6 +23,8 @@ import admin_auth
 from api import wire
 from api.live_cache import _live_cache
 from api.wire import _auth_key, _cors, refused  # noqa: F401
+from api.tier_pace import (  # noqa: F401  (the tests reach these through here)
+    _TIER_HASHES_PER_IP, _tier_cooling, _tier_hash_allowed, _tier_hash_missed, _tier_hashes)
 
 log = logging.getLogger("callin.token")
 
@@ -157,8 +159,9 @@ def _break_glass(key: str) -> bool:
                                ADMIN_KEY.encode("utf-8", "surrogatepass"))
 
 
-def _key_valid(key: str) -> bool:
-    if not key:
+def _password_valid(key: str) -> bool:
+    """A real credential: the break-glass key or the stored password. Never a session."""
+    if not key or admin_auth.is_session(key):
         return False
     if _break_glass(key):
         return True
@@ -167,14 +170,34 @@ def _key_valid(key: str) -> bool:
     return admin_auth.verify(key)
 
 
+def _key_valid(key: str) -> bool:
+    """What opens the panel: a session the browser was issued, or a real credential."""
+    if admin_auth.is_session(key):
+        return admin_auth.session_valid(key, break_glass=ADMIN_KEY)
+    return _password_valid(key)
+
+
 def _check_admin(request: web.Request) -> bool:
     """Password check with lockout, once a password is configured. Stores a
     caller-facing reason on the request for the shared 401 payload."""
     # The lockout bucket must be unspoofable — see _auth_key. _caller_key
     # (walkable X-Forwarded-For) is fine for pacing, not for a throttle.
+    return _check_admin_key(request, request.headers.get("X-Admin-Key", ""))
+
+
+def _check_admin_key(request: web.Request, key: str) -> bool:
     ip = _auth_key(request)
-    key = request.headers.get("X-Admin-Key", "")
     gate = _auth_gate(ip)
+    # A session is checked before the lockout too. It is not a guess (nobody forges an
+    # HMAC by trying), so one that has expired is a sign-in prompt and never a strike,
+    # and a lockout earned by somebody else behind this address does not sign the
+    # operator out of a browser that was already in.
+    if admin_auth.is_session(key):
+        if _key_valid(key):
+            return True
+        request["auth_error"] = "this browser's sign-in has ended — sign in again"
+        request["auth_required"] = True
+        return False
     # The break-glass key is looked at BEFORE the lockout says no — see
     # _break_glass. Everything else stops here, as it always did.
     if gate and not _break_glass(key):
@@ -318,7 +341,8 @@ def caller_tier(request: web.Request) -> str:
         # phone's next poll asks again. A key that turns out right never
         # spends the pace. No lockout here — a ban on a public read would
         # downgrade every phone behind the same address.
-        fresh = not _break_glass(key) and admin_auth.costs_a_hash(key)
+        fresh = (not admin_auth.is_session(key) and not _break_glass(key)
+                 and admin_auth.costs_a_hash(key))
         if fresh and not _tier_hash_allowed(ip):
             continue
         tier = tier_for_key(key)
@@ -327,54 +351,6 @@ def caller_tier(request: web.Request) -> str:
         if fresh:
             _tier_hash_missed(ip)
     return "open"
-
-
-# Fresh-hash pacing for caller_tier: per address and in all.
-_TIER_HASHES_PER_IP = 6
-_TIER_HASHES_IN_ALL = 30
-_TIER_WINDOW_SECS = 60.0
-_tier_hashes: dict[str, list[float]] = {}
-# An address that spends its whole allowance on wrong keys is guessing. /live is public
-# and answers open, guest or admin, so at a flat six a minute it was an oracle good for
-# 8,600 tries a day per address against a door the docs describe as locked after five
-# (2026-12-16 security review). Each spent allowance now doubles how long that address
-# reads as `open` whatever it sends: two minutes, four, up to an hour. Still no ban, and
-# only the tier question cools, so the phones behind one address keep ringing.
-_TIER_COOL_FIRST_SECS = 120.0
-_TIER_COOL_MAX_SECS = 3600.0
-_TIER_STRIKE_MEMORY_SECS = 86400.0
-_tier_cooling: dict[str, tuple[float, int, float]] = {}   # ip -> (until, strikes, last)
-
-
-def _tier_hash_allowed(ip: str) -> bool:
-    """Whether this address may still spend a hash on an unknown key."""
-    now = time.monotonic()
-    floor = now - _TIER_WINDOW_SECS
-    for k in [k for k, ts in _tier_hashes.items() if not ts or ts[-1] <= floor]:
-        del _tier_hashes[k]
-    for k in [k for k, v in _tier_cooling.items() if now - v[2] > _TIER_STRIKE_MEMORY_SECS]:
-        del _tier_cooling[k]
-    if now < _tier_cooling.get(ip, (0.0, 0, 0.0))[0]:
-        return False
-    mine = [t for t in _tier_hashes.get(ip, ()) if t > floor]
-    if len(mine) >= _TIER_HASHES_PER_IP:
-        return False
-    # The shared allowance protects the CPU from many addresses at once. An address with
-    # no miss on record is not part of that crowd: without this, thirty junk keys a
-    # minute from five addresses made a real code read as `open` for everybody else.
-    total = sum(len(ts) for ts in _tier_hashes.values())
-    return not mine or total < _TIER_HASHES_IN_ALL
-
-
-def _tier_hash_missed(ip: str) -> None:
-    now = time.monotonic()
-    _tier_hashes.setdefault(ip, []).append(now)
-    if len([t for t in _tier_hashes[ip] if t > now - _TIER_WINDOW_SECS]) >= _TIER_HASHES_PER_IP:
-        strikes = _tier_cooling.get(ip, (0.0, 0, 0.0))[1] + 1
-        wait = min(_TIER_COOL_FIRST_SECS * 2 ** (strikes - 1), _TIER_COOL_MAX_SECS)
-        _tier_cooling[ip] = (now + wait, strikes, now)
-        log.warning("%s spent its allowance of wrong keys on a public read; its tier "
-                    "reads as open for the next %ds", ip, int(wait))
 
 
 def tier_for_key(key: str) -> str:
@@ -482,6 +458,13 @@ def _write_allowed(request: web.Request) -> bool:
     return False
 
 
+def _typed_password(request: web.Request, body: dict) -> str:
+    """The CURRENT password for a change: the form's, else a password in the header (a
+    script's, or a panel from before sessions). The header's session is not one."""
+    header = request.headers.get("X-Admin-Key", "")
+    return str(body.get("current") or ("" if admin_auth.is_session(header) else header))
+
+
 async def handle_set_password(request: web.Request) -> web.Response:
     """Set or change a password. First-run set of the ADMIN password is open
     (same-origin only); changing it requires the current one, with the same
@@ -532,8 +515,7 @@ async def handle_set_password(request: web.Request) -> web.Response:
         # in front of the admin password was decorative for anyone the peer-trust
         # rule accepts, which by default is the whole LAN.
         ip = _auth_key(request)
-        current = str((body or {}).get("current")
-                      or request.headers.get("X-Admin-Key", ""))
+        current = _typed_password(request, body)
         gate = _auth_gate(ip)
         # Same order as _check_admin: the break-glass key is the way to set a
         # new password from an address that has locked itself out, which is
@@ -541,7 +523,9 @@ async def handle_set_password(request: web.Request) -> web.Response:
         if gate and not _break_glass(current):
             return _cors(request, web.json_response(
                 {"error": gate, "authRequired": True}, status=401))
-        if not _key_valid(current):
+        # The password itself, never a session: a token lifted from a browser must not
+        # be able to lock its owner out by setting a new password.
+        if not _password_valid(current):
             err = _auth_fail(ip) if current else "current password required"
             return _cors(request, web.json_response(
                 {"error": err, "authRequired": True}, status=401))

@@ -802,4 +802,5 @@ from tests.test_security_review import (  # noqa: F401
     TestAnUnansweredSocketIsOnAClock,
     TestBeforeAPasswordExistsAnotherSitesRequestIsRefused,
     TestSmallerPromisesKept,
+    TestTheBrowserKeepsASessionNotThePassword,
 )

@@ -104,6 +104,8 @@ Both under *Access*, and the store refuses to let them match.
 
 The call card asks which tier a caller's code earns on a public read, and that read is not banned: a ban there would cut off every phone behind the same address. It is paced instead. Six wrong keys from one address in a minute and that address reads as an ordinary caller, whatever it sends, for two minutes, then four, doubling to an hour.
 
+Signing in to the panel trades the password for a session, and the session is what the browser keeps: thirty days, then it asks again. Changing the admin password ends every session on every device at once, which is how to sign a lost laptop out. A session opens the panel; it is never accepted as the current password when setting a new one.
+
 Guest failures are counted separately from admin ones. A record nobody has failed against for a day is forgotten, so an old cooldown does not count toward a ban weeks later; a ban itself stands until restart.
 
 Locked out? `CALLIN_ADMIN_KEY` is always accepted — from a cooling-down or banned address too, at the panel, at the password change and at the phone. It is compared before the lockout is consulted; the passwords you set in the panel are not, so a ban still holds against those until restart, and using the break-glass key does not lift it.

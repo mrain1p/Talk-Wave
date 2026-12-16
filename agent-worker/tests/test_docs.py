@@ -303,7 +303,7 @@ class TestTheOperationsPagesSayWhatTheEdgeDoes(unittest.TestCase):
         self.assertIn("`CALLIN_ADMIN_KEY` is always accepted", lockout)
         self.assertIn("banned address", lockout)
         # Said because it is true: the gate looks at the key first.
-        gate = inspect.getsource(api_auth._check_admin)
+        gate = inspect.getsource(api_auth._check_admin_key)
         self.assertIn("if gate and not _break_glass(key):", gate)
 
     def test_the_lockout_says_how_long_it_remembers(self):

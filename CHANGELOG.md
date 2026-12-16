@@ -17,6 +17,7 @@ A hardening pass: things that could lose your settings or leave you guessing.
 - **A soundbite cannot air twice from a double tap on Send.**
 - **A slow station no longer makes the text line send a request twice.** When a reply times out mid-action the caller is told it may still have gone through.
 - **Both services refuse to start on the example LiveKit secret.** If your `livekit.yaml` still says `REPLACE_WITH_A_FRESH_SECRET`, put a fresh secret in before you pull this: that value is public, and anyone holding it can join as an admin-tier caller. The log says exactly what to change.
+- **The panel no longer keeps your password in the browser.** Signing in now leaves a 30-day session instead of the password itself. Changing the admin password signs every browser out at once. You'll be asked to sign in once after this update.
 - **Guessing a code through the call card now cools down.** Six wrong keys from one address and it reads as an ordinary caller for two minutes, doubling up to an hour.
 - **The player's heart and request box obey your permissions.** Likes or requests set to guest, admin or off were still open to anyone posting directly.
 - **Soundbites obey the pause switch and the hourly and daily limits,** like voicemail calls do.
