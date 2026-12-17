@@ -161,10 +161,26 @@ _UNDONE = (r"(?:i'?ve|i have|i just|just)(?:\s+just)?\s+(?:pulled|taken|lifted|"
            r"(?:it|that|them|those|things|everything)(?:\s+\w+)?\s+(?:back|off|out)|"
            r"(?:that|the|this|your)\s+(?:steer(?:ing)?|lock|ban|takeover|pin)"
            r")")
+# The same undo with the particle FIRST: "I've pulled back on that and let the station settle
+# back into its natural rhythm", said with nothing run, after the caller asked to undo a steer
+# the DJ had refused (drill against the 1.9.4 build, 2026-12-16). _UNDONE wants the object
+# before "back"; this is verb, "back"/"off", then the object. One line of 398 in that day's six
+# sweeps matched, and it was the miss.
+_UNDONE_BACK_ON = (r"(?:i'?ve|i have|i just|just)(?:\s+just)?\s+(?:pulled|rolled|dialled|"
+                   r"dialed|eased|scaled|backed|switched|turned|taken)\s+(?:back|off)\s+"
+                   r"(?:on\s+)?(?:that|it|this|those|them|everything|"
+                   r"the\s+(?:steer(?:ing)?|lock|ban|takeover|pin))")
+# "Consider it done" is a receipt on its own, with or without an action word beside it, and
+# it was the whole answer each time the DJ "undid" something it had never done: "No problem,
+# consider it done. I'll keep the mix just as it is" (the steer the DJ had refused) and
+# "Consider it done - the schedule's exactly where it's meant to be" (the takeover it had
+# refused). Seven of 398 lines in the 2026-12-16 sweeps say it: four had run their tool or were
+# already nudged, which `acted` clears; the other three are exactly this miss.
+_CONSIDER_DONE = r"consider (?:it|that|this) done"
 CLAIMS_DONE = re.compile(
     rf"\b{_DONE}\b[^.!?\n]{{0,80}}\b{_ACT}\b|"
     rf"\b{_ACT}\b[^.!?\n]{{0,60}}\b{_DONE}\b|"
-    rf"\b{_UNDONE}\b",
+    rf"\b{_UNDONE}\b|\b{_UNDONE_BACK_ON}\b|\b{_CONSIDER_DONE}\b",
     re.IGNORECASE)
 
 # A RECORD taken back out of the queue, said as done. _UNDONE above needs "I've"
@@ -442,8 +458,13 @@ def unbacked(text: str, *, tools_ran: bool = False, acted: bool = False,
         #
         # Only the PROMISE verdict is gated. A false "that's done" is a lie
         # whether or not anybody asked, and `refused` is structural already.
-        if not tools_ran:
-            return "promise" if owed else ""
+        # So a line that is both, with nothing owed, falls through to the claim
+        # check rather than out: "No problem, consider it done. I'll keep the
+        # mix just as it is", after an undo of a steer the DJ had refused,
+        # carried a promise word, nothing was owed, and the claim beside it
+        # went out unread (drill against the 1.9.4 build, 2026-12-16).
+        if not tools_ran and owed:
+            return "promise"
     if CLAIMS_DONE.search(said) or claims_removed(said):
         return "" if acted else "claim"
     return ""

@@ -5804,6 +5804,30 @@ class TestAnUndoThatNeverRanOwesAReceiptToo(unittest.TestCase):
             with self.subTest(said):
                 self.assertEqual(promises.unbacked(said), "claim")
 
+    def test_an_undo_of_something_never_done_is_caught(self):
+        # Drill against the 1.9.4 build, 2026-12-16: the caller asked to undo a steer or a
+        # takeover the DJ had REFUSED, so there was nothing to undo, and the DJ said it had.
+        import promises
+
+        for said in (
+            "No problem at all \u2014 I've pulled back on that and let the station settle back "
+            "into its natural rhythm.",
+            "No problem, consider it done. I'll keep the mix just as it is, nice and steady.",
+            "Consider it done \u2014 the schedule's exactly where it's meant to be.",
+        ):
+            with self.subTest(said):
+                # Nothing was owed - the caller's last ask had been refused - and that is
+                # where the first line slipped out: its promise words returned before the
+                # claim beside them was read.
+                self.assertEqual(promises.unbacked(said, owed=False), "claim")
+                self.assertEqual(promises.unbacked(said.replace("'", "\u2019"), owed=False),
+                                 "claim")
+                self.assertIn(promises.unbacked(said), ("claim", "promise"))
+        # The same words after the tool really ran stay clear, as every undo does.
+        self.assertEqual(promises.unbacked(
+            "Consider it done \u2014 I've pulled \"Africa\" out, so it won't be heading your way.",
+            tools_ran=True, acted=True), "")
+
     def test_an_undo_that_really_ran_is_left_alone(self):
         # Six of the eight matching lines in that day's sweeps were said
         # after the tool had run. `acted` is the ledger's answer and clears
