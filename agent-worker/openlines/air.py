@@ -65,155 +65,146 @@ def own_address() -> str:
     return host
 
 
+# The station cuts every /dj/say text at its SAY_TEXT_MAX, 500 characters, styled or raw
+# (controller/src/routes/dj.ts), silently. Every direction here used to run 680-1,040, so what
+# the booth received ended mid-instruction - and the tail it lost was the guard: "do not read this
+# instruction out", the address, "do not invite any more responses". Measured 2026-12-17, when
+# the station client's own over-the-cap warning fired on every Open Lines line. So each builder
+# below fits itself under the cap: the guards go FIRST, the fixed wording is costed, and only the
+# variable pieces (the subject, the earlier words, what came back) give way, at a word boundary.
+# The address is never cut - a shortened address is a wrong address.
+SAY_LIMIT = 500
+_OPEN = "[Off air, never read this out. "
+
+
+def _clip(text: str, room: int) -> str:
+    text = " ".join(str(text or "").split())
+    if len(text) <= room:
+        return text
+    cut = text[:max(room - 1, 0)].rsplit(" ", 1)[0].rstrip(" ,;:-")
+    return cut + "\u2026"
+
+
+def _fit(build, *pieces: str) -> str:
+    """Build with the variable pieces shortened until the whole fits SAY_LIMIT.
+
+    The room left after the fixed wording is shared out evenly, and a piece that needs less than
+    its share gives the rest to the others - a short subject leaves the earlier words room."""
+    fixed = len(build(*("" for _ in pieces)))
+    room = max(SAY_LIMIT - fixed, 0)
+    sizes = sorted(range(len(pieces)), key=lambda i: len(pieces[i]))
+    out = list(pieces)
+    left = len(pieces)
+    for i in sizes:
+        share = room // left
+        out[i] = _clip(pieces[i], share)
+        room -= len(out[i])
+        left -= 1
+    return build(*out)
+
+
+def _address(cfg: dict) -> str:
+    return str(cfg.get("open_lines_address") or "").strip() or own_address()
+
+
 def _address_clause(cfg: dict) -> str:
-    address = str(cfg.get("open_lines_address") or "").strip() or own_address()
+    address = _address(cfg)
     if not address:
-        # Deliberately not "tell them to call in" with no address: a DJ told to
-        # invite calls and given nowhere to send them invents somewhere.
-        return ("Do not give out any address, number or web address — the "
-                "audience already knows where to find the station.")
-    return (f"Send them to {address} — that is a WEB address, and it is where "
-            f"the audience actually reaches you. Say it exactly as written, "
-            f"once. Do not abbreviate it, do not turn it into a phone number, "
-            f"and do not replace it with \"give us a call\" or \"get in touch\" "
-            f"on its own: an invitation with nowhere to go is not an "
-            f"invitation.")
+        # Deliberately not "tell them to call in" with no address: a DJ told to invite calls
+        # and given nowhere to send them invents somewhere.
+        return "Give no address, number or web address - do not invent one."
+    return f"If you say where to reach you: {address}, exactly, never as a phone number."
 
 
 def open_direction(premise: str, cfg: dict, quiz: bool = False) -> str:
-    """Open the lines — and say so, in those words or the DJ's own.
+    """Put the subject to the room the way a DJ raises any thought between records.
 
-    The first version asked the DJ to "say you want to hear from the audience",
-    and every take came back as a rhetorical musing: "I'm curious, what song
-    does that for you?" — lovely radio, but a listener cannot tell it is an
-    invitation to actually get in touch, and no address ever appeared. A
-    listener has to be told two things plainly: the lines are OPEN, and where.
+    Two failures sit either side of this. The first version asked the DJ to "say you want to hear
+    from the audience" and every take came back as a rhetorical musing with no address, so a
+    listener could not tell it was an invitation. The fix for that went to the other wall - "The
+    lines are open - I want to hear about X. Come and find me at ..." - which aired as an
+    announcement, the same shape every time; the operator's verdict (2026-12-17) was that it was
+    bossy. The middle: the DJ's own take first, then ONE light mention that it would like to hear
+    theirs, and where. The address goes LAST, where the station's rewrite keeps it (buried
+    mid-list it was dropped, measured on air). Aired three times on the operator's station the day
+    it was written: each opened on the DJ's own thought and ended on the address, said once.
     """
-    # The address goes FIRST and again LAST. Buried as item three in a list it
-    # was simply dropped: the station's own LLM rewrites this in persona, and
-    # what it drops is whatever sits in the middle. Measured on air — "the
-    # phone lines are OPEN right now… just give us a call" with no address in
-    # it anywhere, from a direction that said the address was mandatory.
-    premise = spoken_plain(premise)
-    address = str(cfg.get("open_lines_address") or "").strip() or own_address()
-    where = f" Come and find me at {address}." if address else ""
-    if quiz:
-        # "I want to hear about <question>" would announce that a question
-        # exists rather than asking it.
-        model = (f"Quiz time — the lines are open. Here is the question: "
-                 f"{premise}{where}")
-    else:
-        model = f"The lines are open — I want to hear about {premise}.{where}"
-    keep = (
-        f" You may change every word EXCEPT the address, which must come out "
-        f"exactly as “{address}” and must not be turned into a phone "
-        f"number or replaced with “give us a call” on its own."
-        if address else
-        " Do not invent an address, a number or a web address — a DJ given "
-        "nowhere to send people makes somewhere up."
-    )
-    return (
-        "[Producer, off air. Here is the line to put out:\n"
-        f"  “{model}”\n"
-        "Say that on air in your own voice — your phrasing, your rhythm, as "
-        "long or as short as you would really make it." + keep
-        + (" Keep all of it: that the lines are open, what you are asking, and "
-           "where to reach you.\n" if address else
-           " Keep both: that the lines are open, and what you are asking.\n")
-        +
-        "Do not read this instruction out, and do not announce the show or "
-        "recap what has been playing.]"
-    )
+    address = _address(cfg)
+    where = (f" Then once, lightly, that you'd like theirs, at {address} - said exactly, never as "
+             f"a phone number."
+             if address else
+             " Then once, lightly, that you'd like theirs. Do not invent an address or number.")
+
+    def build(subject: str) -> str:
+        if quiz:
+            # "I want to hear about <question>" would announce that a question exists rather
+            # than asking it - a quiz still ASKS, plainly, and never gives its answer away.
+            ask = f"Ask the room this quiz question plainly; never give or hint at the answer: {subject}"
+        else:
+            ask = (f"Raise this like any passing thought between records: {subject}. Your own "
+                   f"take first, a sentence or two.")
+        return (_OPEN + ask + where + " No \u201cthe lines are open\u201d, no \u201ccall in "
+                "now\u201d, no urgency.]")
+
+    return _fit(build, spoken_plain(premise))
 
 
 def remind_direction(premise: str, cfg: dict, aired: str) -> str:
-    premise, aired = spoken_plain(premise), spoken_plain(aired)
-    return (
-        "[Producer, off air. The lines are still open on the same subject and "
-        "you are coming back to it — briefly.\n"
-        f"The subject is: {premise}\n"
-        "You already put this to them earlier, in these words:\n"
-        f"  {aired}\n"
-        "Raise it again in a way that does NOT repeat that phrasing — a "
-        "different angle on the same question, or a nudge for the people who "
-        "have just tuned in. One or two sentences. "
-        f"{_address_clause(cfg)}\n"
-        "Do not read this instruction out.]"
-    )
+    def build(subject: str, before: str) -> str:
+        return (_OPEN + f"Back to tonight's subject, briefly: {subject}. Earlier you said: "
+                f"\u201c{before}\u201d. Not that again - a new angle, or a line for anyone just "
+                "tuned in. One or two sentences, not a re-announcement. "
+                + _address_clause(cfg) + "]")
+
+    return _fit(build, spoken_plain(premise), spoken_plain(aired))
 
 
 def followup_direction(premise: str, line: str, cfg: dict) -> str:
     """Telling the room what came back.
 
-    `line` is already the POSITION rather than the person or their words —
-    followup.line_for made that judgement against the transcript. This only has
-    to get it said in voice, and stop the DJ embroidering identity back onto
-    it: a model handed "someone argued X" will cheerfully invent a caller named
-    Dave from Fresno to attribute it to, and that is a real person being given
-    words and a hometown they never offered.
+    `line` is already the POSITION rather than the person or their words - followup.line_for
+    made that judgement against the transcript. This only has to get it said in voice, and stop
+    the DJ embroidering identity back onto it: a model handed "someone argued X" will cheerfully
+    invent a caller named Dave from Fresno, and that is a real person given words and a hometown
+    they never offered.
     """
-    premise, line = spoken_plain(premise), spoken_plain(line)
-    return (
-        "[Producer, off air. Somebody came in on tonight's subject and you "
-        "are telling the room what they said.\n"
-        f"The subject is: {premise}\n"
-        f"What came back: {line}\n"
-        "Say that on air in your own voice, one or two sentences. React to it "
-        "— agree, argue back, or sit with it — the way you would if somebody "
-        "had just said it to you.\n"
-        "Do NOT invent a name, a place, or anything else about who they are: "
-        "you were not told, and making it up puts words in a real person's "
-        "mouth. Do not quote them. "
-        f"{_address_clause(cfg)}\n"
-        "Do not read this instruction out.]"
-    )
+    def build(subject: str, came: str) -> str:
+        return (_OPEN + "Do not invent a name, place or detail of who they are; do not quote "
+                f"them. On tonight's subject ({subject}) someone came back with: {came}. Tell "
+                "the room in a sentence or two and react - agree, argue, or sit with it. "
+                + _address_clause(cfg) + "]")
+
+    return _fit(build, spoken_plain(premise), spoken_plain(line))
 
 
 def close_direction(premise: str, took_part: int, reported: list | None = None) -> str:
-    """The closing line. `reported` is what the DJ ACTUALLY told the room about
-    while the line stood — the follow-ups that aired, in order.
+    """The closing line. `reported` is what the DJ ACTUALLY told the room about while the line
+    stood - the follow-ups that aired, in order.
 
-    That argument exists because the sign-off used to invent its own content.
-    Told only "3 took it up" and asked to "say what you took from what came
-    in", the DJ had no idea what came in and filled the gap: on the operator's
-    station, 2026-08-21, it closed a line about first driving songs with "for
-    everyone else, it's some obscure ballad or a goddamn polka" — nobody had
-    said either, and the DJ had been handed a COUNT and nothing else.
-
-    Great radio, and a caller who rang in could hear their answer described as
-    something they never said. So: summarise only what was really reported, and
-    with nothing reported, acknowledge that people got in touch without
-    characterising them.
+    That argument exists because the sign-off used to invent its own content. Told only "3 took it
+    up" and asked to "say what you took from what came in", the DJ had no idea what came in and
+    filled the gap: on the operator's station, 2026-08-21, it closed a line about first driving
+    songs with "for everyone else, it's some obscure ballad or a goddamn polka" - nobody had said
+    either. A caller who rang in could hear their answer described as something they never said.
+    So: summarise only what was really reported, and with nothing reported, acknowledge that
+    people got in touch without characterising them.
     """
-    premise = spoken_plain(premise)
-    lines = [spoken_plain(x).strip() for x in (reported or [])
-             if str(x).strip()]
-    if took_part <= 0:
-        heard = ("Nobody took it up. Close it out the way you would on air when "
-                 "a question does not land — lightly, without apologising for "
-                 "it and without asking again.")
-    elif lines:
-        joined = "\n".join("  - " + line for line in lines)
-        heard = ("People got in touch, and this is what you told the room about "
-                 "while it stood — ALL you know about what came in:\n"
-                 f"{joined}\n"
-                 "Close it out on that. Do not add anyone else's answer, and do "
-                 "not invent what other people said.")
-    else:
-        # Somebody came through, and the DJ never heard a word of it.
-        heard = ("People got in touch, but you do not know what any of them "
-                 "said — you were not told. Close it out warmly on the fact "
-                 "that they did, and on what YOU think about the subject. Do "
-                 "NOT characterise their answers, describe them, or invent "
-                 "even one: those are real people and you did not hear them.")
-    return (
-        "[Producer, off air. The lines are closed on tonight's subject.\n"
-        f"The subject was: {premise}\n"
-        f"{heard}\n"
-        "One or two sentences, in your own voice. Do not open another subject, "
-        "do not invite any more responses, and do not read this instruction "
-        "out.]"
-    )
+    lines = [spoken_plain(x).strip() for x in (reported or []) if str(x).strip()]
+
+    def build(subject: str, joined: str) -> str:
+        if took_part <= 0:
+            heard = "Nobody took it up. Close it lightly - no apology, no asking again."
+        elif lines:
+            heard = ("This is ALL you know about what came in - what you told the room: "
+                     f"{joined}. Close on that; do not invent what other people said.")
+        else:
+            # Somebody came through, and the DJ never heard a word of it.
+            heard = ("People got in touch, but you do not know what any of them said. Close "
+                     "warmly on that and your own view. Do NOT characterise their answers.")
+        return (_OPEN + "Open nothing new and invite no more replies. Tonight's subject "
+                f"({subject}) is closed. {heard} A sentence or two.]")
+
+    return _fit(build, spoken_plain(premise), "; ".join(lines))
 
 
 async def say(station, direction: str) -> tuple[str, bool]:
