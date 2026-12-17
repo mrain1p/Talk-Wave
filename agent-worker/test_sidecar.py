@@ -425,6 +425,8 @@ from tests.test_brain import (  # noqa: F401
     TestPromptAssembly,
     TestPrompts,
     TestEveryMouthSpeaksAsTheSameDJ,
+)
+from tests.test_drill_harness import (  # noqa: F401
     TestTheConductHarnessCannotReachTheRealStation,
     TestTheDrillsMcpReadsKeepUpWithTheRegistry,
 )

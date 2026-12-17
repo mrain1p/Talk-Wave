@@ -96,6 +96,7 @@ tests/test_music_tools.py        searches, requests, and what the caller is told
 tests/test_late_match.py         a request the station resolves after the tool has answered
 tests/test_takeover.py           putting a show on air: the one action that outlives the call
 tests/test_brain.py              prompt assembly and what the DJ is told
+tests/test_drill_harness.py      the drill's harness: cannot touch the station, keeps up with it
 tests/test_conduct.py            what the prompt may promise — action rules ride their switches
 tests/test_speech_filter.py      what is allowed to reach the caller's ears
 tests/test_station.py            what the station says, and what the card says about it
