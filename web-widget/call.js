@@ -3965,12 +3965,17 @@
   // and connection state — the two facts the worker's no-audio postmortem
   // can never see from its side. Caller-authored, so the worker treats it
   // as untrusted and clamps it; best-effort here, the shrug still works.
+  // `lk` is the LiveKit server's version from the join, the only place anyone learns it:
+  // LiveKit runs in its own container, and the panel warns when it is older than this build
+  // was tested on. Not sent for LiveKit Cloud (edition 1), which numbers its own versions.
   function sendSetupNote(mic) {
     if (!room) return;
+    const info = room.serverInfo || {};
+    const lk = info.edition === 1 ? '' : String(info.version || '');
     try {
       room.localParticipant.publishData(
         new TextEncoder().encode(JSON.stringify(
-          { mic: mic, conn: (room.state || '') + '' })),
+          { mic: mic, conn: (room.state || '') + '', lk: lk })),
         { reliable: true, topic: 'talkwave.setup-note' });
     } catch (e) { /* the postmortem falls back to naming candidates */ }
   }

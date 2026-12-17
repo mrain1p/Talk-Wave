@@ -760,6 +760,7 @@ from tests.test_release_path import (  # noqa: F401
     TestAMergeToMainMustCarryAVersion,
     TestTheWorkflowStillGatesTheImage,
     TestTheShippedComposeRunsOneImageTwice,
+    TestTheLiveKitServerFloorIsTheComposeLine,
     TestTheLiveKitScriptIsPinnedToItsBytes,
     TestEveryActionIsPinnedToACommit,
     TestTheInstallerFetchesARelease,

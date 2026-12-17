@@ -1999,6 +1999,21 @@
                      + ' — recreate both, they ship as one image' });
     }
 
+    // LiveKit is a container of its own, so pulling Talk Wave never moves it: an operator on
+    // an older compose stays on that server with no sign of it. The newest call that knew is
+    // the evidence - the card reports the server it joined - and an update is seen on the
+    // first call after it. A fault, not info: the floor is where LiveKit's security fixes are.
+    const lkCall = recent.find((c) => c.setup && c.setup.livekitServer);
+    const lkV = lkCall ? lkCall.setup.livekitServer : '';
+    if (lkV && lkFloor && newer(lkFloor, lkV)) {
+      const line = lkFloor.split('.').slice(0, 2).join('.');
+      items.push({ key: 'lk-old:' + lkV,
+                   label: 'LiveKit server ' + lkV + ' is out of date',
+                   note: 'this build is tested on ' + lkFloor + ' and later — set the '
+                     + 'livekit-server image to livekit/livekit-server:v' + line
+                     + ' in your compose file, then pull and recreate it' });
+    }
+
     const hasProblem = (c, needle) => (c.problems || []).some(
       (p) => String(p.what || '').toLowerCase().indexOf(needle) !== -1);
 
@@ -4190,6 +4205,7 @@
       // `since` is when THIS server process started, which is what makes the
       // container-skew notice honest — see callHealthNeeds.
       serverSince = Number(h.since || 0);
+      lkFloor = String(h.livekitFloor || '');
       paintVersion(h.version);
     }).catch(() => {});
     // The health half of Needs attention. Fired here rather than awaited:
@@ -4216,7 +4232,7 @@
   // halves' versions are ever compared. `serverSince` is when this server
   // process started, and it is what stops that check reading a transcript
   // from before an upgrade as a live disagreement.
-  let panelVersion = '', newerRelease = '', serverSince = 0;
+  let panelVersion = '', newerRelease = '', serverSince = 0, lkFloor = '';
 
   function paintVersion(version) {
     const el = $('versionLine');

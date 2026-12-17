@@ -16,6 +16,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import os
+import re
 import time
 
 from livekit.agents import AgentSession, APITimeoutError, JobContext
@@ -345,6 +346,8 @@ def attach_card_flush(session: AgentSession, actions) -> None:
     session.on("conversation_item_added", _flush)
 
 
+_VERSION_SHAPE = re.compile(r"\d{1,4}(?:\.\d{1,4}){1,3}")
+
 # What the SDK's close reasons mean in the record. Written out rather than
 # passed through raw, because "PARTICIPANT_DISCONNECTED" is the answer to a
 # question nobody asked — the operator wants to know whether the caller rang
@@ -484,6 +487,12 @@ def attach_caller_note(ctx: JobContext, record) -> None:
                 value = note.get(key)
                 if isinstance(value, str) and value:
                     record.setup_note(name, value[:40])
+            # The LiveKit server the card joined - the one place its version is told to us.
+            # The panel warns from it, so only a version-shaped string is kept: a caller can
+            # make this say an old version, never put words on the operator's dashboard.
+            lk = note.get("lk")
+            if isinstance(lk, str) and _VERSION_SHAPE.fullmatch(lk):
+                record.setup_note("livekitServer", lk)
         except Exception as e:                                # noqa: BLE001
             log.debug("caller setup note unreadable: %s", e)
 

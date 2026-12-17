@@ -904,8 +904,10 @@ class Handler(BaseHTTPRequestHandler):
             import voice_effects
             return self._json({"effects": voice_effects.read()})
         if path == "/health":
+            from version import LIVEKIT_SERVER_FLOOR
             return self._json({"ok": True, "version": "dev",
-                               "livekit": "ws://stub", "onAirLive": False})
+                               "livekit": "ws://stub", "onAirLive": False,
+                               "livekitFloor": LIVEKIT_SERVER_FLOOR})
         # The programme guide's week, through the REAL shaper (api.guide)
         # so the fixture cannot drift from what the card is painted from:
         # a station-shaped payload in, the card's shape out. In the REAL

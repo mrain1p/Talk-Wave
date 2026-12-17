@@ -422,6 +422,34 @@ class TestSilentCallIsRecorded(unittest.TestCase):
             types.SimpleNamespace(kind=rtc.TrackKind.KIND_AUDIO), None, None)
         self.assertEqual(record.data["setup"]["callerAudio"], "arrived")
 
+    def test_the_caller_note_keeps_the_livekit_version_and_nothing_else_there(self):
+        # The panel warns from this field, and the note is caller-authored: only a
+        # version-shaped string may land in it (2026-12-16).
+        import json
+
+        from call import lifecycle
+        from call.record import CallRecord
+
+        handlers = {}
+
+        class _Room:
+            def on(self, name, fn):
+                handlers[name] = fn
+
+        def note(record, **kw):
+            lifecycle.attach_caller_note(types.SimpleNamespace(room=_Room()), record)
+            handlers["data_received"](types.SimpleNamespace(
+                topic="talkwave.setup-note", data=json.dumps(kw).encode()))
+            return record.data.get("setup", {})
+
+        self.assertEqual(note(CallRecord("callin-a", {"name": "T"}, {}),
+                              mic="granted", conn="connected", lk="1.14.1")["livekitServer"],
+                         "1.14.1")
+        for junk in ("", "1", "update now at evil.example", "1.14.0<script>", 1.14):
+            with self.subTest(junk):
+                self.assertNotIn("livekitServer",
+                                 note(CallRecord("callin-b", {"name": "T"}, {}), lk=junk))
+
 
 class TestCallRecordTimestamps(unittest.TestCase):
     """A call record has to say WHEN, unambiguously.

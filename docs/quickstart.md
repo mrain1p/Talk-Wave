@@ -61,6 +61,16 @@ Open **`https://<HOST_IP>:8443`**. The first visit shows a one-time certificate 
 
 Everything the deployment owns is in that one folder, and only `data/` ever changes — the app fills it as you use things (settings, keys, transcripts, uploads). **Backing up = copying `data/` + `.env` + `livekit.yaml`.** The two Docker volumes hold only re-downloadable state.
 
+## Keeping up to date
+
+When a new release is out, the settings panel's footer says so, and so does the dashboard's Notifications column. One pull updates the lot:
+
+```bash
+docker compose pull && docker compose up -d
+```
+
+That moves both Talk Wave containers, and LiveKit too — but LiveKit only within the line your compose file names (`livekit/livekit-server:v<major>.<minor>`), because a new LiveKit line can change how calls connect and is only taken once Talk Wave has been tested on it. When a release moves to a newer line, your own compose file does not follow: the dashboard tells you after the next call — **LiveKit server … is out of date** — and the fix is that one image line, then the same pull.
+
 ## Next steps
 
 - **A real domain and a trusted certificate** (no certificate screen): [networking — the TLS front door](networking.md).

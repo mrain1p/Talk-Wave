@@ -41,7 +41,7 @@ from brain.briefing import demojibake
 from log_setup import describe
 from onair import hush
 from station import StationClient
-from version import APP_VERSION
+from version import APP_VERSION, LIVEKIT_SERVER_FLOOR
 
 log = logging.getLogger("callin.token")
 
@@ -118,6 +118,7 @@ async def handle_health(request: web.Request) -> web.Response:
     return web.json_response(
         {"ok": True, "version": APP_VERSION, "livekit": LIVEKIT_PUBLIC_URL,
          "since": _STARTED_AT,
+         "livekitFloor": LIVEKIT_SERVER_FLOOR,
          # Whether a caller is live on the station's air right now — the
          # panel's dump control reads its state from here.
          "onAirLive": on_air_call_live()}
