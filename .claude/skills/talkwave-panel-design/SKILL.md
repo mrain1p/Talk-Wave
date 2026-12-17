@@ -153,9 +153,19 @@ share one header row (`.settingshead`) below it, then the full-width `.panelnav`
 **The picker WRAPS on wide screens** (2026-08-24): thirteen chips outgrew one 1180px row,
 and the old hidden-scrollbar slide simply cut the last chip off — Diagnostics was
 invisible with nothing saying so. Chips are `flex: 1 1 auto` capped at 320px (a lone chip
-on the wrap's last row otherwise becomes a page-wide bar); under 760px the one-row slide
-returns. Each chip carries its page's section names as a hover `title`, built from the
-schema so it cannot drift.
+on the wrap's last row otherwise becomes a page-wide bar). Under 760px the chips give way
+to ONE `<select class="navmenu">` (2026-12-16) — the slide that stood there showed three of
+twelve chips on a phone. Same order, same names, the pin as a mark in the option's text;
+it is not a regrouping. Each chip carries its page's section names as a hover `title`,
+built from the schema so it cannot drift.
+
+**First run is a numbered list, not a second list** (2026-12-16): computeNeeds marks the
+setup gaps with `step:`, paintNeeds sorts them first, numbers them from 1 and closes them
+with the pipeline check. Same rows, same signals — don't build a separate checklist.
+
+**Keys save on leaving the box** (2026-12-16), like the per-DJ rows — there is no Save keys
+button. Settings still wait for the page's Save; **Reset this page** clears only the page
+in view, after a confirm.
 
 **Notification tone**: a needs row that reports the box WORKING (a pending release, "N
 calls since you were last here") is `info: true` — quiet frame, no coral. Coral in the

@@ -9,6 +9,7 @@ Split out of test_house_rules.py; see tests/__init__.py.
 
 from __future__ import annotations
 
+import re
 import unittest
 
 import settings as settings_store
@@ -444,3 +445,65 @@ class TestTheDocsStayInThePresent(unittest.TestCase):
             "version numbers in current-state documentation — say what the "
             "thing does now, and leave when it changed to the changelog: "
             f"{offenders}")
+
+
+class TestHelpPointsAtPlacesThatExist(unittest.TestCase):
+    """Help text that says where something is must name a page or section that is there.
+
+    The 2026-12-16 panel review found seven that did not: "under Access → Station" for
+    credentials that live on Configuration, "edit them under Wording" for a section that was
+    renamed, "under Running the line" for a switch that moved to the dashboard, "Tune the
+    caller in" for a section retitled twice, and "Backend below" for a field above. Each was
+    true when written and went stale when the thing it named moved — and nothing read them.
+
+    Two shapes are checked, which is how every pointer in the panel is written: "X → Y"
+    (X a page or section, Y a section or a field's label) and "under X" (X a page or
+    section). Comments are skipped; a pointer only matters where an operator reads it.
+    """
+
+    # Paths in the STATION's admin, not this panel's.
+    FOREIGN = ("Admin → Connect",)
+
+    def setUp(self):
+        import settings_schema as schema
+        import secrets_store
+
+        html = (REPO / "web-widget" / "panel.html").read_text(encoding="utf-8")
+        diag = re.findall(r'<details class="sec diag"[^>]*>\s*<summary>.*?'
+                          r'class="secname">([^<]+)<', html, re.S)
+        self.places = ({t for _i, t, _b in schema.SUPERGROUPS}
+                       | {t for _g, _s, t, _b in schema.GROUPS}
+                       | {t for _i, t, _w in schema.NAV_EXTRA_PAGES}
+                       | {t.replace("&amp;", "&") for t in diag})
+        self.labels = ({v["label"] for v in schema.SCHEMA.values() if v.get("label")}
+                       | set(re.findall(r'<label for="[^"]+">([^<]+)</label>', html)))
+        text = re.sub(r"<!--.*?-->", "", html, flags=re.S)
+        text = re.sub(r"<[^>]+>", "", text).replace("&amp;", "&")
+        js = (REPO / "web-widget" / "panel.js").read_text(encoding="utf-8")
+        self.texts = ([("help of " + k, v.get("help", "")) for k, v in schema.SCHEMA.items()]
+                      + [("key help of " + k, v) for k, v in secrets_store.SECRET_HELP.items()]
+                      + [("panel.html", re.sub(r"\s+", " ", text)),
+                         ("panel.js", "\n".join(line for line in js.splitlines()
+                                                 if not line.strip().startswith("//")))])
+
+    def test_every_arrow_names_a_real_place(self):
+        seen = 0
+        for where, text in self.texts:
+            for m in re.finditer(r"([A-Z][\w'’&/ -]*?) → ([A-Z][\w'’&/ -]*)", text):
+                if any(f in m.group(0) for f in self.FOREIGN):
+                    continue
+                seen += 1
+                with self.subTest(where=where, pointer=m.group(0)):
+                    self.assertTrue(any(m.group(1).endswith(p) for p in self.places),
+                                    "the left of the arrow is no page or section")
+                    self.assertTrue(any(m.group(2).startswith(p)
+                                        for p in self.places | self.labels),
+                                    "the right of the arrow is no section or field")
+        self.assertTrue(seen, "found no arrows at all — the pattern has stopped matching")
+
+    def test_every_under_names_a_real_place(self):
+        for where, text in self.texts:
+            for m in re.finditer(r"\bunder ([A-Z][\w'’&/ -]*)", text):
+                with self.subTest(where=where, pointer=m.group(0)):
+                    self.assertTrue(any(m.group(1).startswith(p) for p in self.places),
+                                    "no page or section by that name")

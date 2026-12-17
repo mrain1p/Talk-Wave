@@ -438,6 +438,19 @@
     extras.filter((p) => p.where === 'tail')
       .forEach((p) => link(p.id, p.title));
 
+    const menu = $('panelNavMenu');
+    if (menu) {
+      menu.innerHTML = '';
+      PAGE_IDS.forEach((id) => {
+        const o = document.createElement('option');
+        o.value = id;
+        o.textContent = PAGE_TITLES[id];
+        menu.appendChild(o);
+      });
+      menu.value = currentPage();
+      menu.onchange = () => { location.hash = '#' + menu.value; };
+    }
+
     // Collapse all retired at 0.10.80 (operator's call, the same review that
     // added it at 0.10.64): pages made every page short enough that folding
     // is the section chevrons' job, and an action chip among page chips read
@@ -545,6 +558,7 @@
       nav.querySelectorAll('a.here').forEach((a) => a.classList.remove('here'));
       const chip = nav.querySelector('a[data-page="' + page + '"]');
       if (chip) chip.classList.add('here');
+      if ($('panelNavMenu')) $('panelNavMenu').value = page;
     }
     if ($('mastSub')) {
       // The PAGE, and nothing else. The host name led this line and told the
@@ -616,7 +630,7 @@
   const CARD_TABS = {
     topcorner: 'card', whosonair: 'card', linebox: 'card', talkbar: 'card',
     buttons: 'card', surface: 'card',
-    phone: 'behaviour', feedback: 'behaviour',
+    phone: 'behaviour', player: 'behaviour', feedback: 'behaviour',
     embed: 'embed',
   };
   const CARD_BAND_TITLES = {
@@ -1122,7 +1136,7 @@
     fill('llm_model', list, { labels,
       blankLabel: blankFor('llm_model', 'a model') });
     // Not while the operator is mid-flow: "pick a provider, pick a model,
-    // Save keys" is the order the layout invites, and postSecrets and
+    // save a key" is the order the layout invites, and postSecrets and
     // "Test keys + reload models" both land here — each one used to put the
     // stored model back over the one just picked, so the following Save
     // posted the provider alone (see setField).
@@ -1365,8 +1379,10 @@
                                  admin: 'admin' }[lowest] : ''));
     setTag('tagSounds', resolved.call_sounds
       ? (resolved.sound_pack === 'phone' ? 'handset' : 'exchange') : 'off');
-    setTag('tagStyle', [resolved.style_conversation, resolved.style_answering,
-      resolved.style_signoff].filter(Boolean).length + ' set');
+    const answers = resolved.persona_override;
+    setTag('tagStyle', (!answers ? 'live DJ' : answers === '__random__' ? 'random DJ' : 'pinned DJ')
+      + ' · ' + [resolved.style_conversation, resolved.style_answering,
+        resolved.style_signoff].filter(Boolean).length + ' steers set');
     setTag('tagHygiene', (resolved.strip_stage_directions ? 'directions stripped' : 'raw')
       + ' · ' + (resolved.profanity_mode === 'off' ? 'no filter' : resolved.profanity_mode));
     setTag('tagUsage', (resolved.max_concurrent_calls || '∞') + ' at once · '
@@ -1378,7 +1394,8 @@
     setTag('tagContext', [resolved.context_recent_tracks + ' played',
       resolved.context_upcoming + ' queued',
       resolved.context_booth_lines + ' on-air'].join(' · '));
-    setTag('tagCall', resolved.persona_override ? 'pinned persona' : 'live DJ');
+    setTag('tagCall', resolved.greeting ? 'own opening line'
+      : resolved.greeting_style === 'in-world' ? 'mid-world' : 'warm ask');
     setTag('tagTurns', resolved.allow_interruptions ? 'interruptible' : 'finishes its sentence');
     // tagClosing, not tagLimits: the markup has no such id, so this
     // section's chip shipped blank while its text was built on every paint
@@ -1481,7 +1498,12 @@
       + (resolved.widget_skin && resolved.widget_skin !== 'default'
           ? ' · ' + resolved.widget_skin : ''));
     setTag('tagPhone', (resolved.default_to_speaker ? 'loudspeaker' : 'earpiece')
-      + (resolved.swipe_player ? ' · player' : ''));
+      + (resolved.install_prompt ? ' · install offer' : ''));
+    setTag('tagPlayer', [resolved.swipe_player && 'player',
+      resolved.show_guide && 'guide'].filter(Boolean).length
+      ? 'on · ' + [resolved.swipe_player && 'player', resolved.show_guide && 'guide']
+        .filter(Boolean).join(' · ')
+      : 'off');
     const fb = [resolved.ask_call_feedback && 'calls',
                 resolved.ask_chat_feedback && 'texts',
                 resolved.ask_vm_feedback && 'voicemail'].filter(Boolean);
@@ -1754,7 +1776,7 @@
   function computeNeeds() {
     const items = [];
     if (!authConfigured) {
-      items.push({ page: 'safety', group: 'security',
+      items.push({ page: 'safety', group: 'security', step: 1,
                    label: 'Set the admin password',
                    note: 'the panel is open to whoever walks up, and every '
                      + 'line stays locked until it is set' });
@@ -1794,7 +1816,7 @@
     // the first gap is the choice itself — the key row below only makes
     // sense once there is a provider to hold a key for.
     if (!llm) {
-      items.push({ page: 'config', group: 'brains',
+      items.push({ page: 'config', group: 'brains', step: 3,
                    label: 'Pick the AI provider',
                    note: 'no provider is chosen — the DJ has no model to think with' });
     }
@@ -1802,18 +1824,18 @@
     // brain: 'cloud' pre-picked failed mid-greeting on a keyless install.
     const ttsPick = ($('tts_mode') && $('tts_mode').value) || resolved.tts_mode;
     if (!ttsPick) {
-      items.push({ page: 'config', group: 'voice',
+      items.push({ page: 'config', group: 'voice', step: 5,
                    label: 'Pick the voice backend',
                    note: 'no backend is chosen — the DJ has no voice to speak with' });
     }
     const keyField = PROVIDER_KEY[llm];
     if (llm && keyField && secrets[keyField] && !secrets[keyField].set) {
-      items.push({ page: 'config', group: 'brains',
+      items.push({ page: 'config', group: 'brains', step: 4,
                    label: 'Add the ' + llm + ' key',
                    note: 'the DJ has no model to think with' });
     }
     if (live && live.reachable === false) {
-      items.push({ page: 'config', group: 'station',
+      items.push({ page: 'config', group: 'station', step: 2,
                    label: 'Reach the station',
                    note: 'nothing answers at the SUB/WAVE station API address' });
     }
@@ -1870,7 +1892,9 @@
       return v && v !== 'off';
     });
     if (armed.length && !stationCreds) {
-      items.push({ page: 'safety', group: 'security',
+      // Configuration → SUB/WAVE Station is where the two fields are. This pointed at
+      // Access, from when the credentials sat there, and pinned the wrong page's chip.
+      items.push({ page: 'config', group: 'station',
                    label: 'Add the station admin credentials',
                    note: armed.length + ' caller permission'
                      + (armed.length === 1 ? ' is' : 's are')
@@ -2176,7 +2200,20 @@
     // now append-only.
     const seen = seenKeys().slice(-200);
     setSeen(seen);
-    const items = all.filter((it) => seen.indexOf(noteKey(it)) === -1);
+    let items = all.filter((it) => seen.indexOf(noteKey(it)) === -1);
+    // First run reads as a numbered list (2026-12-16): the gaps between a fresh install and
+    // a working call have an order — the station before a model, a provider before its key
+    // — and twelve page chips do not say which to open first. The steps lead, numbered from
+    // 1 whatever is already done, and the pipeline check closes them: it is the one thing
+    // that proves the rest. Not a second list — the same rows, sorted.
+    const steps = items.filter((it) => it.step).sort((a, b) => a.step - b.step);
+    if (steps.length) {
+      steps.push({ key: 'setup:check', info: true, page: 'diag', diag: 'pipeline',
+                   label: 'Then run the full pipeline check',
+                   note: 'one real test call, every leg in order — it names the first '
+                     + 'thing that would break' });
+      items = steps.concat(items.filter((it) => !it.step));
+    }
     const clearBtn = $('needsClearBtn');
     if (clearBtn) {
       clearBtn.hidden = !items.length;
@@ -2220,7 +2257,8 @@
       b.className = 'needjump' + (goes ? '' : ' flat');
       const k = document.createElement('span');
       k.className = 'nk';
-      k.textContent = it.label;
+      const stepNo = steps.indexOf(it);
+      k.textContent = (stepNo !== -1 ? (stepNo + 1) + ' · ' : '') + it.label;
       const n = document.createElement('span');
       n.className = 'nn';
       n.textContent = it.note;
@@ -2274,6 +2312,10 @@
     const pages = new Set(items.map((it) => it.page));
     document.querySelectorAll('#panelNav a[data-page]').forEach((a) => {
       a.classList.toggle('attn', pages.has(a.dataset.page));
+    });
+    // The phone's menu carries the same pin, as a mark in the option's own words.
+    document.querySelectorAll('#panelNavMenu option').forEach((o) => {
+      o.textContent = PAGE_TITLES[o.value] + (pages.has(o.value) ? '  ✱' : '');
     });
     // …and on the SECTION the item is actually in. The picker's pin got you to
     // the right page and then stopped, leaving you to guess which of eight
@@ -3996,6 +4038,16 @@
     .map((id) => $(id)).filter(Boolean);
 
   function paintSecrets() {
+    // A key saves itself when its box is left, and every save repaints the blocks — so a
+    // repaint can land while the operator is already typing the NEXT key. What is typed and
+    // not yet saved, and where the cursor is, survive the repaint; the wipe below would
+    // otherwise eat a pasted key out from under them.
+    const typing = {};
+    document.querySelectorAll('.keyblock input').forEach((el) => {
+      if (el.value !== (el.dataset.painted || '')) typing[el.id] = el.value;
+    });
+    const focused = document.activeElement && document.activeElement.closest
+      && document.activeElement.closest('.keyblock') ? document.activeElement.id : '';
     const byGroup = {};
     Object.keys(secrets).forEach((f) => {
       const g = secrets[f].group || 'brains';
@@ -4013,11 +4065,11 @@
 
       fields.forEach((f) => paintSecretRow(host, f, group));
 
+      // No Save keys button (2026-12-16): a key saves itself when its box is left, the
+      // same as the per-DJ rows. Two save rules on one page — a Save keys mid-section
+      // and the page's Save at the foot — lost any key typed and then saved the other way.
       const bar = document.createElement('div');
       bar.className = 'testrow';
-      const save = document.createElement('button');
-      save.textContent = 'Save keys';
-      bar.appendChild(save);
       if (group === 'station') {
         // The operator wants the station's four buttons on one row. The
         // block repaints wholesale, so the static three are RELOCATED here
@@ -4034,30 +4086,24 @@
 
       const out = document.createElement('div');
       out.className = 'result';
-      host.append(bar, out);
+      if (bar.childElementCount) host.append(bar);
+      host.append(out);
       keyResults[group] = out;
-
-      save.onclick = async () => {
-        const set = {};
-        fields.forEach((f) => {
-          const el = $('sec_' + f);
-          const v = el ? el.value.trim() : '';
-          if (!v) return;
-          // An untouched masked box arrives empty and must not wipe a working
-          // key — see secrets_store's module docstring.
-          if (secrets[f].visible && v === secrets[f].hint) return;
-          set[f] = v;
-        });
-        if (!Object.keys(set).length) {
-          showResult(out, true,
-            'Nothing to save — a blank box keeps the current value.');
-          return;
-        }
-        save.disabled = true;
-        try { await postSecrets(set, [], group); }
-        finally { save.disabled = false; }
-      };
     });
+
+    Object.keys(typing).forEach((id) => { const el = $(id); if (el) el.value = typing[id]; });
+    if (focused && $(focused)) $(focused).focus();
+  }
+
+  // One key, saved the moment its box is left (or Enter is pressed in it).
+  async function saveKey(field, group) {
+    const el = $('sec_' + field);
+    const v = el ? el.value.trim() : '';
+    // A blank box keeps the current key, and an untouched visible one (the station username)
+    // still holds what was painted — neither is a change, so neither posts.
+    if (!v || v === (el.dataset.painted || '')) return;
+    el.dataset.painted = el.value;
+    await postSecrets({ [field]: v }, [], group);
   }
 
   function paintSecretRow(host, field, group) {
@@ -4074,9 +4120,14 @@
     input.id = 'sec_' + field;
     input.autocomplete = 'off';
     input.value = s.visible && s.set ? s.hint : '';
+    input.dataset.painted = input.value;
     input.placeholder = s.set
       ? (s.visible ? '' : s.hint + '  (from ' + s.source + ')')
       : 'not set';
+    input.addEventListener('change', () => saveKey(field, group));
+    input.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') { e.preventDefault(); saveKey(field, group); }
+    });
 
     const clear = document.createElement('button');
     clear.textContent = 'Clear';
@@ -4133,7 +4184,7 @@
       // round-trips — and a failure here costs nothing but staleness.
       try {
         options = await afetch('/settings/options').then((r) => r.json());
-        // keep: "pick provider, pick model, Save keys" is the order this
+        // keep: "pick provider, pick model, save a key" is the order this
         // section's layout invites, and this ran at the end of it.
         paintProviderChoices(); syncModels({ keep: true });
       } catch (e) { /* the dropdowns stay as they were */ }
@@ -5113,8 +5164,12 @@
       const host = anchor.querySelector('.plabel') || anchor;
       let tag = host.querySelector('.needsadmin');
       if (!tag) {
-        tag = document.createElement('span');
+        // A link, not a label: about fifteen rows across three pages wear this chip, and the
+        // two fields it names live on one section of Configuration. Being told a thing is
+        // missing without being shown where it goes was the panel's commonest dead end.
+        tag = document.createElement('a');
         tag.className = 'needsadmin';
+        tag.href = '#station';
         host.appendChild(tag);
       }
       tag.textContent = optional ? 'Station admin optional' : 'Station admin';
@@ -5124,11 +5179,11 @@
           ? 'Works on its own; the stored station admin credentials also let '
             + 'it retry phrasing before reporting a miss.'
           : 'Works without the station admin credentials — storing them under '
-            + 'Station adds a retry pass before reporting a miss.')
+            + 'SUB/WAVE Station adds a retry pass before reporting a miss. Click to go there.')
         : have
-        ? 'Uses the station admin credentials stored under Station.'
-        : 'Needs the station admin username and password under Station. '
-          + 'Without them this stays switched on and quietly never happens.';
+        ? 'Uses the station admin credentials stored under SUB/WAVE Station. Click to go there.'
+        : 'Needs the station admin username and password under SUB/WAVE Station. '
+          + 'Without them this stays switched on and quietly never happens. Click to add them.';
     });
   }
 
@@ -6970,13 +7025,30 @@
     setTimeout(() => { $('saveMsg').textContent = ''; }, 2500);
   };
 
+  // The fields Reset clears: the page in view, never the whole panel. The button sits at the
+  // foot of every page beside Save, which reads as "this page" — and until 2026-12-16 it
+  // silently cleared all two hundred settings on every page, keys excepted, with no question.
+  function fieldsOnPage(page) {
+    return ALL_FIELDS.filter((f) => {
+      const meta = (SCHEMA.fields || {})[f];
+      const g = meta && (SCHEMA.groups || []).find((x) => x.id === meta.group);
+      return !!g && g.super === page;
+    });
+  }
+
   $('resetBtn').onclick = async () => {
+    const page = currentPage();
+    const fields = fieldsOnPage(page);
+    if (!fields.length) return;
+    const title = PAGE_TITLES[page] || page;
+    if (!confirm('Reset the ' + fields.length + ' settings on the ' + title + ' page to '
+        + 'their defaults? Other pages and stored keys are left alone.')) return;
     // Empty string clears the stored override so the env/default reasserts.
     // Checkboxes included: sending `true` here used to write an explicit
     // override that ENABLED every permission — including SFX and skills,
     // which default off precisely because they put audio on air.
     const cleared = {};
-    ALL_FIELDS.forEach((f) => { cleared[f] = ''; });
+    fields.forEach((f) => { cleared[f] = ''; });
     await saveSettings(cleared);
     await loadSettings();
   };

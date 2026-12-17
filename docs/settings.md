@@ -14,16 +14,15 @@ Everything lives in the panel behind the gear, and changes apply to the **next c
 |---|---|
 | **Dashboard** | Nothing — it reads live state and acts. [Its own page](dashboard.md) |
 | **Configuration** | The station, and the three engines: Brains, Voice, Ears |
-| **Permissions & safety** | Who may call, and what they may trigger |
-| **Reference** | What callers can ask, and the station's tool surface |
-| **The booth** | What the DJ knows, how it behaves, and whether transcripts are kept |
+| **Permissions & safety** | Who may use each door, what they may trigger, and the live list of what callers can ask |
+| **The booth** | Who answers, what the DJ knows, how it behaves, and whether transcripts are kept |
 | **Calls** | The call caps, greeting, turn-taking, closing, the station under the call, sounds, effects |
 | **Voicemail** | The answering machine and the soundbite studio |
 | **Texts** | The typed line's clocks, ceilings and opening behaviour |
-| **On air** | The two doors to the broadcast, and ducking |
+| **On air** | The two doors to the broadcast, ducking, and the line after the call |
 | **Players** | Everything the card shows, per surface — page and embed |
 | **Segments** | The Open Lines segment: what airs, how often, which DJs, and the shelf of topics |
-| **Diagnostics** | Pipeline check, speed test, recent calls, server logs |
+| **Diagnostics** | Pipeline check, speed test, recent calls, server logs, the station's tool inventory |
 
 ## How the panel is laid out
 
@@ -42,6 +41,14 @@ Typing in the masthead box searches **every page at once** and shows, above the 
 
 Clearing the box returns to the page you were on.
 
+On a phone the page picker is one menu rather than a row of chips, in the same order, with the same pin on a page that holds a notification.
+
+### Saving
+
+Settings wait for the page's **Save**. **Reset this page** puts only the page in view back to its defaults, after asking; other pages and stored keys are left alone.
+
+API keys are the exception: **a key saves itself when you leave its box** (or press Enter in it), and the provider it unlocks appears in the list straight away. A blank box keeps the key already stored.
+
 ### One-section pages open themselves
 
 Voicemail, Texts and Open Lines hold exactly one section each. Rather than making you turn to a page and then open the only thing on it, the page **is** the section: it arrives open, with no chevron. The summary stays for its blurb and its state chip.
@@ -55,7 +62,7 @@ Voicemail, Texts and Open Lines hold exactly one section each. Rather than makin
 - Every switch **posts the moment it is pressed**.
 - A paused line holds every door in amber and nothing answers — **the kill switch outranks the answering machine.**
 
-Beside Transmission, **Notifications** names what still stands between this deployment and a working call. Each row jumps to its fix, any page holding a gap wears a coral pin in the picker, and an empty column says the line is ready.
+Beside Transmission, **Notifications** names what still stands between this deployment and a working call. On a fresh install the gaps come as **numbered steps** in the order they unblock each other, ending with the pipeline check. Each row jumps to its fix, any page holding a gap wears a coral pin in the picker, and an empty column says the line is ready.
 
 ### The Players page has furniture of its own
 
@@ -64,7 +71,7 @@ Three **bands** down one column, beside a **pinned live preview**:
 | Band | What is in it |
 |---|---|
 | **The card** | one element block per part of the card, in card order |
-| **Behaviour** | nothing visual |
+| **Behaviour** | the caller's phone, the station player and guide cards, and the after-call question |
 | **Embed** | the frame, and the copyable snippet |
 
 Captions rather than tabs, so the grouping reads and the whole page scrolls — nothing sits more than three levels down.
@@ -127,7 +134,7 @@ A reference card, not settings: the three tiers (Admin always, Guest gate, Open)
 
 ### Access
 
-- Call-in access as three ticks, one choice apiece. Admin is always a door; **Guest code and Anyone are mutually exclusive** — an open line has no code door, and the code stops elevating.
+- **Who may use each door**: call-in access as three ticks, one choice apiece, and beneath it the voicemail and text-line doors as two rows of the permission grid. Admin is always a door; **Guest code and Anyone are mutually exclusive** — an open line has no code door, and the code stops elevating.
 - The admin password for this panel, and the optional guest code for the phone.
 - `CALLIN_ADMIN_KEY` is the recovery override.
 - A guest-code expiry (hours, default 24) for shared machines. The card also offers a sign-out button that forgets the code on that device, after asking.
@@ -135,7 +142,7 @@ A reference card, not settings: the three tiers (Admin always, Guest gate, Open)
 
 ### Caller permissions
 
-What a caller may trigger, and **which caller** — each row set to the least trusted tier that gets it: off / anyone / guest code / admin. The range, low-harm first:
+What a caller may trigger on the station, and **which caller** — each row set to the least trusted tier that gets it: off / anyone / guest code / admin. The range, low-harm first:
 
 - **Like the track on air** — the same heart any listener taps. Needs no station credentials.
 - **Find music by how it sounds** — two discovery reads: a "sounds like" search over a description, and "more like this" off the track on air. They match the analysed audio rather than words in a title, change nothing, and cost nothing against Actions per call. Browsing by mood, genre and era rides the library-search row instead.
@@ -146,6 +153,17 @@ What a caller may trigger, and **which caller** — each row set to the least tr
 Rows that need the station admin credentials carry a **Station admin** badge, coral until the credentials are stored — including **un-like the track**, the operator's own curation heart, admin only.
 
 Tier defaults and the full risk picture: [security](security.md).
+
+### What callers can ask
+
+Straight under the permissions, and it follows them as you tick, before you save. Grouped by what the DJ does with the ask:
+
+- **just talk / ask about the station** — reads and in-character answers, no permission needed
+- **request music**
+- **put something on the air** — reaches every listener
+- **leave a message**
+
+Each row shows which tier gets it, and the actions that are never available are listed at the end. The same grouped list is the caller's own "What can I ask?" popup.
 
 ### Speech hygiene
 
@@ -161,7 +179,9 @@ How much live context the DJ carries. **Each item costs latency every turn.**
 
 ### House style
 
-Steers on conversation, answering and sign-off, plus a prompt preview with token budget.
+**Who answers** — whoever is live on air (the default), one DJ pinned, or a random DJ per call and per chat. It applies to every door, which is why it lives here rather than under Calls.
+
+Then steers on conversation, answering and sign-off, plus a prompt preview with token budget.
 
 **Action receipts** decide where the ✅ card a station action leaves lands — on calls, texts and voicemail alike:
 
@@ -189,7 +209,7 @@ Each door's caps live with the door that owns them — the chat caps on Texts, v
 
 ### Greeting
 
-Which DJ picks up, the greeting style or a written opening line, and whether the caller is asked their name.
+The greeting style or a written opening line, and whether the caller is asked their name. Which DJ picks up is **Who answers**, under The booth → House style.
 
 ### Turn-taking
 
@@ -204,10 +224,6 @@ The greeting's mirror: the hard ceiling on one call, the sign-off steer, the idl
 ### Station audio in the call
 
 Whether the caller counts as a listener (which is what makes requests work), whether the broadcast is piped audibly into the call, the **stream URL**, and how loud it sits behind the DJ.
-
-### Back-to-air commentary
-
-The one passing line after a call ends — distinct from the announcements and segments a caller triggers mid-call, which run under their own permissions.
 
 ### Call sounds
 
@@ -236,7 +252,7 @@ A **Voicemail** master switch — the control is the dashboard's Voicemail line,
 - per-persona greeting lines — editable, playable, deletable — staged one at a time with live progress
 - a per-tier caller permission
 - when it picks up: never / when a live call is impossible / always
-- the greeting, and the per-message ceiling
+- the greeting, the per-message ceiling, and how loud the station plays under the machine
 - where messages go: held in the panel, a station request, or handed to the on-air DJ
 
 **Triage** is the fourth destination: the model reads each message and picks a request, an on-air mention, or a station segment, bounded by the caller permissions.
@@ -259,11 +275,13 @@ A **Text line** master switch (the control is the dashboard's Text line; this pa
 
 **Chat limits** — how many chats may be open at once, new chats per hour and per day, a **per-caller reopen wait** (the text line's Redial-wait, and scriptable where a call is not), the per-chat message ceiling and the per-minute message cap.
 
-**When a chat ends** — the longest a chat may live, how long quiet before it closes, a **reply timeout** so a stalled model can't leave a caller watching the typing dots forever, and the nudge for a quiet caller.
+**When a chat ends** — the longest a chat may live, how long quiet before it closes, and the nudge for a quiet caller with how long it waits.
 
 **Opening the line** — whether the booth **greets first** when a fresh chat connects: a canned line (instant, with `{station}`/`{dj}`/`{show}` filled), one **written in persona** each time, or off. *A text line that answers with silence reads as broken.*
 
-Who may open the line is the **Text the booth** permission under Caller permissions.
+**How the reply arrives** — a **reply timeout**, so a stalled model can't leave a caller watching the typing dots forever, and how the words appear.
+
+Who may open the line is the **Text the booth** row under Access.
 
 Same brain, same tools and same receipts as the phone, over a plain WebSocket — no WebRTC, so **it works where a call cannot, and keeps working while the media server is down.**
 
@@ -296,6 +314,10 @@ Overlap protection: the call DJ and the on-air DJ are one voice.
 | **Older** | The hold anchors on the handoff-stamped push and is sized from the words, with **Handoff-to-air lag** (default 2s, ignored for 1.8 evidence) riding the tail |
 
 **Quiet the station during calls** flips the collision the other way: instead of the call waiting for the station's voice, the station's own auto-talk — idents, time checks, links, segments, banter — stands down while a phone-in is live and returns within seconds of it ending. Off by default (it writes the station's own Voice switch, so it is yours to opt into); the other positions are **during on-air calls** and **during every call**. Needs the station admin credentials and a SUB/WAVE from July 2026 or newer — switched on without either, a banner under the row says exactly what is missing. Music, jingles and listener requests keep working throughout, and your own hand on the station's Voice switch always wins. The full truth table — what stands down, what a mid-call show changeover costs, and why a crash cannot leave the station mute — is on [the on-air page](on-air.md#quieting-the-stations-own-dj).
+
+### Back-to-air commentary
+
+The one passing line on air after a call ends, re-voiced by the station in the persona — distinct from the announcements and segments a caller triggers mid-call, which run under their own permissions.
 
 ---
 
@@ -372,16 +394,19 @@ Colours — including **the station's own**, read from its `/themes` and followi
 
 ### On the caller's phone
 
-The Behaviour band — nothing visual:
-
 - whether calls start on the **loudspeaker**
+- the offer to **install the app** on Android phones
 - the card's **listener count** — "On air now · 2 listening", shown from one listener up, so a quiet hour never paints a zero
 - its **heart button** — the same public like any listener page sends, beside the record on the card. Both on by default
+
+### Station player & guide
+
+The two cards beside Lines, and what is on them:
+
 - the station player card, and **which card it opens on** — the phone or the player, the other a swipe across; the row at the card's foot names every card that is on
 - the **programme guide card** — the station's week, read from its public schedule through this server and cached five minutes: today's shows hour by hour, then every show with its description, its DJs and their published souls, and its times; each open show carries a share icon that copies a link (`/#show/<id>`) opening the card on that show. Off by default
 - the player's **cast button** — Chromecast on Chrome, AirPlay on Safari, on by default and always on show while the switch is on; pressing it starts the stream if needed, and reopening the picker is how you switch speakers or stop casting
 - the player's **operator side**, off by default: a **skip button** beside the heart and an **operator mode** on the request line — one-shot commands through the text line's own brain, receipts flashed in place and a Booth tab reading the 48-hour action log. Both are doors onto admin-backed writes, so each is gated twice: these switches put the furniture on the sheet, and the permission matrix decides which tier's key may use it
-- how loud the station plays under the answering machine
 
 ### After the conversation
 
@@ -398,18 +423,9 @@ The Embed band — the preview offers the embed view beside it.
 
 ---
 
-## Reference
+## Diagnostics
 
-### What callers can ask
-
-Derived from the permissions above, grouped by what the DJ does with the ask:
-
-- **just talk / ask about the station** — reads and in-character answers, no permission needed
-- **request music**
-- **put something on the air** — reaches every listener
-- **leave a message**
-
-Each row shows which tier gets it, and the actions that are never available are listed at the end. The same grouped list is the caller's own "What can I ask?" popup.
+The last page: pipeline check, speed test, recent calls, server logs, and the station's tool inventory. The running version is stamped underneath.
 
 ### Station tools
 
@@ -418,10 +434,6 @@ Each row shows which tier gets it, and the actions that are never available are 
 Below the list, **How the DJ finds a record** sets out the five ways in and which kind of ask takes each, and a short note names what the station can do that the call line still doesn't use.
 
 ---
-
-## Diagnostics
-
-The last page: pipeline check, speed test, recent calls, server logs. The running version is stamped underneath.
 
 ## Call sounds: how a sound resolves
 

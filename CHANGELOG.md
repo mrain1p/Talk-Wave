@@ -15,6 +15,12 @@ The LiveKit stack moves up: server 1.14.0, agents 1.9.4, browser client 2.26.3.
 - **Calls recover better from a dropped connection.** The browser client reconnects faster and no longer piles up audio contexts over mute and unmute.
 - **The DJ no longer says it undid something it never did.** Asked to undo a change it had refused, it would sometimes answer "consider it done" with nothing changed; it now gets caught and corrects itself.
 - **A call's "Ended" line says who ended it.** A call the DJ closed was written down as "the caller hung up" or "the worker shut down mid-call" at random; it now reads as the DJ wrapping up, with its reason.
+- **Reset only resets the page you are on, and asks first.** The button at the foot of every settings page used to put all two hundred settings on every page back to their defaults, with no question.
+- **API keys save themselves when you leave the box.** The separate Save keys buttons are gone; a key typed and then saved with the page's Save used to be quietly dropped.
+- **A fresh install gets a numbered setup list.** While the line is not ready, Notifications shows what is left as steps in order, ending with the pipeline check.
+- **Settings sit where you would look for them.** Who answers moved to The booth (it applies to every door), voicemail and text access sit beside the phone's under Access, What callers can ask sits right under the permissions it reads, Back-to-air commentary moved to On air, and the player and guide switches have their own section. The Reference page is gone; Station tools is on Diagnostics.
+- **The settings panel fits a phone.** Under 760px the page chips become one menu, so all eleven pages are reachable instead of three.
+- **Help text points at places that exist.** Seven "go here" pointers named sections that had moved or been renamed, and the station-login notification sent you to Access instead of Configuration. A test now checks every one.
 
 ## 1.0.16
 

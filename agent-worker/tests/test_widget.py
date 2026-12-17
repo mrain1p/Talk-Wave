@@ -439,9 +439,11 @@ class TestPanelLoadsOnOpen(unittest.TestCase):
         supers = {g: sup for g, sup, *_ in settings_store.GROUPS}
         self.assertEqual(supers["voicemail"], "voicemail")
         self.assertEqual(supers["chat"], "texts")
-        for g in ("call", "turns", "closing", "tunein",
-                  "callback", "sounds", "effects"):
+        for g in ("call", "turns", "closing", "tunein", "sounds", "effects"):
             self.assertEqual(supers[g], "calls", f"{g} left the Calls page")
+        # Back-to-air commentary moved to On air (2026-12-16 panel review): one line on the
+        # station's air, spoken by the station — the broadcast's question, not a call's.
+        self.assertEqual(supers["callback"], "air")
         # 0.97.81 gave the on-air route its own page (operator's ask): the
         # two quick kills got their first settings rows, and ducking moved
         # in beside them — it is about the one broadcast voice, not the

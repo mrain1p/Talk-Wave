@@ -1285,6 +1285,8 @@
     padding: 2px 6px; border-radius: 999px;
     color: var(--dimmer); border: 1px solid var(--line);
   }
+  a.needsadmin { cursor: pointer; text-decoration: none; }
+  a.needsadmin:hover { border-color: currentColor; }
   .needsadmin.missing {
     color: color-mix(in srgb, var(--accent) 78%, var(--dim));
     border-color: color-mix(in srgb, var(--accent) 35%, transparent);
@@ -3010,12 +3012,16 @@
   /* Grow to justify a full row, but capped — a lone chip on the wrap's
      last row otherwise stretches into a page-wide bar. */
   body.panelpage .panelnav a { flex: 1 1 auto; max-width: 320px; white-space: nowrap; }
+  /* Under 760px the chip row gives way to one menu (2026-12-16). The slide that stood here
+     showed three of twelve chips on a phone, and nothing said the rest existed. */
+  .navmenu { display: none; }
   @media (max-width: 760px) {
-    body.panelpage .panelnav {
-      flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none;
+    body.panelpage .panelnav { display: none; }
+    body.panelpage .navmenu {
+      display: block; width: 100%; margin: 0 0 14px; padding: 9px 10px;
+      font-family: var(--font-mono); font-size: 12px; letter-spacing: .08em;
+      color: var(--text); border-radius: 0;
     }
-    body.panelpage .panelnav::-webkit-scrollbar { display: none; }
-    body.panelpage .panelnav a { flex: 1 0 auto; }
   }
   /* The current page's chip: coral ink and a light coral fill — one mark,
      because there is exactly one page open at a time. */
@@ -3097,6 +3103,12 @@
        row of its own rather than sharing one. */
     body.panelpage .masthead .stationbar { order: 4; margin: 8px 0 0; }
     body.panelpage #stationBarVol { flex: 0 1 84px; }
+    /* On a phone the row's help wraps under its field, and at the desktop's spacing it sat
+       as near the NEXT row's label as its own (2026-12-16): help hugs its field, and the
+       gap goes between rows instead. */
+    body.panelpage .row > .hint.inrow { padding-top: 3px; }
+    body.panelpage .grid2 > .row { margin-bottom: 16px; }
+    body.panelpage details.sec > .body > .row { margin-bottom: 16px; }
   }
 
   /* --- footer -------------------------------------------------------------- */

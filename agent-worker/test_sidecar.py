@@ -629,6 +629,7 @@ from tests.test_chat import (  # noqa: F401
     TestTheTypedBrainIsTheSameBrainInADifferentRegister,
 )
 from tests.test_docs import (  # noqa: F401
+    TestHelpPointsAtPlacesThatExist,
     TestAContributorIsToldWhatIsTrue,
     TestTheOperationsPagesSayWhatTheEdgeDoes,
     TestTheDocsKeepUpWithTheCode,

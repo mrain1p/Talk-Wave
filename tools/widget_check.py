@@ -507,7 +507,7 @@ PANEL_KEEP_OFF = {
     "setPwBtn": "opens the change-password flow",
     "setGuestBtn": "sets a guest code the rest of the sweep would then need",
     "uploadSoundBtn": "a file picker the harness cannot close",
-    "resetBtn": "resets every setting to defaults, mid-sweep",
+    "resetBtn": "resets this page's settings to defaults, mid-sweep",
     "clearGuestBtn": "destructive",
     "ovClear": "destructive — clears the station override",
     "dumpBtn": "destructive — pulls the show off air",
@@ -914,19 +914,18 @@ def check_panel(browser, rep: Report, base: str) -> None:
                 ", ".join(n for n, ok in zip(BTNS, before) if not ok))
 
     # Force a second paintSecrets the way the operator does: type a station
-    # credential and press Save keys. The stub has no /settings/secrets route,
-    # so the POST fails — and postSecrets repaints on every branch, which is
-    # the paint this row is here for.
+    # credential and leave the box, which saves it. The stub has no
+    # /settings/secrets route, so the POST fails — and postSecrets repaints on
+    # every branch, which is the paint this row is here for.
     page.evaluate(
         "() => { const el = document.getElementById('sec_subwave_admin_user');"
-        " if (el) { el.value = 'widget-check'; }"
-        " const bar = document.querySelector('#keys_station .testrow');"
-        " if (bar) bar.querySelector('button').click(); }")
+        " if (el) { el.value = 'widget-check';"
+        " el.dispatchEvent(new Event('change')); } }")
     page.wait_for_timeout(600)
     after = page.evaluate(where, list(BTNS))
     if all(after):
         rep.add("ok", "panel: they survive a second paintSecrets "
-                      "(the Save-keys repaint)")
+                      "(the key-save repaint)")
     else:
         rep.add("FAIL", "panel: station buttons after a repaint",
                 "gone until a reload: "
