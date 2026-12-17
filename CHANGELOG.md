@@ -9,7 +9,6 @@ Release notes for operators. One entry per release to `main`; work in flight on
 The LiveKit stack moves up: server 1.14.0, agents 1.9.4, browser client 2.26.3.
 
 - **LiveKit server 1.14.0 is a security release.** LiveKit recommends everyone on 1.13.11 or earlier upgrade. Change `livekit/livekit-server:v1.13.5` to `v1.14.0` in your compose file; nothing in `livekit.yaml` changes.
-- **The DJ answers what you said over an uncuttable line again.** The new agents SDK renamed the field the dropped words travel in; without the fix those words would have been silently thrown away.
 - **The DJ can learn how long each caller pauses.** **Learn each caller's pauses** under Turn-taking (off by default) learns from a caller's mid-thought pauses, and from any time the DJ came in too early, and gives someone who stops to think a longer wait.
 - **Deciding when you have finished talking always stays on your box.** The end-of-turn model is now named outright rather than left to the SDK, which picks LiveKit's hosted model when the worker runs in dev mode.
 - **Calls recover better from a dropped connection.** The browser client reconnects faster and no longer piles up audio contexts over mute and unmute.
