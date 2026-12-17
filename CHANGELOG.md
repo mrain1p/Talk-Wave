@@ -4,9 +4,9 @@ Release notes for operators. One entry per release to `main`; work in flight on
 `dev` sits under Unreleased until then, and the version bumps once at release
 (the full commit-by-commit detail is in git history).
 
-## Unreleased
+## 1.0.17
 
-The LiveKit stack moves up: server 1.14.0, agents 1.9.4, browser client 2.26.3.
+A LiveKit security update (server 1.14.0, agents 1.9.4, browser client 2.26.3), and a settings panel that is easier to find your way around.
 
 - **Update LiveKit too: this one is a security release, and pulling Talk Wave alone will not do it.** LiveKit runs in its own container, so change the `livekit-server` image in your compose file to `livekit/livekit-server:v1.14`, then `docker compose pull && docker compose up -d`. Following the `v1.14` line means LiveKit's patches now arrive with every pull; nothing in `livekit.yaml` changes.
 - **The dashboard now tells you when LiveKit is out of date.** If the LiveKit server your callers join is older than the version Talk Wave was tested on, Notifications says so after the next call, with the line to change.

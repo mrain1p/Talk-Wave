@@ -21,7 +21,7 @@ would have reported an update that was actually a downgrade, for ever. 97 > 10
 sorts correctly everywhere.
 """
 
-APP_VERSION = "1.0.16"
+APP_VERSION = "1.0.17"
 
 # The oldest LiveKit server this build was tested against. The compose file follows the same
 # minor line (`livekit/livekit-server:v1.14`), so patches reach an operator on a pull - but
