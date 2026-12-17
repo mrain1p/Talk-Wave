@@ -2717,6 +2717,27 @@ class TestEndingACallDisconnectsTheCaller(unittest.TestCase):
         self.assertEqual(ctx.shutdown_reasons, ["time limit"],
                          "a failed room delete stranded the agent in the call")
 
+    def test_the_record_hears_why_we_hung_up_whichever_close_event_wins(self):
+        # Two DJ-ended calls on the 1.9.4 build, 2026-12-16, one after the other: the first
+        # was recorded as "the caller hung up", the second as "the worker shut down mid-call".
+        # The record read ctx.shutdown_reason, which no SDK has, so the SDK's race between
+        # the room delete and the job shutdown wrote the answer. hangup now keeps it.
+        import asyncio
+        import pathlib
+
+        from call import session as call_session
+        from call.hangup import end_call, hung_up_because
+
+        ctx, other = self._ctx(), self._ctx()
+        asyncio.run(end_call(ctx, "the DJ wrapped up the call (done)"))
+        self.assertEqual(hung_up_because(ctx), "the DJ wrapped up the call (done)")
+        self.assertEqual(hung_up_because(other), "",
+                         "a call this side never ended must fall through to the SDK's reason")
+        src = pathlib.Path(call_session.__file__).read_text(encoding="utf-8")
+        self.assertIn("hung_up_because(self.ctx) or self.ended", src)
+        self.assertNotIn("shutdown_reason", src,
+                         "JobContext has no shutdown_reason; reading it is always empty")
+
 
 class TestTheCloseReasonIsReadable(unittest.TestCase):
     """0.9.76 mapped the SDK's close reason to plain words and assumed the enum

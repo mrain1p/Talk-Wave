@@ -52,6 +52,7 @@ from . import (arc as arc_mod, asks as asks_mod, background, clocks, comeback,
 from .actions import CallActions
 from .air import CallAgent, OnAirGuard
 from .air_log import AirLog
+from .hangup import hung_up_because
 from .record import CallRecord
 from .turns import turn_handling
 from .providers import build_llm, build_stt, build_tts, llm_conn_options
@@ -186,10 +187,9 @@ class CallSession:
 
         self.started_at = time.time()
         self.heard = {"n": 0}
-        # Why the call ended, as the SDK saw it. ctx.shutdown_reason is empty
-        # when the caller simply hangs up, so the record could not tell "they
-        # rang off" from "the line dropped" — which is the first thing you want
-        # to know when someone reports a call cutting out.
+        # Why the call ended, as the SDK saw it: the only witness when the
+        # caller rang off or the line dropped, which is the first thing you
+        # want to know when someone reports a call cutting out.
         self.ended = {"reason": ""}
         # Filled in once the persona is known — see prepare().
         self.record: CallRecord | None = None
@@ -814,11 +814,10 @@ class CallSession:
                 log.warning("the on-air relay did not close cleanly: %s", e)
 
         duration = time.time() - self.started_at
-        # Ours first — attach_time_limit and the idle goodbye set a real reason.
-        # The SDK's close reason fills the gap they leave, which is every call
-        # the caller ended themselves.
-        reason = (getattr(self.ctx, "shutdown_reason", "") or ""
-                  or self.ended.get("reason", ""))
+        # Ours first — the DJ, the idle goodbye and the time limit all hang up
+        # through hangup.end_call, which says why. The SDK's close reason fills
+        # the gap, which is every call the caller ended themselves.
+        reason = hung_up_because(self.ctx) or self.ended.get("reason", "")
 
         # One greppable line per call: what happened, at a glance.
         log.info(
