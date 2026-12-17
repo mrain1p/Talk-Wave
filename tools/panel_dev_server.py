@@ -387,9 +387,9 @@ _STUB_TRACK_START = int(__import__("time").time()) - 95
 # Byte for byte the tag both pages carry (TestTheLiveKitScriptIsPinnedToItsBytes holds the
 # three copies together): a tag this does not match is not stripped, and the page then
 # waits on a CDN the sandbox blackholes.
-LIVEKIT_TAG = ('<script src="https://cdn.jsdelivr.net/npm/livekit-client@2.21.0'
+LIVEKIT_TAG = ('<script src="https://cdn.jsdelivr.net/npm/livekit-client@2.26.3'
                '/dist/livekit-client.umd.js"'
-               ' integrity="sha384-gDU80RlmAnHKgj4uOWIhnTIb6vAUef/+NqGPuIEfbEQYGfqzyeJDwC2XElesqctC"'
+               ' integrity="sha384-g+JnYDMRw2v8aUuqGfwPsYxX6Zm+G0OyBebeLZJV60vNdvpbiNvrywpMOVpM5j0b"'
                ' crossorigin="anonymous"></script>')
 
 # What stands in for the SDK. Not `{}`: with a token fixture the widget goes
