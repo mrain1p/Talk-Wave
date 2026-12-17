@@ -12,6 +12,8 @@ The LiveKit stack moves up: server 1.14.0, agents 1.9.4, browser client 2.26.3.
 - **The DJ can learn how long each caller pauses.** **Learn each caller's pauses** under Turn-taking (off by default) learns from a caller's mid-thought pauses, and from any time the DJ came in too early, and gives someone who stops to think a longer wait.
 - **Deciding when you have finished talking always stays on your box.** The end-of-turn model is now named outright rather than left to the SDK, which picks LiveKit's hosted model when the worker runs in dev mode.
 - **Calls recover better from a dropped connection.** The browser client reconnects faster and no longer piles up audio contexts over mute and unmute.
+- **The DJ no longer says it undid something it never did.** Asked to undo a change it had refused, it would sometimes answer "consider it done" with nothing changed; it now gets caught and corrects itself.
+- **A call's "Ended" line says who ended it.** A call the DJ closed was written down as "the caller hung up" or "the worker shut down mid-call" at random; it now reads as the DJ wrapping up, with its reason.
 
 ## 1.0.16
 
