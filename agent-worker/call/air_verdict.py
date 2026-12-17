@@ -160,6 +160,29 @@ class AirVerdict:
             return False
         return float((state or {}).get("at") or 0.0) <= self._ours_sent_at
 
+    def _ours_audible(self, state: dict | None, now: float) -> str:
+        """The voiceId of OUR OWN action, from the moment it reaches the caller's ear - once.
+
+        mark_on_air closes the gate itself, so the watch loop never sees a busy EDGE for the DJ's
+        own announcements and never hands over (see call/own_air.py for what that cost). This is
+        the edge it misses: a queued or speaking push for a voice stamped after we sent ours, at
+        the instant the caller starts to hear it, judged on the same caller-time clock as
+        _push_verdict. A voice from before our send is what was already playing, not ours.
+        """
+        if not (state and self.on_air and self._ours_sent_at):
+            return ""
+        vid = str(state.get("voiceId") or "")
+        if not vid or vid == getattr(self, "_cut_id", "") or (
+                state.get("phase") not in ("queued", "speaking")):
+            return ""
+        try:
+            at = float(state.get("airAt") or state.get("at") or 0)
+        except (TypeError, ValueError):
+            return ""
+        if at < self._ours_sent_at - 1.0:
+            return ""
+        return vid if now >= at + self.caller_lag() - self.handover_secs else ""
+
     def _pushed_state(self) -> dict | None:
         """The last verified push, raw — the voice lifecycle ("v": 2 with a
         phase: queued / speaking / clear). A pre-1.8 entry still reads back

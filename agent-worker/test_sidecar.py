@@ -425,6 +425,8 @@ from tests.test_brain import (  # noqa: F401
     TestPromptAssembly,
     TestPrompts,
     TestEveryMouthSpeaksAsTheSameDJ,
+)
+from tests.test_drill_harness import (  # noqa: F401
     TestTheConductHarnessCannotReachTheRealStation,
     TestTheDrillsMcpReadsKeepUpWithTheRegistry,
 )
@@ -627,6 +629,7 @@ from tests.test_chat import (  # noqa: F401
     TestTheTypedBrainIsTheSameBrainInADifferentRegister,
 )
 from tests.test_docs import (  # noqa: F401
+    TestHelpPointsAtPlacesThatExist,
     TestAContributorIsToldWhatIsTrue,
     TestTheOperationsPagesSayWhatTheEdgeDoes,
     TestTheDocsKeepUpWithTheCode,
@@ -758,6 +761,7 @@ from tests.test_release_path import (  # noqa: F401
     TestAMergeToMainMustCarryAVersion,
     TestTheWorkflowStillGatesTheImage,
     TestTheShippedComposeRunsOneImageTwice,
+    TestTheLiveKitServerFloorIsTheComposeLine,
     TestTheLiveKitScriptIsPinnedToItsBytes,
     TestEveryActionIsPinnedToACommit,
     TestTheInstallerFetchesARelease,

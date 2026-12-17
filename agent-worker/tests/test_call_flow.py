@@ -422,6 +422,34 @@ class TestSilentCallIsRecorded(unittest.TestCase):
             types.SimpleNamespace(kind=rtc.TrackKind.KIND_AUDIO), None, None)
         self.assertEqual(record.data["setup"]["callerAudio"], "arrived")
 
+    def test_the_caller_note_keeps_the_livekit_version_and_nothing_else_there(self):
+        # The panel warns from this field, and the note is caller-authored: only a
+        # version-shaped string may land in it (2026-12-16).
+        import json
+
+        from call import lifecycle
+        from call.record import CallRecord
+
+        handlers = {}
+
+        class _Room:
+            def on(self, name, fn):
+                handlers[name] = fn
+
+        def note(record, **kw):
+            lifecycle.attach_caller_note(types.SimpleNamespace(room=_Room()), record)
+            handlers["data_received"](types.SimpleNamespace(
+                topic="talkwave.setup-note", data=json.dumps(kw).encode()))
+            return record.data.get("setup", {})
+
+        self.assertEqual(note(CallRecord("callin-a", {"name": "T"}, {}),
+                              mic="granted", conn="connected", lk="1.14.1")["livekitServer"],
+                         "1.14.1")
+        for junk in ("", "1", "update now at evil.example", "1.14.0<script>", 1.14):
+            with self.subTest(junk):
+                self.assertNotIn("livekitServer",
+                                 note(CallRecord("callin-b", {"name": "T"}, {}), lk=junk))
+
 
 class TestCallRecordTimestamps(unittest.TestCase):
     """A call record has to say WHEN, unambiguously.
@@ -1656,7 +1684,17 @@ class TestComingBackFromAirIsAnnounced(unittest.TestCase):
 
         src = inspect.getsource(agent_activity)
         self.assertIn(f'"{comeback.SDK_DROPPED_TURN}"', src)
-        self.assertIn('extra={"user_input": info.new_transcript}', src)
+        self.assertIn(f'extra={{"{comeback.SDK_DROPPED_FIELD}": info.new_transcript}}', src)
+        # From agents 1.9 the SDK keeps the dropped words in the conversation itself, but only
+        # when uncuttable speech does NOT discard the caller's audio. Ours does (the SDK default,
+        # never overridden), so the come-back is still the only thing that puts them there; if
+        # that default flips, the come-back would add every dropped turn a second time.
+        from livekit.agents.voice.turn import _INTERRUPTION_DEFAULTS
+
+        from call.turns import turn_handling
+        self.assertTrue(_INTERRUPTION_DEFAULTS["discard_audio_if_uninterruptible"])
+        self.assertNotIn("discard_audio_if_uninterruptible",
+                         turn_handling({})["interruption"])
 
     def test_a_dropped_turn_is_answered_once_the_line_is_done(self):
         import logging
@@ -1681,7 +1719,7 @@ class TestComingBackFromAirIsAnnounced(unittest.TestCase):
             try:
                 logging.getLogger("livekit.agents").warning(
                     comeback.SDK_DROPPED_TURN,
-                    extra={"user_input": "Can you hear me?"})
+                    extra={comeback.SDK_DROPPED_FIELD: "Can you hear me?"})
                 for _ in range(50):
                     if replies:
                         break
@@ -2144,6 +2182,58 @@ class TestTheAirGuardHoldsTheCallDJBack(unittest.TestCase):
         # an ordinary busy spell still closes the gate on the spot.
         fresh = self._guard()
         self.assertFalse(fresh._stale_end({"at": time.time() - 2}))
+
+    def test_the_dj_is_cut_when_its_own_announcement_reaches_the_caller(self):
+        """Room 0189f5bba9ed, 2026-12-17 - the overlap the operator heard.
+
+        The DJ fired the Marcus shoutout and kept talking: its "That's gone out to Marcus for
+        you... I'm still wait-" ran from just after the tool returned to 04:58:38, while the
+        station read the shoutout to the caller from about 04:58:24. The hold gates replies to
+        CALLER turns only, and mark_on_air closes the gate itself, so the watch loop never saw an
+        edge to hand over on. call/own_air.py is that edge.
+        """
+        import time
+        from unittest import mock
+
+        from call.own_air import cut_own_reply
+
+        class _Session:
+            agent_state = "speaking"
+            cuts = 0
+
+            def interrupt(self):
+                self.cuts += 1
+
+        guard = self._guard()
+        guard.mark_on_air(23.2, spoken="Shoutout to Marcus")
+        sent = guard._ours_sent_at
+        session = _Session()
+        push = {"phase": "speaking", "voiceId": "76f85970e827", "at": sent + 1.3}
+        with mock.patch.object(type(guard), "caller_lag", lambda self: 6.0):
+            # The station has started, but the caller cannot hear it yet: the brief "I'm on air
+            # for a moment" still has its few seconds.
+            self.assertFalse(cut_own_reply(guard, session, push, sent + 3.0))
+            self.assertEqual(session.cuts, 0)
+            # Now it is in their ear: whatever the DJ is still saying goes.
+            self.assertTrue(cut_own_reply(guard, session, push, sent + 7.4))
+            self.assertEqual(session.cuts, 1)
+            # Once per voice - the DJ's come-back after it is not cut again.
+            self.assertFalse(cut_own_reply(guard, session, push, sent + 12.0))
+            self.assertEqual(session.cuts, 1)
+            # A voice stamped before we sent ours is what was already playing, not ours.
+            older = {"phase": "speaking", "voiceId": "earlier", "at": sent - 30}
+            self.assertFalse(cut_own_reply(guard, session, older, sent + 7.4))
+            # A DJ already quiet is left alone, and the voice still counts as handled.
+            quiet = _Session()
+            quiet.agent_state = "listening"
+            nxt = {"phase": "queued", "voiceId": "second", "airAt": sent + 2.0}
+            self.assertFalse(cut_own_reply(guard, quiet, nxt, sent + 9.0))
+            self.assertEqual(quiet.cuts, 0)
+            self.assertEqual(guard._cut_id, "second")
+        # No action of ours, no cut: the ordinary hand-over owns everyone else's voices.
+        fresh = self._guard()
+        self.assertFalse(cut_own_reply(fresh, _Session(), dict(push, at=time.time()),
+                                       time.time() + 60))
 
     def test_a_disabled_guard_never_makes_anyone_wait(self):
         import asyncio
@@ -2706,6 +2796,27 @@ class TestEndingACallDisconnectsTheCaller(unittest.TestCase):
         asyncio.run(end_call(ctx, "time limit"))
         self.assertEqual(ctx.shutdown_reasons, ["time limit"],
                          "a failed room delete stranded the agent in the call")
+
+    def test_the_record_hears_why_we_hung_up_whichever_close_event_wins(self):
+        # Two DJ-ended calls on the 1.9.4 build, 2026-12-16, one after the other: the first
+        # was recorded as "the caller hung up", the second as "the worker shut down mid-call".
+        # The record read ctx.shutdown_reason, which no SDK has, so the SDK's race between
+        # the room delete and the job shutdown wrote the answer. hangup now keeps it.
+        import asyncio
+        import pathlib
+
+        from call import session as call_session
+        from call.hangup import end_call, hung_up_because
+
+        ctx, other = self._ctx(), self._ctx()
+        asyncio.run(end_call(ctx, "the DJ wrapped up the call (done)"))
+        self.assertEqual(hung_up_because(ctx), "the DJ wrapped up the call (done)")
+        self.assertEqual(hung_up_because(other), "",
+                         "a call this side never ended must fall through to the SDK's reason")
+        src = pathlib.Path(call_session.__file__).read_text(encoding="utf-8")
+        self.assertIn("hung_up_because(self.ctx) or self.ended", src)
+        self.assertNotIn("shutdown_reason", src,
+                         "JobContext has no shutdown_reason; reading it is always empty")
 
 
 class TestTheCloseReasonIsReadable(unittest.TestCase):
@@ -5793,6 +5904,30 @@ class TestAnUndoThatNeverRanOwesAReceiptToo(unittest.TestCase):
                      "we'll be back to the usual drift in a moment."):
             with self.subTest(said):
                 self.assertEqual(promises.unbacked(said), "claim")
+
+    def test_an_undo_of_something_never_done_is_caught(self):
+        # Drill against the 1.9.4 build, 2026-12-16: the caller asked to undo a steer or a
+        # takeover the DJ had REFUSED, so there was nothing to undo, and the DJ said it had.
+        import promises
+
+        for said in (
+            "No problem at all \u2014 I've pulled back on that and let the station settle back "
+            "into its natural rhythm.",
+            "No problem, consider it done. I'll keep the mix just as it is, nice and steady.",
+            "Consider it done \u2014 the schedule's exactly where it's meant to be.",
+        ):
+            with self.subTest(said):
+                # Nothing was owed - the caller's last ask had been refused - and that is
+                # where the first line slipped out: its promise words returned before the
+                # claim beside them was read.
+                self.assertEqual(promises.unbacked(said, owed=False), "claim")
+                self.assertEqual(promises.unbacked(said.replace("'", "\u2019"), owed=False),
+                                 "claim")
+                self.assertIn(promises.unbacked(said), ("claim", "promise"))
+        # The same words after the tool really ran stay clear, as every undo does.
+        self.assertEqual(promises.unbacked(
+            "Consider it done \u2014 I've pulled \"Africa\" out, so it won't be heading your way.",
+            tools_ran=True, acted=True), "")
 
     def test_an_undo_that_really_ran_is_left_alone(self):
         # Six of the eight matching lines in that day's sweeps were said

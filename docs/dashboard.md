@@ -86,6 +86,7 @@ The dashboard's other column names what still stands between this deployment and
 
 - Every row is computed from the same live signals the tiles read, so **the two can never disagree**.
 - Every row jumps to its fix.
+- On a fresh install the gaps come first as **numbered steps**, in the order they unblock each other — the admin password, the station, the AI provider and its key, the voice — and the last step is **run the full pipeline check**, the one thing that proves the rest. The numbers count from 1 whatever is already done.
 - Any settings page holding one of these gaps wears a **coral pin** in the page picker, so the problem is visible from every page, not just this one.
 - An empty column says the line is ready, rather than vanishing.
 

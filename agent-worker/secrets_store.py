@@ -107,17 +107,17 @@ SECRET_HELP: dict[str, str] = {
     "google_api_key": "Gemini models and voices, and Google speech-to-text.",
     "deepseek_api_key": "DeepSeek chat and reasoner.",
     "requesty_api_key": "Aggregator — many vendors behind one key. Models are read live from your account.",
-    "cheaperinference_api_key": "Aggregator the station offers too (SUB/WAVE 1.33) — bare model ids like "
+    "cheaperinference_api_key": "Aggregator the station offers too — bare model ids like "
                                 "gpt-5.4-mini. Models are read live from your account.",
     "gateway_api_key": "Vercel's aggregator. Models are read live from your account.",
     "deepgram_api_key": "The fastest speech-to-text on a call, and the only one that gives word-by-word captions.",
     "tts_api_key": "Optional, and usually for a self-hosted or local speech server: only if that "
                    "endpoint wants a bearer token of its own. Blank falls back to the OpenAI key "
-                   "on an OpenAI host. Test with voice below — the sample plays through this key.",
-    "elevenlabs_api_key": "Sent as xi-api-key by the ElevenLabs adapter. Pick that adapter under Backend below.",
+                   "on an OpenAI host. Test voice above plays its sample through this key.",
+    "elevenlabs_api_key": "Sent as xi-api-key by the ElevenLabs adapter. Pick the ElevenLabs adapter above.",
     "fish_api_key": "Used by the Fish Audio adapter — the station's third cloud voice, shared here.",
-    "subwave_admin_user": "The station's own login — see what it unlocks above.",
-    "subwave_admin_pass": "The station's own login — see what it unlocks above.",
+    "subwave_admin_user": "The username you sign in to the station's own admin with.",
+    "subwave_admin_pass": "Its password. Both are needed — what they unlock is listed above.",
 }
 
 # Nothing round-trips in the clear — not even the admin username, and not the

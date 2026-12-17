@@ -551,8 +551,8 @@ async def fake_search(self, q, offset=0, limit=30):
     return [t for t in LIBRARY if _matches(t, q)][offset:offset + limit]
 
 
-async def fake_submit(self, text, requester=""):
-    STATION_CALLS.append(("submit_request", {"text": text, "requester": requester}))
+async def fake_submit(self, text, name=""):
+    STATION_CALLS.append(("submit_request", {"text": text, "requester": name}))
     fault = _fault("submit_request")
     if fault == "429":
         # The station's own words. The DJ turned this one sentence into "the
@@ -564,8 +564,8 @@ async def fake_submit(self, text, requester=""):
     return {"requestId": "req_test_1"}
 
 
-async def fake_status(self, rid):
-    STATION_CALLS.append(("request_status", {"id": rid}))
+async def fake_status(self, request_id):
+    STATION_CALLS.append(("request_status", {"id": request_id}))
     if _fault("request_status") == "wrong":
         # The resolver matched something else. The DJ must say so — reading
         # the caller's ask back as though it were the receipt is the lie the
@@ -651,7 +651,11 @@ async def fake_cancel_block(self, block_id):
     return {"ok": True, "removed": 1, "kept": 0, "label": "the block"}
 
 
-async def fake_say(self, message, mode="styled", kind="", before=""):
+# Same parameters as StationClient.dj_say, so a keyword call reaches the recorder rather than a
+# TypeError the sweep would blame on the DJ (tests/test_drill_harness.py).
+async def fake_say(self, text, mode="styled", kind="callin", hold_for_gap=False, before="",
+                   timeout=None):
+    message = text
     STATION_CALLS.append(("dj_say", {"message": message, "mode": mode,
                                      "kind": kind, "before": before}))
     if before:
@@ -697,8 +701,8 @@ async def fake_segment(self, kind):
 # reached the station would not just make a noise for a moment, it would leave
 # a different show pinned for an hour after the script had finished — and the
 # cancel would clear a pin the operator had set themselves.
-async def fake_pin(self, show_id, minutes):
-    STATION_CALLS.append(("pin_show", {"showId": show_id, "minutes": minutes}))
+async def fake_pin(self, show_id, minutes, until="fixed"):
+    STATION_CALLS.append(("pin_show", {"showId": show_id, "minutes": minutes, "until": until}))
     return {"ok": True}
 
 

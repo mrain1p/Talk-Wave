@@ -13,7 +13,7 @@ The parts, and the path your voice takes through them.
                                           SUB/WAVE MCP (allowlisted)
 ```
 
-Your voice reaches a speech-to-text engine, an LLM answers as the DJ who is on air right now, and a text-to-speech voice says it back — a full loop every turn, with the station's own tools attached. Everything runs on **your** hardware and **your** API keys (or fully local with Ollama and the bundled Whisper).
+Your voice reaches a speech-to-text engine, an LLM answers as the DJ who is on air right now, and a text-to-speech voice says it back — a full loop every turn, with the station's own tools attached. Everything runs on **your** hardware and **your** API keys (or fully local with Ollama and the bundled Whisper). Deciding when you have finished talking is a small model inside the worker too: no audio goes to a cloud service to make that call.
 
 | Component | What it does |
 |---|---|

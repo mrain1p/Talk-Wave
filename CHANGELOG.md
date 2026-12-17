@@ -4,6 +4,25 @@ Release notes for operators. One entry per release to `main`; work in flight on
 `dev` sits under Unreleased until then, and the version bumps once at release
 (the full commit-by-commit detail is in git history).
 
+## 1.0.17
+
+A LiveKit security update (server 1.14.0, agents 1.9.4, browser client 2.26.3), and a settings panel that is easier to find your way around.
+
+- **Update LiveKit too: this one is a security release, and pulling Talk Wave alone will not do it.** LiveKit runs in its own container, so change the `livekit-server` image in your compose file to `livekit/livekit-server:v1.14`, then `docker compose pull && docker compose up -d`. Following the `v1.14` line means LiveKit's patches now arrive with every pull; nothing in `livekit.yaml` changes.
+- **The dashboard now tells you when LiveKit is out of date.** If the LiveKit server your callers join is older than the version Talk Wave was tested on, Notifications says so after the next call, with the line to change.
+- **The DJ can learn how long each caller pauses.** **Learn each caller's pauses** under Turn-taking (off by default) learns from a caller's mid-thought pauses, and from any time the DJ came in too early, and gives someone who stops to think a longer wait.
+- **Deciding when you have finished talking always stays on your box.** The end-of-turn model is now named outright rather than left to the SDK, which picks LiveKit's hosted model when the worker runs in dev mode.
+- **Calls recover better from a dropped connection.** The browser client reconnects faster and no longer piles up audio contexts over mute and unmute.
+- **The DJ no longer talks over its own shoutout.** Asked to put something on air during a call, the DJ could keep chatting while the station read it out, so you heard two DJs at once; it now stops the moment the announcement reaches the caller and comes back when it ends.
+- **The DJ no longer says it undid something it never did.** Asked to undo a change it had refused, it would sometimes answer "consider it done" with nothing changed; it now gets caught and corrects itself.
+- **A call's "Ended" line says who ended it.** A call the DJ closed was written down as "the caller hung up" or "the worker shut down mid-call" at random; it now reads as the DJ wrapping up, with its reason.
+- **Reset only resets the page you are on, and asks first.** The button at the foot of every settings page used to put all two hundred settings on every page back to their defaults, with no question.
+- **API keys save themselves when you leave the box.** The separate Save keys buttons are gone; a key typed and then saved with the page's Save used to be quietly dropped.
+- **A fresh install gets a numbered setup list.** While the line is not ready, Notifications shows what is left as steps in order, ending with the pipeline check.
+- **Settings sit where you would look for them.** Who answers moved to The booth (it applies to every door), voicemail and text access sit beside the phone's under Access, What callers can ask sits right under the permissions it reads, Back-to-air commentary moved to On air, and the player and guide switches have their own section. The Reference page is gone; Station tools is on Diagnostics.
+- **The settings panel fits a phone.** Under 760px the page chips become one menu, so all eleven pages are reachable instead of three.
+- **Help text points at places that exist.** Seven "go here" pointers named sections that had moved or been renamed, and the station-login notification sent you to Access instead of Configuration. A test now checks every one.
+
 ## 1.0.16
 
 A hardening pass, plus this morning's 1.0.15: phones are offered the app, and nothing stored can be lost by a save.

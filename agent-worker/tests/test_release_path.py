@@ -235,6 +235,43 @@ class TestTheShippedComposeRunsOneImageTwice(unittest.TestCase):
                         "the template an operator copies no longer runs :latest")
 
 
+class TestTheLiveKitServerFloorIsTheComposeLine(unittest.TestCase):
+    """LiveKit is its own container, so pulling Talk Wave never moves it: the compose file an
+    operator copied is what they run for good. The shipped compose follows one minor line, the
+    panel warns below the floor, and the two are one number - move one without the other and
+    the panel either nags an operator on the line we ship or stays quiet below it."""
+
+    def setUp(self):
+        compose = REPO / "docker-compose.yaml"
+        if not compose.is_file():
+            self.skipTest("docker-compose.yaml is not in this checkout")
+        self.compose = compose.read_text(encoding="utf-8")
+
+    def test_the_compose_follows_the_floors_minor_line(self):
+        from version import LIVEKIT_SERVER_FLOOR
+
+        tags = re.findall(r"^\s+image:\s*livekit/livekit-server:(\S+)", self.compose, re.M)
+        self.assertEqual(len(tags), 1, tags)
+        line = ".".join(LIVEKIT_SERVER_FLOOR.split(".")[:2])
+        self.assertEqual(tags[0], "v" + line,
+                         "the compose pin and LIVEKIT_SERVER_FLOOR name different lines")
+
+    def test_health_announces_the_floor_and_the_panel_reads_it(self):
+        live = (REPO / "agent-worker" / "api" / "live.py").read_text(encoding="utf-8")
+        panel = (REPO / "web-widget" / "panel.js").read_text(encoding="utf-8")
+        self.assertIn('"livekitFloor": LIVEKIT_SERVER_FLOOR', live)
+        self.assertIn("lkFloor = String(h.livekitFloor || '')", panel)
+        self.assertIn("newer(lkFloor, lkV)", panel,
+                      "the panel no longer compares the joined server against the floor")
+
+    def test_the_card_reports_the_server_it_joined(self):
+        call = (REPO / "web-widget" / "call.js").read_text(encoding="utf-8")
+        start = call.index("function sendSetupNote(")
+        body = call[start:call.index("\n  }\n", start)]
+        self.assertIn("room.serverInfo", body)
+        self.assertIn("lk: lk", body)
+
+
 _LIVEKIT_TAG = re.compile(r'<script src="https://cdn\.jsdelivr\.net/npm/livekit-client@[^>]*></script>')
 
 

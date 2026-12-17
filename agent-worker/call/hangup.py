@@ -10,10 +10,26 @@ from __future__ import annotations
 import asyncio
 import logging
 import time
+import weakref
 
 from livekit.agents import JobContext
 
 log = logging.getLogger("callin.agent")
+
+# Why WE hung up, per call: the one record of it. The call record used to read
+# `ctx.shutdown_reason`, an attribute no SDK version has ever had (checked
+# against 1.6.7 and 1.9.4 on 2026-12-16), so every DJ sign-off, idle goodbye and
+# time limit was written down as whichever SDK close event won the race against
+# the room delete - "the caller hung up" on one DJ-ended call and "the worker
+# shut down mid-call" on the next, the same evening. Weak, so a finished call's
+# context is not kept alive by it.
+_HUNG_UP_BECAUSE: "weakref.WeakKeyDictionary[JobContext, str]" = weakref.WeakKeyDictionary()
+
+
+def hung_up_because(ctx: JobContext) -> str:
+    """Why this side ended the call, or "" if it did not - the caller rang off,
+    the line dropped, or the worker went down."""
+    return _HUNG_UP_BECAUSE.get(ctx, "")
 
 # How long to wait for a sign-off to BEGIN before giving up on it, and how
 # long to let it run once it has. The first number is the one that matters:
@@ -89,6 +105,7 @@ async def end_call(ctx: JobContext, reason: str) -> None:
     as a normal remote hangup.
     """
     log.info("ending call (%s)", reason)
+    _HUNG_UP_BECAUSE[ctx] = reason
     try:
         from livekit import api as lk_api
 

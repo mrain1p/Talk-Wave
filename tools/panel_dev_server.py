@@ -387,9 +387,9 @@ _STUB_TRACK_START = int(__import__("time").time()) - 95
 # Byte for byte the tag both pages carry (TestTheLiveKitScriptIsPinnedToItsBytes holds the
 # three copies together): a tag this does not match is not stripped, and the page then
 # waits on a CDN the sandbox blackholes.
-LIVEKIT_TAG = ('<script src="https://cdn.jsdelivr.net/npm/livekit-client@2.21.0'
+LIVEKIT_TAG = ('<script src="https://cdn.jsdelivr.net/npm/livekit-client@2.26.3'
                '/dist/livekit-client.umd.js"'
-               ' integrity="sha384-gDU80RlmAnHKgj4uOWIhnTIb6vAUef/+NqGPuIEfbEQYGfqzyeJDwC2XElesqctC"'
+               ' integrity="sha384-g+JnYDMRw2v8aUuqGfwPsYxX6Zm+G0OyBebeLZJV60vNdvpbiNvrywpMOVpM5j0b"'
                ' crossorigin="anonymous"></script>')
 
 # What stands in for the SDK. Not `{}`: with a token fixture the widget goes
@@ -904,8 +904,10 @@ class Handler(BaseHTTPRequestHandler):
             import voice_effects
             return self._json({"effects": voice_effects.read()})
         if path == "/health":
+            from version import LIVEKIT_SERVER_FLOOR
             return self._json({"ok": True, "version": "dev",
-                               "livekit": "ws://stub", "onAirLive": False})
+                               "livekit": "ws://stub", "onAirLive": False,
+                               "livekitFloor": LIVEKIT_SERVER_FLOOR})
         # The programme guide's week, through the REAL shaper (api.guide)
         # so the fixture cannot drift from what the card is painted from:
         # a station-shaped payload in, the card's shape out. In the REAL

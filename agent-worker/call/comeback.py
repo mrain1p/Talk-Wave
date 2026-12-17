@@ -38,6 +38,10 @@ log = logging.getLogger("callin.agent")
 #: rewords it fails the build instead of quietly dropping callers' words again.
 SDK_DROPPED_TURN = ("skipping reply to user input, current speech generation "
                     "cannot be interrupted")
+#: The log record's field that carries the dropped words. agents 1.7 renamed it from `user_input`
+#: so its PII tagging could find it; read under the old name it is always empty, and every
+#: dropped turn goes unanswered with nothing logged. Pinned beside the message for that reason.
+SDK_DROPPED_FIELD = "lk.pii.user_input"
 
 
 def attach_air_watch(session, guard) -> None:
@@ -67,7 +71,7 @@ class _DroppedTurns(logging.Handler):
         try:
             if record.getMessage() != SDK_DROPPED_TURN:
                 return
-            text = str(getattr(record, "user_input", "") or "").strip()
+            text = str(record.__dict__.get(SDK_DROPPED_FIELD) or "").strip()
             if text:
                 self._loop.call_soon_threadsafe(self._on_drop, text)
         except Exception:                                      # noqa: BLE001

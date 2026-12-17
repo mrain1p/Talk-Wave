@@ -53,10 +53,11 @@ NAV_EXTRA_PAGES = [
 SUPERGROUPS = [
     ("config",    "Configuration",        "The station, the keys, and what listens, thinks and speaks."),
     ("safety",    "Permissions & safety", "What a caller may set in motion, and the limits around it."),
-    # Beside the permissions it reads back, rather than after Players. Its
-    # blurb has always said it is driven by them, and the picker bands it
-    # under Set up — two orders that disagree is one order nobody trusts.
-    ("ref",       "Reference",            "What a caller may ask for, and what the station publishes."),
+    # There was a Reference page here until 2026-12-16. Its live list of what callers can ask
+    # says it "follows the permissions above as you tick them, before you save" — true only
+    # while it shares a page with them, and as a page of its own the operator could never
+    # see the two at once. The list now sits under Caller permissions; the station's tool
+    # inventory, which nobody configures, is a Diagnostics row.
     # "The booth" at 0.98.22, closing the ambiguity the 2026-08-13 note left
     # open. That note said the word meant two things on one panel — this page
     # and the dashboard's switch cluster — and that if it ever read
@@ -129,8 +130,11 @@ GROUPS = [
     # Prose, not fields: what stands in front of the line, said once. The
     # operator asked for the layers to be explained where the doors are.
     ("secinfo",  "safety", "How the doors work", "The layers in front of the line."),
-    ("security", "safety", "Access",        "Who opens this panel, and who can call."),
+    ("security", "safety", "Access",        "Who opens this panel, and who may use each door."),
     ("perms",    "safety", "Caller permissions", "The station actions a caller can trigger."),
+    # Straight under the rows it reads back, so ticking one shows its effect without leaving
+    # the page.
+    ("ask",      "safety", "What callers can ask", "Driven by the permissions above."),
     # Beside the usage caps rather than on the Calls page — the hard
     # per-call ceiling is one more spend limit, and the operator went looking
     # for it here. The rest of what "Call length" used to hold (sign-off,
@@ -145,7 +149,7 @@ GROUPS = [
     # (operator's call, 0.10.64): the records cover calls, chats and
     # voicemails alike, so "what the booth writes down" is the honest home.
     ("context",  "dj",     "Station awareness",  "What the DJ knows before picking up."),
-    ("style",    "dj",     "House style",        "Light steers on top of the persona."),
+    ("style",    "dj",     "House style",        "Who answers, and light steers on top of the persona."),
     ("record",   "dj",     "Transcripts",   "Calls, texts and voicemails — what is written to disk, and for how long."),
 
     # Calls: the door and its ceilings, then the order a call has a shape in
@@ -163,7 +167,7 @@ GROUPS = [
     # permissions + Speech hygiene, which is a page about one thing rather
     # than a page with a limits section bolted on.
     ("usage",    "calls",  "Call limits",        "Generous ceilings that stop runaway use."),
-    ("call",     "calls",  "Greeting",           "Which DJ picks up, and how the call opens."),
+    ("call",     "calls",  "Greeting",           "How the call opens."),
     # Greeting's mirror: how a call ends, in character — the sign-off steer,
     # the idle check-ins, and how early the DJ may hang up were scattered
     # across House style and Call length, and the operator asked where the
@@ -172,7 +176,6 @@ GROUPS = [
     ("closing",  "calls",  "Closing the call",   "How a call ends, in character."),
     ("tunein",   "calls",  "Station audio in the call",
      "Whether the caller counts as a listener, and whether they hear the broadcast."),
-    ("callback", "calls",  "Back-to-air commentary", "One line after the call — nothing more."),
     ("sounds",   "calls",  "Call sounds",         "Ring, pickup and hang-up."),
     # Moved out of Voice: the effect shapes the CALL's sound, not the TTS
     # backend, and the operator kept looking for it here.
@@ -200,6 +203,9 @@ GROUPS = [
     # not answer. The name now says BOTH directions the section holds.
     ("onair",    "air",    "Call vs broadcast",
      "When both would talk at once: the call pauses for the air, the station quiets for the call."),
+    # Under Calls until 2026-12-16. It is a line on the station's air, spoken by the station
+    # and needing its admin login — the same question this page answers, not a call's.
+    ("callback", "air",    "Back-to-air commentary", "One line on air after the call — nothing more."),
     # Open Lines sits on the On air page because that is what it is: the
     # booth reaching OUT to the broadcast, rather than a door reaching in.
     # It spans all three doors — a topic put up on air is answerable on the
@@ -227,12 +233,11 @@ GROUPS = [
     ("talkbar",   "card",  "The talk bar",        "The caller's microphone control."),
     ("buttons",   "card",  "The buttons",         "The three doors — order, labels, word and icon."),
     ("surface",   "card",  "Card colours",        "Colours and skin for the whole card."),
-    ("phone",     "card",  "On the caller's phone", "Nothing visual — how a call behaves in the hand."),
+    ("phone",     "card",  "On the caller's phone", "How a call behaves in the hand, and the card's small extras."),
+    ("player",    "card",  "Station player & guide", "The two cards beside Lines, and what is on them."),
     ("feedback",  "card",  "After the conversation", "Whether the card asks how it went."),
     ("embed",     "card",  "Embed frame",         "The embed's options, and the snippet to paste."),
 
-    ("ask",      "ref",    "What callers can ask", "Driven by the permissions above."),
-    ("tools",    "ref",    "Station tools",        "Every tool the station publishes, and who can reach it."),
 ]
 
 
@@ -256,6 +261,7 @@ GROUP_ALIASES = {
     "sounds":    "ringtone audio beep",
     "surface":   "color palette theme skin",
     "phone":     "mobile handset",
+    "player":    "music stream cast lyrics skip guide schedule swipe",
     "embed":     "iframe snippet cors origins",
     "effects":   "color radio filter",
     "context":   "knowledge memory what the dj knows",
@@ -346,9 +352,8 @@ SCHEMA: dict[str, dict] = {
         help="Built-in needs nothing and pays in CPU; a cloud ear needs a "
              "key and hears better — the notes above spell out the trade."),
     "stt_model": dict(group="ears", kind="select", label="Model",
-        help="Smallest to largest — base.en is the default because it is "
-             "light, not because it hears best. The ladder under the field "
-             "spells out each model's trade."),
+        help="Built-in: each option says its trade — base.en is the default because "
+             "it is light, not because it hears best. A cloud ear lists its own models."),
 
     # --- voice ---
     "tts_mode": dict(group="voice", kind="select", label="Backend", alias="api key tts speech",
@@ -408,12 +413,10 @@ SCHEMA: dict[str, dict] = {
              "says it can't. Queues nothing and costs no action."),
     "allow_listener_countries": dict(group="perms", kind="select", tiered=True,
         label="Say where listeners tune in from", admin=True,
-        help="One line in the DJ's briefing: the countries the station's own "
-             "last-24-hours rollup says its listeners came from, so \"where's "
-             "everyone listening from?\" gets a real answer. Only countries "
-             "with at least three listeners are named — on a small station one "
-             "listener's country points at a person — and never the sites or "
-             "pages they came from. A read: queues nothing, costs no action."),
+        help="One line in the DJ's briefing: the countries the station's last day of "
+             "listeners came from, so \"where's everyone listening from?\" gets a real "
+             "answer. Only countries with at least three listeners, so one listener "
+             "is never pointed at. A read: queues nothing, costs no action."),
     "allow_exact_queue": dict(group="perms", kind="select", tiered=True, label="Queue the exact track picked",
         admin=True,
         needs=("allow_library_search", TIERS),
@@ -470,8 +473,8 @@ SCHEMA: dict[str, dict] = {
         label="Operator commands from the player",
         help="Who may drive the booth from the player's request line — "
              "one-shot typed commands through the same brain and tools the "
-             "text line runs, each spending an LLM turn. The player switch "
-             "that shows the mode at all is on the caller's-phone page."),
+             "text line runs, each spending an LLM turn. The switch that shows "
+             "the mode at all is Players → Station player & guide."),
     "allow_dj_segment": dict(group="perms", kind="select", tiered=True, admin=True,
         label="Fire a programme beat",
         help="Station ID, the hour, a link, guest banter, an intro or outro — "
@@ -486,14 +489,10 @@ SCHEMA: dict[str, dict] = {
              "can also cancel one, including one you set yourself."),
     "allow_steer": dict(group="perms", kind="select", tiered=True, admin=True,
         label="Steer the station for a while",
-        help="Leans what the station picks and says from a sentence in the "
-             "caller's words (\"more upbeat for the next hour\", \"90s hip hop "
-             "till the next show\") or one of your playlists, for 15 to 720 "
-             "minutes or until the schedule changes, then lets go by itself. "
-             "The station's own steer (SUB/WAVE 1.31+); it opens with five "
-             "picked tracks at the end of the record playing. A takeover's "
-             "reach without a named DJ: everyone hears it, and starting one "
-             "ends a running takeover. The DJ can also lift one early."),
+        help="Leans what the station picks and says for 15 to 720 minutes, from a "
+             "sentence in the caller's words (\"more upbeat for the next hour\") or one "
+             "of your playlists, then lets go by itself. Everyone hears it; starting one "
+             "ends a running takeover, and the DJ can lift it early."),
     "allow_on_air": dict(group="perms", kind="select", tiered=True, admin=True,
         label="Go live on the station",
         help="The phone-in: the conversation airs while it happens, one "
@@ -590,7 +589,7 @@ SCHEMA: dict[str, dict] = {
     "chat_max_messages": dict(group="chat", kind="number",
         label="Messages per chat", alias="rate limit cap",
         help="A ceiling on one conversation, not a rate: hitting it closes "
-             "the chat politely. 0 = no ceiling."),
+             "the chat politely. 0 = no limit."),
     "chat_max_minutes": dict(group="chat", kind="number",
         label="Longest chat", unit="min",
         help="However active, a chat this old is closed and written down — "
@@ -598,15 +597,15 @@ SCHEMA: dict[str, dict] = {
     "max_open_chats": dict(group="chat", kind="number",
         label="Open chats at once", alias="rate limit throttle cap",
         help="Across all callers. Each open chat is a transcript in memory "
-             "and a potential LLM spend; 0 = unlimited."),
+             "and a potential LLM spend; 0 = no limit."),
     "chats_per_hour": dict(group="chat", kind="number",
         label="New chats per hour", alias="rate limit throttle cap",
         help="Fresh conversations opened per hour, all callers together. "
-             "0 = unlimited. Resuming an existing chat is never counted."),
+             "0 = no limit. Resuming an existing chat is never counted."),
     "chats_per_day": dict(group="chat", kind="number",
         label="New chats per day", alias="rate limit throttle cap",
         help="The hard wallet ceiling on fresh chats, all callers together — "
-             "the text line's equivalent of Calls per day. 0 = unlimited."),
+             "the text line's equivalent of Calls per day. 0 = no limit."),
     "chat_caller_cooldown_secs": dict(group="chat", kind="number",
         label="Reopen wait time", unit="sec", alias="rate limit throttle spam",
         help="How long ONE caller waits between opening chats — the text "
@@ -633,10 +632,8 @@ SCHEMA: dict[str, dict] = {
     "chat_type_pace": dict(group="chat", kind="select",
         label="Typing pace",
         needs=("chat_reveal", "typing"),
-        help="How fast the words appear. Normal is about a brisk human typist "
-             "— the old speed ran at ~400 words a minute, which read as a "
-             "machine. A long reply always lands within a few seconds "
-             "whatever this says."),
+        help="How fast the words appear. Normal is about a brisk human typist. "
+             "A long reply always lands within a few seconds whatever this says."),
     "chat_greeting": dict(group="chat", kind="text",
         label="Canned greeting",
         placeholder="You're through to the booth — what's on your mind?",
@@ -654,7 +651,7 @@ SCHEMA: dict[str, dict] = {
              "never \"are you still there?\", and never while the DJ still "
              "owes a reply. On by default."),
     "chat_reprompt_secs": dict(group="chat", kind="number",
-        label="…after", unit="sec",
+        label="Nudge after", unit="sec",
         needs=("chat_reprompt", True),
         help="How long a caller may be quiet, the ball in their court, before "
              "a nudge. 75 by default — under a phone typist's pace reads as "
@@ -710,8 +707,7 @@ SCHEMA: dict[str, dict] = {
     "show_chat_button": dict(group="buttons", kind="check",
         label="“Text the booth” button",
         help="A third way in, beside Call: typed conversation with the "
-             "on-air DJ. Needs the text line switched on under Running "
-             "the line."),
+             "on-air DJ. Needs the Text line switch on the dashboard."),
     "embed_chat_button": dict(group="buttons", kind="check",
         label="“Text the booth” button (embed)",
         help="The same door on the embedded card. Off by default: three "
@@ -719,23 +715,23 @@ SCHEMA: dict[str, dict] = {
     # Per-feature button display: two ticks each (word, icon) for Call,
     # Leave-a-message and Text. At least one must be on for a door that is
     # offered — the widget falls back to the word if both are cleared, so a
-    # blank button is impossible. Words edit under Wording; the icon is a
+    # blank button is impossible. The words are set in this same section; the icon is a
     # line drawing in the card's own ink, not an emoji glyph.
     "call_show_words": dict(group="buttons", kind="check",
         label="Call button — word",
-        help="Show the Call button's WORDS (edit them under Wording)."),
+        help="Show the Call button's WORDS (the words are set in this section)."),
     "call_show_emoji": dict(group="buttons", kind="check",
         label="Call button — icon", alias="icon logo",
         help="Show a phone icon on the Call button."),
     "vm_show_words": dict(group="buttons", kind="check",
         label="Leave-a-message button — word",
-        help="Show the message button's WORDS (edit them under Wording)."),
+        help="Show the message button's WORDS (the words are set in this section)."),
     "vm_show_emoji": dict(group="buttons", kind="check",
         label="Leave-a-message button — icon", alias="icon logo",
         help="Show an envelope icon on the message button."),
     "chat_show_words": dict(group="buttons", kind="check",
         label="Text button — word",
-        help="Show the Text button's WORDS (edit them under Wording)."),
+        help="Show the Text button's WORDS (the words are set in this section)."),
     "chat_show_emoji": dict(group="buttons", kind="check",
         label="Text button — icon", alias="icon logo",
         help="Show a speech-bubble icon on the Text button."),
@@ -903,21 +899,21 @@ SCHEMA: dict[str, dict] = {
         help="Auto follows the viewer and keeps the toggle. Light and dark force "
              "one and hide it. Inherit matches the page the widget is embedded "
              "in; on this page it behaves as auto."),
-    "swipe_player": dict(group="phone", kind="check",
+    "swipe_player": dict(group="player", kind="check",
         label="Station player card", alias="mobile phone swipe",
         help="A second card beside Lines: swipe across, or tap the row "
              "at the card's foot, for the full station player. It plays the "
-             "Stream URL from Calls → Tune the caller in — behind TLS, the "
+             "Stream URL from Calls → Station audio in the call — behind TLS, the "
              "public https stream. An embed carries it only if its snippet "
              "asks (Embed frame → Cards). A call stops the music."),
-    "show_guide": dict(group="phone", kind="check",
+    "show_guide": dict(group="player", kind="check",
         label="Programme guide card", alias="schedule shows week guide",
         help="A third card beside Lines and the player: the station's "
              "week — today's shows hour by hour, then every show with its "
              "description, its DJs and its times. Read from the station's "
              "public schedule through this server, cached five minutes. "
              "Off, and the row never names it — an embed's Cards included."),
-    "guide_shelved_shows": dict(group="phone", kind="check",
+    "guide_shelved_shows": dict(group="player", kind="check",
         label="Shelved shows in the guide", alias="schedule roster hidden",
         needs=("show_guide", True),
         help="The guide leads with the shows that actually air this week. A "
@@ -936,14 +932,14 @@ SCHEMA: dict[str, dict] = {
              "any listener page sends, through the same per-listener limits "
              "the station already enforces. Works with or without the "
              "swipe-up player."),
-    "player_skip_button": dict(group="phone", kind="check",
+    "player_skip_button": dict(group="player", kind="check",
         needs=("swipe_player", True),
         label="Skip button on the player", alias="next track",
         help="A skip control beside the heart — station-wide, everyone "
              "hears the record end. The button only appears for callers "
              "whose tier clears \"Skip the current track\" in Permissions; "
              "this switch decides whether it is on the sheet at all."),
-    "player_operator_mode": dict(group="phone", kind="check",
+    "player_operator_mode": dict(group="player", kind="check",
         needs=("swipe_player", True),
         label="Operator mode on the request line", alias="commands booth",
         help="The request box grows a second face: one-shot commands "
@@ -952,7 +948,7 @@ SCHEMA: dict[str, dict] = {
              "back and listed under a Booth tab. Who may command is "
              "\"Operator commands\" in Permissions; each command spends an "
              "LLM turn."),
-    "player_cast_button": dict(group="phone", kind="check",
+    "player_cast_button": dict(group="player", kind="check",
         needs=("swipe_player", True),
         label="Cast button on the player", alias="chromecast airplay",
         help="The player's cast control — Chromecast on Chrome, AirPlay on "
@@ -962,13 +958,11 @@ SCHEMA: dict[str, dict] = {
              "only on browsers with no casting at all."),
     "install_prompt": dict(group="phone", kind="check",
         label="Offer to install the app on phones", alias="pwa home screen add",
-        help="A small install icon in the card's header, on a phone that has the page "
-             "open in a browser tab and whose browser can install it (Chrome and Edge on "
-             "Android). Pressing it opens the browser's own install dialog; turned down "
-             "once, it never comes back on that phone. Never shown in an embed, in the "
-             "installed app, or while a call or text line is open. iPhones have no "
-             "install button to press, so they never see it."),
-    "player_lyrics": dict(group="phone", kind="check",
+        help="A small install icon in the card's header, on Android phones whose "
+             "browser can install the page (Chrome, Edge). Turned down once, it never "
+             "comes back on that phone. Never shown in an embed, in the installed app, "
+             "or mid-call. iPhones have no install button, so never see it."),
+    "player_lyrics": dict(group="player", kind="check",
         needs=("swipe_player", True),
         label="Lyrics on the player", alias="words karaoke lyric",
         help="A Lyrics tab beside Up next, shown only while the record on "
@@ -976,15 +970,15 @@ SCHEMA: dict[str, dict] = {
              "sung lights up. The words are the station's own (its Lyrics "
              "setting, and LRCLIB when it has that on). Off removes the tab "
              "for everyone."),
-    "start_on_player": dict(group="phone", kind="select",
+    "start_on_player": dict(group="player", kind="select",
         label="Opens on",
         needs=("swipe_player", True),
         help="Which card a caller lands on; the other is always one swipe "
              "away, and the row at the card's foot names both. Browsers "
              "still wait for one tap before any audio starts, whichever you "
              "pick — that is their rule, not a fault."),
-    "vm_player_duck": dict(group="phone", kind="number",
-        label="Player under the machine", unit="%", alias="loudness duck voicemail",
+    "vm_player_duck": dict(group="voicemail", kind="number",
+        label="Station under the machine", unit="%", alias="loudness duck voicemail",
         help="While the machine rings, greets and records, the station plays "
              "underneath at this volume — Tune-in's own move. 10 by default; "
              "0 keeps the machine quiet; much above 20 it bleeds into the "
@@ -1072,7 +1066,7 @@ SCHEMA: dict[str, dict] = {
         help="'Warm ask' picks up in persona and invites them in. 'Mid-world' "
              "answers in character and lets the caller lead. Neither reads out "
              "a menu."),
-    "persona_override": dict(group="call", kind="select", label="Who answers",
+    "persona_override": dict(group="style", kind="select", label="Who answers",
         help="Default is whoever is actually live on air. Pin one DJ and every "
              "door answers as them: calls, the text line, voicemail and the "
              "card. Or roll a different one from the roster for each call and "
@@ -1086,18 +1080,25 @@ SCHEMA: dict[str, dict] = {
         label="Wait before replying", unit="sec",
         help="How long the DJ waits after you stop making sound. Lower feels "
              "snappier and cuts off anyone who pauses to think; higher adds that "
-             "much to every reply. 0 keeps the SDK's tuned default."),
+             "much to every reply."),
     "max_endpointing_delay": dict(group="turns", kind="number",
         label="Longest wait", unit="sec",
         help="The ceiling on the above when someone is clearly mid-sentence. "
-             "0 keeps the default. Must not be below the minimum."),
+             "Must not be below the wait before replying."),
+    "adaptive_endpointing": dict(group="turns", kind="check",
+        label="Learn each caller's pauses", alias="dynamic endpointing adaptive wait",
+        help="Off, every caller gets the same wait. On, the DJ learns during "
+             "the call from the pauses this caller takes mid-thought, and from "
+             "any time it came in too early and got talked over, and waits "
+             "longer for someone slow and deliberate. The two waits above stay "
+             "its floor and ceiling."),
     "min_interruption_secs": dict(group="turns", kind="number",
         needs=("allow_interruptions", True),
         label="Sound needed to interrupt", unit="sec",
-        help="How much SOUND — not words — stops the DJ mid-sentence. The "
-             "SDK's half-second floor let the record cut the DJ off with "
-             "tune-in on, so this ships at 0.8s. Raise on a speakerphone, "
-             "lower if the DJ is slow to yield; 0 hands back to the SDK."),
+        help="How much SOUND — not words — stops the DJ mid-sentence. 0.8s by "
+             "default, because half a second let the station's own record cut the "
+             "DJ off. Raise on a speakerphone, lower if the DJ is slow to yield; 0 "
+             "keeps the built-in default."),
     "allow_interruptions": dict(group="turns", kind="check",
         label="Let the caller talk over the DJ", alias="barge-in interrupt microphone",
         help="On is how a phone call works. Off is steadier on a speakerphone, "
@@ -1134,11 +1135,11 @@ SCHEMA: dict[str, dict] = {
              "refusal into a message; the caps and redial wait still refuse — "
              "a message costs transcription. 'Always' makes the line "
              "voicemail-only: no LLM turns, the cheapest way to run it."),
-    "allow_voicemail": dict(group="perms", kind="select", tiered=True,
+    "allow_voicemail": dict(group="security", kind="select", tiered=True,
         label="Leave a voicemail",
         help="Who may talk to the machine at all. [The machine](#voicemail) "
              "decides WHEN it answers; this decides WHO it answers for."),
-    "allow_chat": dict(group="perms", kind="select", tiered=True,
+    "allow_chat": dict(group="security", kind="select", tiered=True,
         label="Text the booth",
         help="Who may open the text line at all. [Text line](#chat) "
              "holds its clocks and ceilings; this decides WHO gets in."),
@@ -1269,12 +1270,10 @@ SCHEMA: dict[str, dict] = {
              "which is what makes voicemail cheap to leave wide open."),
     "voicemail_flow": dict(group="voicemail", kind="select",
         label="What a message is, by default",
-        help="Only matters while the ON AIR | OFF AIR switch is NOT on the "
-             "card. With it up the caller chooses: OFF AIR is the machine (a "
-             "private message, no audio kept), ON AIR the soundbite studio "
-             "(record, review, aired with the DJ around it; our copy of the "
-             "audio is deleted at send, and a voice drop's upload stays on "
-             "the station until its hourly sweep)."),
+        help="Only matters while the card has no ON AIR | OFF AIR switch. With it, "
+             "the caller chooses: OFF AIR is the machine (a private message, no audio "
+             "kept), ON AIR the soundbite studio (record, review, aired with the DJ "
+             "around it; our copy of the audio is deleted once it is sent)."),
     # vm_mixer_telnet and vm_air_base_url (the live relay's transport — the
     # studio stopped needing them at SUB/WAVE 1.36) deliberately have no
     # schema entry — the station_mcp_url ruling (0.10.80, operator's) applied
@@ -1327,7 +1326,7 @@ SCHEMA: dict[str, dict] = {
         help="Requests, on-air messages and segments together. At the limit the "
              "DJ says so warmly and keeps talking — never an error."),
     "caller_cooldown_secs": dict(group="usage", kind="number", label="Redial wait time", unit="sec", alias="rate limit throttle spam",
-        help="How long one caller waits before calling back. 0 while testing."),
+        help="How long one caller waits before calling back. 0 = no wait — handy while testing."),
 
     # --- speech hygiene ---
     "strip_stage_directions": dict(group="speech", kind="check", label="Strip stage directions", alias="asterisks",

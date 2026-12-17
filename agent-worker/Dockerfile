@@ -68,7 +68,7 @@ ENV PYTHONDONTWRITEBYTECODE=1
 # say otherwise: the Silero VAD model ships inside its wheel
 # (livekit/plugins/silero/resources/silero_vad.onnx) and none of the installed
 # plugins implements the step — there is no turn-detector plugin in
-# requirements.txt (checked against livekit-plugins 1.6.7; review, 2026-11-15).
+# requirements.txt (checked against livekit-plugins 1.9.4, 2026-12-16).
 # So `|| true` cannot hide a missing model today; it only keeps an outage from
 # failing the build. If a plugin that DOES download is added, drop the
 # `|| true` or have the worker's prewarm check for what this should have

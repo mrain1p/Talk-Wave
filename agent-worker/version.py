@@ -21,4 +21,13 @@ would have reported an update that was actually a downgrade, for ever. 97 > 10
 sorts correctly everywhere.
 """
 
-APP_VERSION = "1.0.16"
+APP_VERSION = "1.0.17"
+
+# The oldest LiveKit server this build was tested against. The compose file follows the same
+# minor line (`livekit/livekit-server:v1.14`), so patches reach an operator on a pull - but
+# LiveKit is a container of its own, and pulling Talk Wave never moves it: an operator who
+# copied an older compose stays on that server for good, with nothing on screen to say so.
+# 1.14.0 was a security release, and the first one where that mattered (2026-12-16). The card
+# reports the server it joined, and the panel compares it with this. One number; a test holds
+# the compose line to it (TestTheLiveKitServerFloorIsTheComposeLine).
+LIVEKIT_SERVER_FLOOR = "1.14.0"
