@@ -4,6 +4,11 @@ Release notes for operators. One entry per release to `main`; work in flight on
 `dev` sits under Unreleased until then, and the version bumps once at release
 (the full commit-by-commit detail is in git history).
 
+## Unreleased
+
+- **Open Lines sounds like the DJ, not an announcement.** It used to open with "the lines are open, call in now" every time; the DJ now raises the subject as its own thought, gives its own take, and mentions once, lightly, where to reach it.
+- **Every Open Lines instruction now reaches the station whole.** The station cuts what it is handed at 500 characters and every one ran longer, so the DJ sometimes lost the address or the reminder not to read the instruction out.
+
 ## 1.0.17
 
 A LiveKit security update (server 1.14.0, agents 1.9.4, browser client 2.26.3), and a settings panel that is easier to find your way around.
