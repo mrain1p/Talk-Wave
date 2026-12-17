@@ -20,6 +20,7 @@ from .air_timing import (DUCK_PAD_SECS, MAX_STREAM_BUFFER_SECS,
                          speaking_secs)
 from .air_verdict import AirVerdict, _air_path  # noqa: F401
 from .background import spawn
+from .own_air import cut_own_reply
 
 log = logging.getLogger("callin.agent")
 
@@ -104,10 +105,9 @@ class OnAirGuard(AirVerdict):
         # First tick of quiet inside a busy spell, or 0 when the air is busy.
         # The settle window is measured from here — see SETTLE_SECS.
         self._quiet_since = 0.0
-        # How close to the FORECAST air instant (voice.queued, 1.8+) the DJ
-        # hands over. The station can warn many seconds ahead — the whole
-        # point of the warning is that the call keeps flowing through the
-        # queue wait and steps away just before the voice lands, not that it
+        # How close to the FORECAST air instant (voice.queued, 1.8+) the DJ hands over. The
+        # station can warn many seconds ahead — the whole point of the warning is that the call
+        # keeps flowing through the queue wait and steps away just before the voice lands, not that it
         # gags for the entire lead (the operator's ask, 0.10.89).
         self.handover_secs = max(0.0, float(cfg.get("on_air_handover_secs") or 0))
         # Last streamBufferSeconds the station reported, primed from the last
@@ -627,6 +627,7 @@ class OnAirGuard(AirVerdict):
             if speech is not None and speech_read_at:
                 aged = (speech[0] + (now - speech_read_at), speech[1])
             state = self._pushed_state()
+            cut_own_reply(self, session, state, now)
             verdict = self._push_verdict(state, now) if state else None
             hand_line = "Hold on a second — let me let that go out on air first."
             aired_now = ""
@@ -728,9 +729,8 @@ class OnAirGuard(AirVerdict):
                             else "the estimate ran out")
                     if self.stepped_away:
                         self.stepped_away = False
-                        # NOT awaited: the loop has to keep watching while the
-                        # DJ returns, or it cannot notice the next utterance of
-                        # a banter break — which is what the 2s pad was for.
+                        # NOT awaited: the loop must keep watching while the DJ returns,
+                        # or it misses the next utterance of a banter break.
                         if getattr(self, "air_log", None):
                             self.air_log.said("back-from-air line")
                         self._comeback = asyncio.create_task(

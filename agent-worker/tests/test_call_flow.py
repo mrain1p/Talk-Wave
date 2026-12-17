@@ -2183,6 +2183,58 @@ class TestTheAirGuardHoldsTheCallDJBack(unittest.TestCase):
         fresh = self._guard()
         self.assertFalse(fresh._stale_end({"at": time.time() - 2}))
 
+    def test_the_dj_is_cut_when_its_own_announcement_reaches_the_caller(self):
+        """Room 0189f5bba9ed, 2026-12-17 - the overlap the operator heard.
+
+        The DJ fired the Marcus shoutout and kept talking: its "That's gone out to Marcus for
+        you... I'm still wait-" ran from just after the tool returned to 04:58:38, while the
+        station read the shoutout to the caller from about 04:58:24. The hold gates replies to
+        CALLER turns only, and mark_on_air closes the gate itself, so the watch loop never saw an
+        edge to hand over on. call/own_air.py is that edge.
+        """
+        import time
+        from unittest import mock
+
+        from call.own_air import cut_own_reply
+
+        class _Session:
+            agent_state = "speaking"
+            cuts = 0
+
+            def interrupt(self):
+                self.cuts += 1
+
+        guard = self._guard()
+        guard.mark_on_air(23.2, spoken="Shoutout to Marcus")
+        sent = guard._ours_sent_at
+        session = _Session()
+        push = {"phase": "speaking", "voiceId": "76f85970e827", "at": sent + 1.3}
+        with mock.patch.object(type(guard), "caller_lag", lambda self: 6.0):
+            # The station has started, but the caller cannot hear it yet: the brief "I'm on air
+            # for a moment" still has its few seconds.
+            self.assertFalse(cut_own_reply(guard, session, push, sent + 3.0))
+            self.assertEqual(session.cuts, 0)
+            # Now it is in their ear: whatever the DJ is still saying goes.
+            self.assertTrue(cut_own_reply(guard, session, push, sent + 7.4))
+            self.assertEqual(session.cuts, 1)
+            # Once per voice - the DJ's come-back after it is not cut again.
+            self.assertFalse(cut_own_reply(guard, session, push, sent + 12.0))
+            self.assertEqual(session.cuts, 1)
+            # A voice stamped before we sent ours is what was already playing, not ours.
+            older = {"phase": "speaking", "voiceId": "earlier", "at": sent - 30}
+            self.assertFalse(cut_own_reply(guard, session, older, sent + 7.4))
+            # A DJ already quiet is left alone, and the voice still counts as handled.
+            quiet = _Session()
+            quiet.agent_state = "listening"
+            nxt = {"phase": "queued", "voiceId": "second", "airAt": sent + 2.0}
+            self.assertFalse(cut_own_reply(guard, quiet, nxt, sent + 9.0))
+            self.assertEqual(quiet.cuts, 0)
+            self.assertEqual(guard._cut_id, "second")
+        # No action of ours, no cut: the ordinary hand-over owns everyone else's voices.
+        fresh = self._guard()
+        self.assertFalse(cut_own_reply(fresh, _Session(), dict(push, at=time.time()),
+                                       time.time() + 60))
+
     def test_a_disabled_guard_never_makes_anyone_wait(self):
         import asyncio
 
