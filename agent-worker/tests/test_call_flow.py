@@ -1656,7 +1656,17 @@ class TestComingBackFromAirIsAnnounced(unittest.TestCase):
 
         src = inspect.getsource(agent_activity)
         self.assertIn(f'"{comeback.SDK_DROPPED_TURN}"', src)
-        self.assertIn('extra={"user_input": info.new_transcript}', src)
+        self.assertIn(f'extra={{"{comeback.SDK_DROPPED_FIELD}": info.new_transcript}}', src)
+        # From agents 1.9 the SDK keeps the dropped words in the conversation itself, but only
+        # when uncuttable speech does NOT discard the caller's audio. Ours does (the SDK default,
+        # never overridden), so the come-back is still the only thing that puts them there; if
+        # that default flips, the come-back would add every dropped turn a second time.
+        from livekit.agents.voice.turn import _INTERRUPTION_DEFAULTS
+
+        from call.turns import turn_handling
+        self.assertTrue(_INTERRUPTION_DEFAULTS["discard_audio_if_uninterruptible"])
+        self.assertNotIn("discard_audio_if_uninterruptible",
+                         turn_handling({})["interruption"])
 
     def test_a_dropped_turn_is_answered_once_the_line_is_done(self):
         import logging
@@ -1681,7 +1691,7 @@ class TestComingBackFromAirIsAnnounced(unittest.TestCase):
             try:
                 logging.getLogger("livekit.agents").warning(
                     comeback.SDK_DROPPED_TURN,
-                    extra={"user_input": "Can you hear me?"})
+                    extra={comeback.SDK_DROPPED_FIELD: "Can you hear me?"})
                 for _ in range(50):
                     if replies:
                         break

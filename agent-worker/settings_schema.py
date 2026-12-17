@@ -1091,6 +1091,13 @@ SCHEMA: dict[str, dict] = {
         label="Longest wait", unit="sec",
         help="The ceiling on the above when someone is clearly mid-sentence. "
              "0 keeps the default. Must not be below the minimum."),
+    "adaptive_endpointing": dict(group="turns", kind="check",
+        label="Learn each caller's pauses", alias="dynamic endpointing adaptive wait",
+        help="Off, every caller gets the same wait. On, the DJ learns during "
+             "the call from the pauses this caller takes mid-thought, and from "
+             "any time it came in too early and got talked over, and waits "
+             "longer for someone slow and deliberate. The two waits above stay "
+             "its floor and ceiling."),
     "min_interruption_secs": dict(group="turns", kind="number",
         needs=("allow_interruptions", True),
         label="Sound needed to interrupt", unit="sec",

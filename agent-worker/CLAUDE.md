@@ -38,6 +38,7 @@ api/               the HTTP surface, one module per job
   override.py      the dashboard's station-override card
 call/
   session.py       the call object: prepare() -> start() -> greet()
+  turns.py         turn-taking: when the DJ decides the caller has finished
   lifecycle.py     behaviours attached to a live session (dead air, timeout, quiet caller)
   tools/           what the DJ may do mid-call — registry.py enforces the allowlist
   record.py        the call transcript written to CALLS_PATH

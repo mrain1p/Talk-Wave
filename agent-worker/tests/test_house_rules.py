@@ -1493,8 +1493,9 @@ class TestNoFileGrowsWithoutSomebodyDeciding(unittest.TestCase):
         # five lines in the ringing half, the seam untouched.
         # 961 at the 2026-11-28 review: the hush marker is dropped only after
         # engage() settles (the body lives in onair/hush.settle); two call
-        # lines, one per owner of the marker.
-        "agent-worker/call/session.py": (961, "the ringing half (prepare, "
+        # lines, one per owner of the marker. 886 on 2026-12-16: the turn-taking config moved
+        # out to call/turns.py when the agents 1.9.4 bump added a turn-model pin to it.
+        "agent-worker/call/session.py": (886, "the ringing half (prepare, "
                                               "resolve, the station server) "
                                               "split from the live half "
                                               "(start, behaviours, shutdown)"),

@@ -528,21 +528,21 @@ class TestTurnTakingDelaysAreOptOut(unittest.TestCase):
     sound, which is not patience — it is interrupting."""
 
     def test_unset_passes_nothing_at_all(self):
-        from call.session import turn_handling
+        from call.turns import turn_handling
 
         self.assertNotIn("endpointing", turn_handling({}))
         self.assertNotIn("endpointing", turn_handling(
             {"min_endpointing_delay": 0, "max_endpointing_delay": 0}))
 
     def test_a_real_value_is_passed_through(self):
-        from call.session import turn_handling
+        from call.turns import turn_handling
 
         self.assertEqual(
             turn_handling({"min_endpointing_delay": 0.8})["endpointing"],
             {"min_delay": 0.8})
 
     def test_nonsense_is_ignored_rather_than_raised(self):
-        from call.session import turn_handling
+        from call.turns import turn_handling
 
         self.assertNotIn(
             "endpointing", turn_handling({"min_endpointing_delay": "soon"}))
@@ -573,7 +573,7 @@ class TestTurnTakingSettingsReachTheCall(unittest.TestCase):
 
         from livekit.agents import AgentSession
 
-        from call.session import turn_handling
+        from call.turns import turn_handling
 
         # Built inside a loop: AgentSession.__init__ calls get_event_loop(), so
         # constructing one at import-time depends on whichever test ran last
@@ -628,6 +628,31 @@ class TestTurnTakingSettingsReachTheCall(unittest.TestCase):
             float(settings_store.FIELDS["min_interruption_secs"][1]), 0.5,
             "the shipped default must clear the SDK's own floor, or every "
             "deployment that never opens the panel gets the chopped turns")
+
+    def test_adaptive_endpointing_ships_off_and_turns_on(self):
+        # Off must be exactly the fixed wait every deployment already ran on; on must reach the
+        # SDK as its dynamic mode, with the operator's delays still the floor and ceiling.
+        import settings as settings_store
+
+        self.assertIs(settings_store.FIELDS["adaptive_endpointing"][1], False)
+        self.assertEqual(self._resolved({}).endpointing["mode"], "fixed")
+        on = self._resolved({"adaptive_endpointing": True,
+                             "min_endpointing_delay": 0.6, "max_endpointing_delay": 4.0})
+        self.assertEqual((on.endpointing["mode"], on.endpointing["min_delay"],
+                          on.endpointing["max_delay"]), ("dynamic", 0.6, 4.0))
+
+    def test_the_turn_model_stays_inside_the_worker_in_dev_mode(self):
+        # The SDK's own default is the hosted model whenever LIVEKIT_DEV_MODE is set and a
+        # LiveKit key is present, and run-local.ps1 starts the worker in dev mode with one.
+        from unittest import mock
+
+        from call.turns import local_turn_detector
+
+        with mock.patch.dict(os.environ, {"LIVEKIT_DEV_MODE": "1",
+                                          "LIVEKIT_API_KEY": "k", "LIVEKIT_API_SECRET": "s"}):
+            detector = local_turn_detector()
+        self.assertEqual(detector.model, "turn-detector-v1-mini")
+        self.assertIsNone(detector._cloud_opts, "a cloud transport was configured")
 
     def test_preemptive_generation_is_still_off(self):
         # Folding three settings into the same dict must not lose the thing

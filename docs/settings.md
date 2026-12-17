@@ -195,6 +195,8 @@ Which DJ picks up, the greeting style or a written opening line, and whether the
 
 When the DJ decides you have finished speaking, and whether a caller may talk over it. **The biggest lever on whether a call *feels* like a phone call.**
 
+The decision is made by a small end-of-turn model running inside the worker, which listens for whether a sentence sounded finished. The two waits bound it: **Wait before replying** is the least the DJ waits after you go quiet, **Longest wait** the most it ever holds on for someone mid-sentence. **Learn each caller's pauses** (off by default) lets the DJ adapt during a call: it learns from the pauses a caller takes mid-thought and from any time it came in too early and got talked over, so someone who pauses to think gets a longer wait, within those same two bounds. **Sound needed to interrupt** is how much sound, not words, stops the DJ mid-line; it ships above the engine's own floor so the station playing in the caller's room does not count as them talking.
+
 ### Closing the call
 
 The greeting's mirror: the hard ceiling on one call, the sign-off steer, the idle check-ins, and how early the DJ may hang up — how a call ends, in character.

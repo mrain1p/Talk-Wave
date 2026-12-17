@@ -296,6 +296,10 @@ FIELDS: dict[str, tuple[str | tuple[str, ...] | None, Any]] = {
     # worse answer than not answering.
     "min_endpointing_delay": (None, 0.0),
     "max_endpointing_delay": (None, 0.0),
+    # Off ships the behaviour every deployment already had: one fixed wait for every caller. On,
+    # the SDK's dynamic endpointing learns from the caller's mid-turn pauses and from replies they
+    # talked straight over, and lengthens the wait, with the two delays above as floor and ceiling.
+    "adaptive_endpointing":  (None, False),
     "allow_interruptions":   (None, True),
     # NOT 0, unlike the two delays above, and for a reason that only shows up
     # on a real call. 0 here means "leave the SDK's floor alone" and that floor
