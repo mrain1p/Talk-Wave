@@ -10173,9 +10173,10 @@
   }
   function wideWhen(w, r) {
     const day = Math.floor(r.start / 24) - w.now.dayIndex;
-    return { time: fmtHour(r.start),
-             day: day === 0 ? 'Today' : day === 1 ? 'Tomorrow'
-               : GUIDE_DAY_NAMES[((Math.floor(r.start / 24) % 7) + 7) % 7] };
+    // short: the weekday for a row's narrow time column, where 'Tomorrow' cut to 'Tom'.
+    const name = GUIDE_DAY_NAMES[((Math.floor(r.start / 24) % 7) + 7) % 7];
+    return { time: fmtHour(r.start), short: name,
+             day: day === 0 ? 'Today' : day === 1 ? 'Tomorrow' : name };
   }
   function wideDayLabel(now) {
     return now.label.replace(/^(\w{3})\w*, /, '$1 \u00b7 ');
@@ -10213,13 +10214,14 @@
     const box = $('wdLineupRows');
     box.textContent = '';
     $('wdLineupDay').textContent = wideDayLabel(w.now);
-    w.ahead.slice(0, 3).forEach((r, i) => {
+    const nextRun = w.ahead.find((r) => r.id !== w.liveId);
+    w.ahead.slice(0, 3).forEach((r) => {
       const show = w.byId[r.id], host = wideHost(w, show), when = wideWhen(w, r);
-      const b = wideEl('button', 'wdlrow' + (i ? '' : ' next'));
+      const b = wideEl('button', 'wdlrow' + (r === nextRun ? ' next' : ''));
       b.type = 'button';
       b.setAttribute('aria-label', (show.title || show.name) + ', ' + when.day + ' ' + when.time
         + (host ? ', with ' + host.name : ''));
-      const t = wideEl('span', 'wdltime', when.day === 'Today' ? when.time : when.day.slice(0, 3) + ' ' + when.time);
+      const t = wideEl('span', 'wdltime', when.day === 'Today' ? when.time : when.short + ' ' + when.time);
       const meta = wideEl('span', 'wdlmeta');
       meta.append(wideEl('span', 'wdltitle', show.title || show.name),
                   wideEl('span', 'wdlwho', host ? host.name : ''));
@@ -10318,10 +10320,24 @@
       if (takeoverOffered()) head.appendChild(takeoverBtn(ns.id, false));
       if (nh) head.querySelector('.wdface').onclick = () => wideOpenDj(nh.id);
       nextBox.appendChild(head);
+      // The same sections the show on air gets, so the room below is filled with what the
+      // listener would read next rather than left empty. The fade is drawn only when the
+      // words really are cut: drawn always, it greyed out a one-line write-up.
       const words = wideEl('div', 'wdgnwords');
-      if (ns.description) words.appendChild(wideEl('p', 'wdprose', ns.description));
-      if (nh && nh.soul) words.appendChild(wideEl('p', 'wdprose dim', nh.soul));
+      if (ns.description) words.appendChild(wideSection('About the show', ns.description));
+      if (nh && nh.soul) words.appendChild(wideSection('About ' + nh.name, nh.soul, 'soul'));
+      const nwk = wideEl('div', 'wdsect');
+      nwk.append(wideEl('span', 'wdlab', 'On the air this week'), wideWeekCells(w, ns.id));
+      words.appendChild(nwk);
       nextBox.appendChild(words);
+      // A section that does not fit whole goes, last first: a week row cut in half read as
+      // broken. Only the write-up itself is ever cut, and then it fades.
+      requestAnimationFrame(() => {
+        while (words.children.length > 1 && words.scrollHeight > words.clientHeight + 1) {
+          words.lastChild.remove();
+        }
+        words.classList.toggle('clipped', words.scrollHeight > words.clientHeight + 1);
+      });
     }
 
     // The lineup: what is ahead, today's or the week's, each row a way into
@@ -10330,6 +10346,10 @@
     rows.textContent = '';
     const until = w.now.abs + (wideRange === 'day' ? 24 : WEEK_H);
     const list = w.ahead.filter((r) => r.start < until);
+    // The flag and the Next up card name the same run. Flagging the first row
+    // instead named the show already on air, after a Put on air took it off
+    // its slot, while the card beside it named the one after.
+    const nextRun = w.ahead.find((r) => r.id !== w.liveId);
     let lastDay = '';
     list.forEach((r, i) => {
       const s = w.byId[r.id], h = wideHost(w, s), when = wideWhen(w, r);
@@ -10337,16 +10357,18 @@
         rows.appendChild(wideEl('div', 'wdgday', when.day));
       }
       lastDay = when.day;
-      const row = wideEl('div', 'wdgline' + (i ? '' : ' next'));
+      const row = wideEl('div', 'wdgline' + (r === nextRun ? ' next' : ''));
       row.setAttribute('role', 'button');
       row.tabIndex = 0;
       row.setAttribute('aria-label', (s.title || s.name) + ', ' + when.day + ' ' + when.time
         + (h ? ' \u2014 open ' + h.name + "'s page" : ''));
-      row.append(wideEl('span', 'wdgtime', when.time), wideFaceEl(h, 'sm'));
+      const t = wideRange === 'day' && when.day !== 'Today' ? when.short + ' ' + when.time : when.time;
+      row.append(wideEl('span', 'wdgtime', t), wideFaceEl(h, 'sm'));
       const meta = wideEl('div', 'wdgrmeta');
       const tl = wideEl('div', 'wdgrtitle');
       tl.appendChild(wideEl('span', 'wdgrname', s.title || s.name));
-      if (!i) tl.appendChild(wideEl('span', 'wdflag', 'Next'));
+      if (r === nextRun) tl.appendChild(wideEl('span', 'wdflag', 'Next'));
+      else if (r.id === w.liveId) tl.appendChild(wideEl('span', 'wdflag live', 'On air'));
       meta.appendChild(tl);
       const who = wideEl('div', 'wdgrwho');
       if (h) who.appendChild(wideEl('b', '', h.name));
@@ -10354,7 +10376,7 @@
       if (genre) who.append((h ? ' \u00b7 ' : '') + genre);
       meta.appendChild(who);
       row.appendChild(meta);
-      if (takeoverOffered()) row.appendChild(takeoverBtn(s.id, false));
+      if (takeoverOffered() && s.id !== w.liveId) row.appendChild(takeoverBtn(s.id, false));
       row.appendChild(wideEl('span', 'wdchev', '\u203a'));
       const go = () => wideOpenDj(h ? h.id : '');
       row.onclick = go;

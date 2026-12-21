@@ -6725,7 +6725,7 @@ html.twwide body .card.wide .wdlyrics .pllyr.on {
 
 /* The right column: the booth, its doors, the lineup. */
 .card.wide .wdright {
-  display: flex; flex-direction: column; gap: 16px; min-height: 0;
+  display: flex; flex-direction: column; gap: 12px; min-height: 0;
   border-left: 1px solid var(--hairline); padding-left: clamp(24px, 2.8vw, 40px);
   margin-left: -8px;
 }
@@ -6771,7 +6771,7 @@ html.twwide body .card.wide .wdcall .actionrow > button {
 }
 html.twwide body .card.wide .wdcall .actionrow > #callBtn,
 html.twwide body .card.wide .wdcall .actionrow > #hangBtn {
-  flex: 1 0 100%; order: -1; height: clamp(56px, 8vh, 72px); font-size: 15px; letter-spacing: var(--skin-label-tracking, .14em);
+  flex: 1 0 100%; order: -1; height: clamp(48px, 6vh, 60px); font-size: 15px; letter-spacing: var(--skin-label-tracking, .14em);
 }
 html.twwide body .card.wide .wdcall .talkrow,
 html.twwide body .card.wide .wdcall .chatrow,
@@ -6786,13 +6786,13 @@ html.twwide body .card.wide .wdcall .vmstudio { margin: 0; }
   flex-direction: column; gap: 10px; overflow: hidden; }
 .card.wide .wdlineup > * { flex: none; }
 .card.wide .wdlineup > .wdlrows { flex: 1 1 0; min-height: 0; container-type: size; }
-@container (max-height: 43px) { .card.wide .wdlrows > * { visibility: hidden; } }
+@container (max-height: 39px) { .card.wide .wdlrows > * { visibility: hidden; } }
 .card.wide .wdlrows { display: flex; flex-direction: column; flex-wrap: wrap; gap: 6px;
   column-gap: 40px; overflow: hidden; align-content: flex-start; }
 .card.wide .wdlrows > * { width: 100%; flex: none; }
 .card.wide .wdlrow {
   display: grid; grid-template-columns: 64px 32px minmax(0, 1fr); gap: 12px; align-items: center;
-  height: 44px; padding: 0 10px; background: var(--granite); border: 1px solid var(--hairline);
+  height: 40px; padding: 0 10px; background: var(--granite); border: 1px solid var(--hairline);
   color: var(--text); text-align: left; cursor: pointer; border-radius: 0; font: inherit;
 }
 .card.wide .wdlrow:hover { border-color: var(--coral); }
@@ -6880,7 +6880,8 @@ html.twwide body .card.wide .wide.playing .pldock #plPlayBtn .plpi-play { displa
 .card.wide .wdweek { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; }
 .card.wide .wdday { display: flex; flex-direction: column; gap: 4px; padding: 8px 10px;
   border: 1px solid var(--edge); min-width: 0; }
-.card.wide .wdday .wdhours { font-size: 12px; color: var(--dim); }
+.card.wide .wdday .wdhours { font-size: 12px; color: var(--dim); white-space: nowrap; overflow: hidden;
+  text-overflow: ellipsis; }
 .card.wide .wdday.none .wdhours { color: var(--dimmer); }
 .card.wide .wdday.today { border-color: var(--coral); background: var(--pick-live); }
 .card.wide .wdday.today .wdlab { color: var(--coral); }
@@ -6894,7 +6895,10 @@ html.twwide body .card.wide .wide.playing .pldock #plPlayBtn .plpi-play { displa
 .card.wide .wdgntitle { font-family: var(--font-mono); text-transform: var(--skin-label-case); font-weight: 700;
   font-size: 17px; letter-spacing: var(--skin-label-tracking, .08em); }
 .card.wide .wdgnwords { flex: 1; min-height: 0; overflow: hidden; display: flex; flex-direction: column;
-  gap: 10px; -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 28px), transparent);
+  gap: 14px; }
+.card.wide .wdgnwords > * { flex: none; }
+.card.wide .wdgnwords.clipped {
+  -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 28px), transparent);
   mask-image: linear-gradient(to bottom, #000 calc(100% - 28px), transparent); }
 .card.wide .wdgnwords .wdprose { font-size: 14px; line-height: 21px; color: var(--dim); }
 .card.wide .wdghead { display: flex; align-items: center; gap: 12px; min-height: 28px; flex: none; }
@@ -6909,7 +6913,7 @@ html.twwide body .card.wide .wide.playing .pldock #plPlayBtn .plpi-play { displa
 .card.wide .wdgrows > * { flex: 0 0 auto; }
 .card.wide .wdgday { font-size: 10px; color: var(--dimmer); padding: 10px 2px 4px; }
 .card.wide .wdgline {
-  display: grid; grid-template-columns: 50px 32px minmax(0, 1fr) auto auto; gap: 12px;
+  display: grid; grid-template-columns: 64px 32px minmax(0, 1fr) auto auto; gap: 12px;
   align-items: center; min-height: 52px; padding: 0 12px; background: var(--granite);
   border: 1px solid var(--hairline); cursor: pointer; box-sizing: border-box;
 }
@@ -6921,6 +6925,7 @@ html.twwide body .card.wide .wide.playing .pldock #plPlayBtn .plpi-play { displa
 .card.wide .wdgrname { font-family: var(--font-mono); text-transform: var(--skin-label-case); font-weight: 700;
   font-size: 12px; letter-spacing: var(--skin-label-tracking, .08em); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .card.wide .wdflag { font-size: 10px; color: var(--amber); border: 1px solid var(--amber); padding: 2px 5px; flex: none; }
+.card.wide .wdflag.live { color: var(--coral); border-color: var(--coral); }
 .card.wide .wdgrwho { font-size: 12px; color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .card.wide .wdgrwho b { font-weight: 400; color: var(--text); }
 .card.wide .wdchev { color: var(--dimmer); font-size: 17px; }
@@ -6973,8 +6978,10 @@ html.twwide body .card.wide .wide .gdtake.bad { border-color: var(--amber); colo
 .card.wide .wdhgrid .wdlab { color: var(--dim); }
 .card.wide .wdhgrid .wdlab.today { color: var(--coral); }
 .card.wide .wdcell { height: 28px; background: var(--granite-hi); }
-.card.wide .wdcell.on { background: var(--coral); }
-.card.wide .wdcell.next { outline: 2px solid var(--amber); outline-offset: 1px; }
+/* A night-long show lit every cell full coral: a red wall the next slot could not stand out
+   of. The hours are a tint; the next one is the solid colour. */
+.card.wide .wdcell.on { background: color-mix(in srgb, var(--coral) 42%, var(--granite-hi)); }
+.card.wide .wdcell.next { background: var(--coral); outline: 2px solid var(--amber); outline-offset: 1px; }
 .card.wide .wdcell.now { box-shadow: inset 0 0 0 1px var(--dim); }
 .card.wide .wdshowcard { padding: 18px 20px; display: grid; grid-template-columns: minmax(0, 1fr) 220px; gap: 24px; }
 .card.wide .wdshowwords { display: flex; flex-direction: column; gap: 10px; }
@@ -7002,9 +7009,23 @@ html.twwide body .card.wide .wide .gdtake.bad { border-color: var(--amber); colo
   .card.wide .wdbrandsub, .card.wide .wdshowline { display: none; }
   .card.wide .wddjpage { grid-template-columns: 320px minmax(0, 1fr); }
   .card.wide .wdguide { grid-template-columns: minmax(0, 1fr) 400px; }
-  .card.wide .wdgline { grid-template-columns: 50px 32px minmax(0, 1fr) auto; }
+  .card.wide .wdgline { grid-template-columns: 64px 32px minmax(0, 1fr) auto; }
   .card.wide .wdchev { display: none; }
+  .card.wide .wdday { padding: 6px 6px; }
+  .card.wide .wdday .wdhours { font-size: 11px; }
   .card.wide .wdshelf { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   html.twwide body .card.wide .wddock #plVol { width: 120px; }
   html.twwide body .card.wide .wddock #plPlayBtn { width: 120px; }
+}
+
+/* A laptop window (768-ish tall once the browser takes its bar) left the booth lineup a
+   heading and a button with nothing between: every row went to the column above it. A short
+   window gives back the console's air instead, so at least the next show is named. */
+@media (max-height: 820px) {
+  .card.wide .wdmain { padding-top: 20px; padding-bottom: 20px; }
+  .card.wide .wddock { height: 76px; }
+  .card.wide .wdhost { padding: 12px 16px; gap: 12px; }
+  .card.wide .wdwho .wdface { --f: 52px; }
+  .card.wide .wdopen { padding-top: 10px; }
+  .card.wide .wdcall, .card.wide .wdlineup { padding: 12px 16px; }
 }
