@@ -261,6 +261,15 @@ class TestACallAirsThroughTheMic(_Store):
         self.assertFalse(r.active)
         self.assertTrue(any("mic limit ran out" in t for t in self.record.tools))
 
+    def test_a_paired_line_that_falls_back_says_why_in_the_record(self):
+        # Found on air, 2026-12-21: Automatic skipped the mic once and the call went out over
+        # the mixer with no word of it anywhere.
+        async def run():
+            r = self._relay(_MicStation({"enabled": True, "limitSec": 300, "state": "open"}))
+            await r.open()
+        asyncio.run(run())
+        self.assertTrue(any("mic was not used (somebody else" in t for t in self.record.tools))
+
     def test_a_line_set_to_the_mic_alone_stays_off_air_rather_than_use_the_mixer(self):
         async def run():
             r = self._relay(_MicStation({"enabled": False, "limitSec": 180}),

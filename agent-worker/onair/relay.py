@@ -173,6 +173,11 @@ class CallRelay:
         elif micpath.wanted(self.cfg) == "mic":
             reachable, why = False, no_mic
         else:
+            # A PAIRED line falling back is worth a line in the record: the first on-air test
+            # of this path went out over the mixer with nothing saying the mic was skipped.
+            if micpath.paired():
+                self._tool(f"on air: the station's mic was not used ({no_mic}) — "
+                           "using the mixer path")
             reachable, why = await asyncio.to_thread(
                 transport.probe_and_record, self.cfg)
         if not reachable:

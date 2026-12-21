@@ -68,6 +68,10 @@ def wanted(cfg: dict) -> str:
     return path if path in ("auto", "mic", "mixer") else "auto"
 
 
+def paired() -> bool:
+    return bool(secrets_store.get("subwave_mic_token"))
+
+
 class MicPath:
     def __init__(self, room: str, cfg: dict, limit_secs: float, window_secs: float) -> None:
         self.room = room
@@ -157,7 +161,7 @@ async def choose(station, cfg: dict, room: str, window_secs: float) -> tuple[Mic
     """The mic path for this call, or (None, why it is not being used)."""
     if wanted(cfg) == "mixer":
         return None, "this line is set to the mixer path"
-    if not secrets_store.get("subwave_mic_token"):
+    if not paired():
         return None, "Talk Wave is not paired with the station's mic"
     if not oggopus.available():
         return None, "this build cannot encode audio for the mic"
