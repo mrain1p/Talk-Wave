@@ -396,6 +396,7 @@ class ChatSession:
                 self.withheld.retune(cfg)
             self.state.withheld = self.withheld
             self.state.actions = actions
+            self.state.ahead.can_move = bool(cfg.get("allow_cancel_queue"))  # reorder.py
             # The phone's on_user_turn_completed and this loop now consult the
             # SAME object in the SAME order — stuck, withheld, door, then the
             # open-ask comeback (arc is None here). Each note lands as a system

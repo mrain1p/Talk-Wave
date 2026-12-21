@@ -6892,6 +6892,44 @@
     finally { btn.disabled = false; }
   };
 
+  // The station's AI (SUB/WAVE 1.38, #2616): the providers it has paused. Text, never markup —
+  // every field is the station's.
+  function whenFrom(ms) {
+    const t = Number(ms);
+    if (!t) return '';
+    const mins = Math.round((t - Date.now()) / 60000);
+    const at = new Date(t).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    return mins <= 0 ? 'now' : at + ' (in ' + (mins < 90 ? mins + ' min' : (mins / 60).toFixed(1) + ' h') + ')';
+  }
+  $('viewBrainBtn').onclick = async () => {
+    const btn = $('viewBrainBtn'), out = $('brainResult');
+    btn.disabled = true;
+    out.className = 'result on'; out.textContent = 'Asking the station…';
+    try {
+      const d = await afetch('/station/brain').then((r) => r.json());
+      if (!d.ok) { showResult(out, false, 'Failed: ' + (d.error || 'unknown')); return; }
+      const head = 'Running on ' + (String(d.provider || '?')) + (d.model ? ' · ' + String(d.model) : '');
+      // routedToBackup (failover.ts FailoverRouting): which backup, since when, how many calls.
+      const b = d.backup && typeof d.backup === 'object' ? d.backup : null;
+      const backup = b ? '\nCalls are on its BACKUP: ' + [b.provider, b.model].filter(Boolean).map(String).join(' · ')
+        + (b.calls ? ' (' + b.calls + ' calls)' : '')
+        + (b.retryPrimaryAt ? ', the main one is tried again ' + whenFrom(b.retryPrimaryAt) : '') : '';
+      if (d.holds === null || d.holds === undefined) {
+        showResult(out, true, head + backup + '\n\nThis station\'s version does not report paused '
+          + 'providers (SUB/WAVE 1.38 and later do).');
+        return;
+      }
+      const holds = Array.isArray(d.holds) ? d.holds : [];
+      if (!holds.length) { showResult(out, true, head + backup + '\n\nNothing paused: every provider is being called.'); return; }
+      const lines = holds.map((h) => String(h.target || '?') + ' — '
+        + (h.kind === 'refused' ? 'refused' : 'failing') + (h.reason ? ' (' + String(h.reason) + ')' : '')
+        + ' · tries again ' + whenFrom(h.retryAt)
+        + (h.heldCalls ? ' · ' + h.heldCalls + ' calls held' : ''));
+      showResult(out, false, head + backup + '\n\nPAUSED:\n  ' + lines.join('\n  '));
+    } catch (e) { showResult(out, false, 'Failed: ' + e.message); }
+    finally { btn.disabled = false; }
+  };
+
   let untaggedNext = null, untaggedLines = [];
   async function loadUntagged(more) {
     const btn = $('viewUntaggedBtn'), moreBtn = $('untaggedMoreBtn'), out = $('untaggedResult');

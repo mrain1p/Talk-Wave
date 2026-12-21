@@ -32,6 +32,8 @@ import secrets_store
 import settings as settings_store
 from tts_adapter import AdapterTTS, resolve_adapter
 
+from .thinking import no_think_kwargs
+
 log = logging.getLogger("callin.agent")
 
 
@@ -385,6 +387,7 @@ def _build_one(cfg: dict, *, use_stored_key: bool = True):
                 "OLLAMA_BASE_URL", "http://localhost:11434/v1"
             ),
             temperature=temperature,
+            **no_think_kwargs(provider, model),
         )
 
     if provider == "openrouter":
@@ -416,6 +419,7 @@ def _build_one(cfg: dict, *, use_stored_key: bool = True):
             temperature=temperature,
             api_key=key(env_var),
             base_url=base_url or host,
+            **no_think_kwargs(provider, chosen),
         )
 
     if provider == "locca":
@@ -431,6 +435,7 @@ def _build_one(cfg: dict, *, use_stored_key: bool = True):
             base_url=base_url
             or os.environ.get("LOCCA_BASE_URL")
             or settings_store.LOCCA_BASE_URL_DEFAULT,
+            **no_think_kwargs(provider, model),
         )
 
     if provider == "openai-compatible":
@@ -453,6 +458,7 @@ def _build_one(cfg: dict, *, use_stored_key: bool = True):
                      if os.environ.get("OPENAI_COMPAT_API_KEY")
                      else "not-needed"),
             base_url=base_url,
+            **no_think_kwargs(provider, model),
         )
 
     if provider == "openai":
@@ -461,6 +467,7 @@ def _build_one(cfg: dict, *, use_stored_key: bool = True):
             temperature=temperature,
             api_key=key("OPENAI_API_KEY"),
             **({"base_url": base_url} if base_url else {}),
+            **no_think_kwargs(provider, model),
         )
     if provider == "google":
         return google.LLM(

@@ -6700,6 +6700,7 @@
     // IN THE BOOTH had a box of its own here until 2026-12-14; the note now
     // rides the lists above (boothNote), under the record it is about.
     refreshHeart(np.title || '');
+    refreshWave(np.title || '');
     paintPlayerButtons();
     paintSegBtn();
   }
@@ -8906,6 +8907,48 @@
       vu.appendChild(b);
     });
   })();
+
+  // THE RECORD'S SHAPE (SUB/WAVE 1.37, GET /now-playing/peaks via /player/peaks): the progress
+  // bar becomes the track's own waveform, cut to the part that airs, and fills as it plays —
+  // a loud chorus and a quiet breakdown where there was a hairline. One read per record; a
+  // record the station has not measured keeps the plain bar. The answer names the record the
+  // bars are for, and they are only drawn on that record: at a change the station's on-air
+  // edge runs a buffer ahead of what is heard, so a mismatch is asked again shortly rather
+  // than putting the next song's shape under this one.
+  let plWaveFor = '', plWaveAsked = '', plWaveRetryAt = 0;
+  function clearWave(bar) {
+    bar.classList.remove('wave');
+    bar.style.removeProperty('--pl-wave');
+  }
+  function waveMask(bars) {
+    const n = bars.length;
+    const rects = bars.map((h, i) => {
+      const v = Math.max(0.06, Math.min(1, Number(h) || 0));
+      return '<rect x="' + (i + 0.18).toFixed(2) + '" y="' + ((1 - v) / 2).toFixed(3)
+        + '" width="0.64" height="' + v.toFixed(3) + '"/>';
+    }).join('');
+    const svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ' + n
+      + ' 1" preserveAspectRatio="none">' + rects + '</svg>';
+    return 'url("data:image/svg+xml,' + encodeURIComponent(svg) + '")';
+  }
+  async function refreshWave(title) {
+    const bar = document.querySelector('#playerView .plbar');
+    if (!bar || !playerOpen) return;
+    if (title !== plWaveFor && bar.classList.contains('wave')) clearWave(bar);
+    if (!title || title === plWaveFor) return;
+    if (title === plWaveAsked && Date.now() < plWaveRetryAt) return;
+    plWaveAsked = title;
+    plWaveRetryAt = Date.now() + 20000;
+    try {
+      const r = await fetch('/player/peaks', { headers: keyHeaders() });
+      const d = r.ok ? await r.json() : {};
+      if (String(d.title || '') !== title) return;     // the station's edge is elsewhere
+      if (d.final) plWaveFor = title;                   // nothing more to learn this play
+      if (!Array.isArray(d.bars) || !d.bars.length) return;
+      bar.style.setProperty('--pl-wave', waveMask(d.bars));
+      bar.classList.add('wave');
+    } catch (e) { /* the plain bar stands */ }
+  }
 
   // The heart. Add-only, matching the station's listener like — un-liking
   // is an operator act there, not a listener one. songId rides along so a

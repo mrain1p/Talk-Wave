@@ -45,7 +45,7 @@ from brain.tool_rules import OFF_LIST
 # phrase is the card's wording, in OFF_LIST's own grammar.
 ALSO_WITHHELD: tuple[tuple[str, str], ...] = (
     ("allow_takeover", "put a different show or DJ on the air"),
-    ("allow_cancel_queue", "take a queued track back out"),
+    ("allow_cancel_queue", "take a queued track back out or move it up"),
 )
 
 # What a caller SAYS when they ask for each gated capability. Keyed by the

@@ -1,7 +1,8 @@
-"""Two operator reads the station already serves, on the panel's Diagnostics
+"""Operator reads the station already serves, on the panel's Diagnostics
 page (approved in the 2026-09-28 upstream pass): who is connected right now
 (/listeners/connections) and which library tracks the station has not tagged
-yet (/library/untagged).
+yet (/library/untagged) — and, since the 2026-12-21 pass, what the station's
+own AI is doing (the `llm` block of /debug: the providers it has paused).
 
 Admin-gated here as they are on the station, and neither ever reaches a call:
 an IP address and a browser are not a caller's business, and the untagged walk
@@ -53,3 +54,10 @@ async def handle_station_untagged(request: web.Request) -> web.Response:
         return refused(request)
     cursor = str(request.query.get("cursor") or "")[:200]
     return await _answer(request, lambda st: st.untagged_tracks(cursor=cursor))
+
+
+async def handle_station_brain(request: web.Request) -> web.Response:
+    """GET /station/brain — the station's AI: its model, the backup, and what it paused."""
+    if not _write_allowed(request):
+        return refused(request)
+    return await _answer(request, lambda st: st.llm_status())

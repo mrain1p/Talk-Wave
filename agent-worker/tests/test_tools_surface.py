@@ -71,6 +71,10 @@ class TestExposedSurface(unittest.TestCase):
         # guest gate), a read of what the station's own player already shows
         # every listener — and held, so it cannot be used to hammer it.
         "GET /player/lyrics": "public",
+        # The player's waveform (2026-12-21, SUB/WAVE 1.37's /now-playing/peaks). Public on the
+        # same terms: behind the player's door, a read the station hands every listener's player,
+        # held per record and only ever for the track on air.
+        "GET /player/peaks": "public",
         "GET /sounds/{name}": "public",        # uploaded call sounds
         "GET /sound-lib/{name}": "public",     # bundled clips — the widget plays them on every caller's page
         "POST /settings/sounds/meta": "admin", # category edits on the sound board
@@ -193,6 +197,9 @@ class TestExposedSurface(unittest.TestCase):
         # IP-and-browser list and a library walk, neither a caller's business.
         "GET /station/listeners": "admin",
         "GET /station/untagged": "admin",
+        # The station's AI and the providers it paused (/debug's llm block): admin-only there,
+        # admin-only here.
+        "GET /station/brain": "admin",
         "DELETE /calls": "admin",
         # One record rather than all of them. Same gate as clear-all — a
         # transcript is a caller's words either way.
@@ -278,6 +285,9 @@ class TestExposedSurface(unittest.TestCase):
         # so the cap made honest cleanup impossible (2026-08-19). Same
         # switch as the single cancel: the same power at batch size.
         "subwave_clear_from_queue": "allow_cancel_queue",
+        # Play next (SUB/WAVE 1.36, POST /dj/queue/move). The same switch: the same shared
+        # queue, milder — a move takes nobody's record out, it only puts theirs back a place.
+        "subwave_move_in_queue": "allow_cancel_queue",
         # The lowest-harm action: a like on the current record, the same heart
         # any listener taps. Public station endpoint, so no admin credentials.
         "subwave_like_track": "allow_favorite",

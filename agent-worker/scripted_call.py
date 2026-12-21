@@ -772,12 +772,29 @@ async def fake_unlike(self, song_id):
     return {"ok": True}
 
 
-async def fake_cancel(self, track_id):
-    STATION_CALLS.append(("cancel_queued_track", {"id": track_id}))
+async def fake_cancel(self, track_id, qid=""):
+    STATION_CALLS.append(("cancel_queued_track", {"id": track_id, "qid": qid}))
     if _fault("cancel_queued_track") == "already-playing":
         return {"ok": False, "reason": "already-playing",
                 "error": "that one's already on the way to air"}
     return {"ok": True}
+
+
+async def fake_move(self, qid, to, expect_rev):
+    # Play next (SUB/WAVE 1.36): the recorder answers with an order of its own, the move
+    # applied, so the tool's "where it landed" reads something real.
+    STATION_CALLS.append(("move_queued", {"qid": qid, "to": to, "expectRev": expect_rev}))
+    if _fault("move_queued") == "ai-pick":
+        return {"ok": False, "reason": "ai-pick",
+                "error": "the station keeps its own picks in their places in Auto"}
+    return {"ok": True, "moved": True, "landedAfterCommitted": False,
+            "queueRev": "r2", "upcoming": [{"qid": qid, "title": "their record"}]}
+
+
+async def fake_fade(self, user, password, expect_id):
+    # skip_track's fade leg; skip_track itself is muzzled, this only keeps the write covered.
+    STATION_CALLS.append(("fade", {"expectId": expect_id}))
+    return {"ok": True, "faded": True}
 
 
 # The three discovery reads. They answer plausibly rather than emptily: a
@@ -870,6 +887,8 @@ def muzzle_the_station() -> None:
     StationClient.like_track = fake_like
     StationClient.unlike_track = fake_unlike
     StationClient.cancel_queued_track = fake_cancel
+    StationClient.move_queued = fake_move
+    StationClient._fade_out = fake_fade
     StationClient.search_by_sound = fake_sound
     StationClient.tracks_like = fake_like_this
     StationClient.browse_library = fake_browse

@@ -38,6 +38,7 @@ import json
 import os
 import sys
 import tempfile
+import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
@@ -839,6 +840,16 @@ class Handler(BaseHTTPRequestHandler):
                  "userAgent": "Mozilla/5.0 (Linux; Android 14) Chrome/129", "connections": 1},
                 {"ip": "198.51.100.23", "mount": "/stream.opus", "connectedSeconds": 5400,
                  "userAgent": "VLC/3.0.20 LibVLC/3.0.20", "connections": 2}]})
+        if path == "/station/brain":
+            # A station whose primary refused (a spent cap) and is on its backup (SUB/WAVE 1.38).
+            return self._json({"ok": True, "provider": "google", "model": "gemini-3.1-flash-lite",
+                               "backup": {"provider": "ollama", "model": "qwen3:8b", "calls": 12,
+                                          "since": 1797480000000, "lastAt": 1797480600000},
+                               "holds": [
+                {"target": "google · gemini-3.1-flash-lite", "kind": "refused",
+                 "reason": "402 payment required", "since": 1797480000000,
+                 "retryAt": int(time.time() * 1000) + 25 * 60_000, "failures": 3,
+                 "heldCalls": 41}]})
         if path == "/station/untagged":
             return self._json({"ok": True, "nextCursor": None, "rows": [
                 {"id": "u1", "title": "Harvest Moon", "artist": "Neil Young",
@@ -958,6 +969,15 @@ class Handler(BaseHTTPRequestHandler):
                 "id": "overlook",
                 "episodeAngle": "Tonight, the quiet hum of a valley "
                                 "preparing for rest."}}}))
+        if path == "/player/peaks":
+            # The pinned record's shape, as api/peaks.py cuts it: a quiet intro, two
+            # choruses, a breakdown, a fade. Named by the record the bars are for, the way
+            # the card checks them against the title it shows.
+            import math
+            bars = [round(max(0.05, min(1.0, 0.55 + 0.35 * math.sin(i / 4.0)
+                                      * (1 if 8 < i < 56 else 0.4) - (0.3 if 30 < i < 38 else 0))), 2)
+                    for i in range(64)]
+            return self._json({"title": "I Want You", "bars": bars, "final": True})
         if path == "/player/lyrics":
             # Timed lines against the pinned record, every four seconds, so
             # the Lyrics tab's lit line can be watched moving. The words are

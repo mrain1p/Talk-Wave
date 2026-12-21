@@ -147,7 +147,7 @@ What a caller may trigger on the station, and **which caller** — each row set 
 - **Like the track on air** — the same heart any listener taps. Needs no station credentials.
 - **Find music by how it sounds** — two discovery reads: a "sounds like" search over a description, and "more like this" off the track on air. They match the analysed audio rather than words in a title, change nothing, and cost nothing against Actions per call. Browsing by mood, genre and era rides the library-search row instead.
 - **Say where listeners tune in from** — off by default. One line in the DJ's briefing, from the station's own last-24-hours audience rollup: the countries its listeners came from, so "where's everyone listening from?" gets a real answer. Only countries with at least three listeners are named, and never the sites or pages they came from. A read; needs the station admin login.
-- **Take a track back out of the queue** — off by default: the queue is shared, so it can pull a record somebody else asked for, which is why the station gives its own listeners no cancel.
+- **Edit the queue: take a track out, or move one up** — off by default: the queue is shared, so it can pull a record somebody else asked for, which is why the station gives its own listeners no cancel. The same switch lets a caller move a waiting track to the front ("can mine go on next?"), which puts every other caller's record back a place; in Auto the station keeps its own picks where they are.
 - **The three station-wide switches** — skip the current track, fire a programme beat, put a different show on air. These reach every listener. A programme beat also has to be on at the station: a segment you have switched off in SUB/WAVE, or one whose API key is missing or rejected, is not offered on a call, and a caller who asks for it is told it isn't on tonight.
 
 Rows that need the station admin credentials carry a **Station admin** badge, coral until the credentials are stored — including **un-like the track**, the operator's own curation heart, admin only.
@@ -429,9 +429,17 @@ The last page: pipeline check, speed test, recent calls, server logs, and the st
 
 ### Station tools
 
-**Station tools** is the station's whole surface — 41 tools in all: 6 handed straight through from the station's MCP server, 30 served by wrappers of ours (retries, guards, the action ledger), and 5 that are never on a call line at any setting — each row saying whether a caller can reach it.
+**Station tools** is the station's whole surface — 42 tools in all: 6 handed straight through from the station's MCP server, 31 served by wrappers of ours (retries, guards, the action ledger), and 5 that are never on a call line at any setting — each row saying whether a caller can reach it.
 
 Below the list, **How the DJ finds a record** sets out the five ways in and which kind of ask takes each, and a short note names what the station can do that the call line still doesn't use.
+
+### The station's own reads
+
+Three views the station already shows its own admin, loaded only when you press **Load**, and never shown to a caller. All three need the station admin login.
+
+- **Who's listening now**: every connection to the stream, with address, stream, player and how long it has been connected.
+- **The station's AI**: what the station's own AI is running on, whether calls have moved to its backup, and any provider it has paused after a refusal (a spent cap, a rejected key) or repeated failures, with when it tries again. This is the station's brain, not the phone line's. A station older than SUB/WAVE 1.38 does not report pauses, and the view says so.
+- **Untagged songs**: library tracks the station has not tagged yet, so searches by mood, energy or era cannot find them.
 
 ---
 

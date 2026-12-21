@@ -55,6 +55,8 @@ KINDS = frozenset((
     # place it (CallActions.request_fell_through) — or a ring-back caller
     # is told a request is coming that never was. Neutral label only.
     "request fell through",
+    # A waiting track moved up or back (call/tools/reorder.py): it changes what plays when.
+    "move",
 ))
 
 #: Kinds whose DETAIL is the caller's own words (a shoutout message is a

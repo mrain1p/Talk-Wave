@@ -181,8 +181,13 @@ def cancel_rule(cfg: dict) -> str:
             "  answer it, touch nothing. (A repetition complaint read as a cancel\n"
             "  once cost a caller all three of their approved picks, 2026-08-27.)\n"
             "  \"Cancel what's AHEAD of mine\" is not a cancel of theirs: their\n"
-            "  picks stay, this line can't jump the queue — say where theirs sit.\n"
-            "  (Read as a cancel, it cost a caller all six picks, 2026-11-28.)"
+            "  picks stay, and nobody else's comes out to make room — say where\n"
+            "  theirs sit. (Read as a cancel, it cost a caller all six picks,\n"
+            "  2026-11-28.) What you CAN do when they want theirs SOONER — \"can\n"
+            "  mine go on next?\", \"bump it up\" — is subwave_move_in_queue on\n"
+            "  THEIR track (to \"next\", or one place up). Only when they ask: a\n"
+            "  move puts every other caller's record back a place. Say where it\n"
+            "  landed from the tool's answer, never from their wish."
         )
     return (
         "  Submitted requests CANNOT be cancelled from this line. If they change\n"
@@ -230,8 +235,8 @@ def _dispatch_rule(exact: bool) -> str:
   front of you: a request re-matches the words, can come back with a
   different record, and burns the station's request limit doing it.
   The receipt's queue POSITION is the truth of WHEN: if they said "next" and
-  the receipt says third, say third — this line can't jump the queue — and
-  never echo their "next" over a receipt that contradicts it.""")
+  the receipt says third, say third — the receipt, not their wish, is where
+  it sits — and never echo their "next" over a receipt that contradicts it.""")
     return "\n".join(parts) + "\n"
 
 
@@ -392,8 +397,8 @@ def finding_rule(cfg: dict) -> str:
   and it burns the station's request limit while it does. The exact queue has no
   such limit, so several picks in a row are fine. The receipt's queue POSITION
   is the truth of WHEN: if they said "next" and the receipt says third, say
-  third — this line can't jump the queue — and never echo their "next" over a
-  receipt that contradicts it.
+  third — the receipt, not their wish, is where it sits — and
+  never echo their "next" over a receipt that contradicts it.
     NO:  caller picks "On the Nature of Daylight" out of your search results,
          and you submit a request for the title. (This happened three times in
          one conversation; the caller got Dinah Washington, then the wrong Max

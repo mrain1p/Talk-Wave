@@ -430,12 +430,14 @@ SCHEMA: dict[str, dict] = {
              "30 tracks an album, 8 a mix, each batch counting once against "
              "Actions per call. The DJ only queues an album when the caller "
              "clearly wants the lot."),
-    "allow_cancel_queue": dict(group="perms", kind="select", tiered=True, label="Take a track back out of the queue",
+    "allow_cancel_queue": dict(group="perms", kind="select", tiered=True, label="Edit the queue: take a track out, or move one up",
         admin=True,
-        help="Lets a caller undo a request before it airs; once playing or "
-             "cued next the station refuses and the DJ says so. Off by "
-             "default — the queue is shared, so this can pull a record "
-             "somebody else asked for."),
+        help="Lets a caller undo a request before it airs, or move a waiting "
+             "track to the front (\"can mine go on next?\", SUB/WAVE 1.36's "
+             "Play next); once playing or cued next the station refuses and "
+             "the DJ says so. Off by default — the queue is shared, so this "
+             "can pull a record somebody else asked for, and a move puts "
+             "everyone else's back a place."),
     "allow_favorite": dict(group="perms", kind="select", tiered=True, label="Like the track on air",
         help="Adds a like to the record playing now — the same heart a "
              "listener taps in the app: no station credentials, nobody's "

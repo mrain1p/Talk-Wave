@@ -360,7 +360,7 @@ class TestAQueuedTrackCanComeBackOut(unittest.TestCase):
             async def state(self):
                 return {"upcoming": list(upcoming)}
 
-            async def cancel_queued_track(self, track_id):
+            async def cancel_queued_track(self, track_id, qid=""):
                 self.cancelled.append(track_id)
                 return result
 

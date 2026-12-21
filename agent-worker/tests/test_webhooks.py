@@ -1458,3 +1458,34 @@ class TestAPushOpensTheQuickWindowAndClearsTheLyrics(_StationWebhooks):
         asyncio.run(self.hooks.handle_station_hook(
             _FakeHookRequest({"event": "dj.say"})))
         self.assertIs(self.lc._lyrics_cache["data"], held)
+
+
+class TestAHeartArrivesWithoutRedrawingTheCard(_StationWebhooks):
+    """`track.like` (SUB/WAVE 1.37, #2596): subscribed, so hearts show up in the hook list and
+    the drift check has nothing undecided, but the card draws no like count, so a heart must
+    not throw away the /live answer and buy every open card a station fan-out."""
+
+    def setUp(self):
+        super().setUp()
+        from api import live_cache
+
+        self.lc = live_cache
+        self._live = dict(live_cache._live_cache)
+
+    def tearDown(self):
+        self.lc._live_cache.clear()
+        self.lc._live_cache.update(self._live)
+        super().tearDown()
+
+    def test_it_is_asked_for(self):
+        self.assertIn("track.like", self.hooks.WANTED_EVENTS)
+
+    def test_a_heart_keeps_the_card(self):
+        import time
+
+        held = {"held": True}
+        self.lc._live_cache.update(data=held, quick_until=0.0, at=time.time() - 3600)
+        asyncio.run(self.hooks.handle_station_hook(_FakeHookRequest(
+            {"event": "track.like", "title": "Easy", "via": "listener", "count": 3})))
+        self.assertIs(self.lc._live_cache["data"], held)
+        self.assertEqual("track.like", self.hooks._hook_events[-1]["event"])

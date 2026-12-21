@@ -40,7 +40,9 @@ from api.readback import (
 )
 from api.env import LIVEKIT_PUBLIC_URL, PORT, refuse_published_secret
 from api.stats import handle_stats_listeners, sample_listeners
-from api.station_views import handle_station_listeners, handle_station_untagged
+from api.station_views import (
+    handle_station_brain, handle_station_listeners, handle_station_untagged,
+)
 from api.hook_receiver import handle_hooks_recent, handle_station_hook
 from api.hooks import handle_hooks_test, keep_station_warm
 from api.auth import handle_guest_login, handle_set_password
@@ -52,6 +54,7 @@ from api.live import (
     handle_live,
     handle_live_preview,
 )
+from api.peaks import handle_player_peaks
 from api.player import (
     handle_player_abilities,
     handle_player_booth_log,
@@ -141,6 +144,7 @@ def build_app() -> web.Application:
     app.router.add_get("/stats/listeners", handle_stats_listeners)
     app.router.add_get("/station/listeners", handle_station_listeners)
     app.router.add_get("/station/untagged", handle_station_untagged)
+    app.router.add_get("/station/brain", handle_station_brain)
     # Open Lines: the operator's card. Admin-gated in the handlers, like
     # every other route that can put words on the broadcast.
     app.router.add_get("/open-lines", handle_open_lines_status)
@@ -235,6 +239,8 @@ def build_app() -> web.Application:
     app.router.add_get("/player/booth-log", handle_player_booth_log)
     app.router.add_get("/player/lyrics", handle_player_lyrics)
     app.router.add_options("/player/lyrics", handle_options)
+    app.router.add_get("/player/peaks", handle_player_peaks)
+    app.router.add_options("/player/peaks", handle_options)
     app.router.add_options("/player/booth-log", handle_options)
     app.router.add_get("/settings/sounds", handle_sounds_list)
     app.router.add_post("/settings/sounds", handle_sound_upload)

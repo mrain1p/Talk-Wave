@@ -1686,6 +1686,14 @@
   .plbar .plfill { position: absolute; inset: 0 auto 0 0;
            width: var(--pl-progress, 0%); background: var(--amber);
            transition: width .9s linear; }
+  /* The record's own shape (/player/peaks, SUB/WAVE 1.37): the bar is masked to the track's
+     waveform, so the amber fill climbs the loud passages and dips through the quiet ones.
+     Taller than the hairline, still inside the row's height on every surface (32px at the
+     smallest), and no display of its own, so .plbar[hidden] still hides it. */
+  .plbar.wave { height: 18px;
+           background: color-mix(in srgb, var(--sage) 38%, transparent);
+           -webkit-mask: var(--pl-wave, none) center / 100% 100% no-repeat;
+           mask: var(--pl-wave, none) center / 100% 100% no-repeat; }
   .pllen { font: 700 11px/1 var(--font-mono); color: var(--sage);
            font-variant-numeric: tabular-nums; }
   /* The two info panels share one anatomy: pip + micro label + right meta,

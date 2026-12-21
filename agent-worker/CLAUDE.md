@@ -108,6 +108,8 @@ tests/test_discovery.py          the ways into the library that are not a name s
 tests/test_finding.py            one way in to the six ways of looking
 tests/test_play_time.py          when the caller's record plays: the station's clock, not a guess
 tests/test_placed_lines.py       a dedication placed at the change into the caller's own record
+tests/test_queue_edits.py        editing what plays next: a move, the exact row out, a fade not a cut
+tests/test_thinking.py           the call brain told not to think: the station's reasoning-off rule
 tests/test_heard.py              what the caller waited for, and what they talked over
 tests/test_stuck.py              the caller asked again, and the DJ was the last to know
 tests/test_withheld.py           a request the line withholds, and nobody invented a fault

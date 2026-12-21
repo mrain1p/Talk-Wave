@@ -1065,7 +1065,10 @@ class TestNoFileGrowsWithoutSomebodyDeciding(unittest.TestCase):
             "were split to api/readback.py at Batch 2 (2026-08-29). Splitting "
             "the probes from each other would scatter one answer across eight "
             "files."),
-        "agent-worker/station.py": (2009,
+        # Re-measured 2026-12-21 at 2971: the 2009 allowance (+40%) ran out on the 1.36-1.38 pass,
+        # which added the queue-edit press and its checked remove, the fade-first skip, the
+        # waveform read and the station-brain read — one method per endpoint, the same shape.
+        "agent-worker/station.py": (2971,
             "the SUB/WAVE REST client — reads that assemble the prompt plus the "
             "admin-gated write wrappers behind the DJ's tools (one class per "
             "external service; the 'read-only' claim was corrected at Batch 1). "
@@ -1551,7 +1554,9 @@ class TestNoFileGrowsWithoutSomebodyDeciding(unittest.TestCase):
         # writes its own line (_run_tool's CancelledError arm) — the only
         # place that knows which tool was in flight — and a closing chat's
         # task is held (background.spawn) instead of left to the collector.
-        "agent-worker/chat/session.py": (835, "the one-conversation half "
+        # 836 on 2026-12-21: one line per message tells the "ahead of mine" note whether the move
+        # tool (SUB/WAVE 1.36's Play next, call/tools/reorder.py) is on, as cfg is re-read.
+        "agent-worker/chat/session.py": (836, "the one-conversation half "
                                               "(ChatSession: the tool loop, "
                                               "the nudge, the record) split "
                                               "from the collection half "
@@ -1705,7 +1710,9 @@ class TestNoFileGrowsWithoutSomebodyDeciding(unittest.TestCase):
         # tunes back in when a live stream ENDS (a station restart fired no
         # `error`, so the card showed "playing" over silence), and a storage
         # write that fails after the probe passed is dropped, not thrown.
-        "web-widget/shared.js": (780, "the caller-facing copy tables "
+        # 782 on 2026-12-21: one ASKS row, "Can mine go on next?", for the move the cancel
+        # switch now also grants (SUB/WAVE 1.36's Play next) — copy table only.
+        "web-widget/shared.js": (782, "the caller-facing copy tables "
                                       "(ASK_GROUPS, ASKS, NEVER) split from "
                                       "the runtime foundation; the crossing "
                                       "is zero in both directions"),

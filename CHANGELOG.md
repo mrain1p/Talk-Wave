@@ -8,6 +8,13 @@ Release notes for operators. One entry per release to `main`; work in flight on
 
 - **Open Lines sounds like the DJ, not an announcement.** It used to open with "the lines are open, call in now" every time; the DJ now raises the subject as its own thought, gives its own take, and mentions once, lightly, where to reach it.
 - **Every Open Lines instruction now reaches the station whole.** The station cuts what it is handed at 500 characters and every one ran longer, so the DJ sometimes lost the address or the reminder not to read the instruction out.
+- **"Can mine go on next?" now has a real yes.** With queue editing on (the switch that used to say "Take a track back out of the queue"), the DJ can move a caller's waiting track to the front, or one place up or down, using the station's own Play next (SUB/WAVE 1.36 or later). Before, the only honest answer was no. In Auto the station keeps its own picks where they are.
+- **Pulling a track takes the caller's copy, not someone else's.** When two callers queued the same record, "take mine out" could remove the other caller's copy. The cancel now names the exact queue row.
+- **A skip fades the song out instead of cutting it.** The DJ's skip and the player's skip button now use the station's fade, as its own console does. A song already in its last seconds is left to finish, and a station too old to fade still gets the hard skip.
+- **The player's progress bar is the song's own waveform.** On SUB/WAVE 1.37 or later the bar under the clock shows the track's loud and quiet passages and fills as it plays. A song the station has not measured yet keeps the plain bar.
+- **Diagnostics shows when the station's own AI is paused.** A new "The station's AI" view shows what the station is running on, whether it has switched to its backup, and any provider it paused after a refusal or repeated failures, with when it tries again (SUB/WAVE 1.38). November's week of 402s would have shown up here.
+- **A DJ on DeepSeek or a model gateway no longer thinks for a minute before answering.** Models that think by default (DeepSeek, and the same models through Cheaper Inference, Requesty, Vercel's gateway, Ollama or your own server) are now told not to, with the same switch the station uses for each provider. Gemini, Claude and OpenRouter lines are unchanged.
+- **Hearts from anywhere now show up in Diagnostics.** The station's new heart notification is subscribed, so the webhook list shows likes as they land.
 
 ## 1.0.17
 

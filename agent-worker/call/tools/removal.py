@@ -79,6 +79,10 @@ def build_removal_tools(cfg: dict, station: StationClient,
             return actions.refusal()
         track_id = (id or "").strip()
         named = title or track_id
+        # The row's own id (SUB/WAVE 1.36), when the row came off /state: a track id is not
+        # unique once two callers or a block put the same record in, and the bare remove
+        # takes the first copy, which can be someone else's.
+        qid = ""
         if not track_id:
             # A title is what the DJ actually has after "no, not that one"
             # — it just said the name out loud. Resolve it against the
@@ -99,6 +103,7 @@ def build_removal_tools(cfg: dict, station: StationClient,
                 # the DJ happened to come through.
                 track_id = str(row.get("subsonic_id") or row.get("id") or "")
                 named = row.get("title") or title
+                qid = str(row.get("qid") or "")
             if not track_id:
                 return (
                     f"Nothing called \"{title}\" is in the queue — it may have "
@@ -106,7 +111,7 @@ def build_removal_tools(cfg: dict, station: StationClient,
                     "plainly rather than saying you pulled it."
                 )
 
-        res = await station.cancel_queued_track(track_id)
+        res = await station.cancel_queued_track(track_id, qid=qid)
         if res.get("reason") == "already-playing":
             return (
                 f"Too late for \"{named}\" — it's already on air or cued up as "
@@ -135,8 +140,9 @@ def build_removal_tools(cfg: dict, station: StationClient,
         single track use subwave_cancel_queued_track. The queue is shared:
         clear only what THIS caller asked to clear, never another caller's
         requests. "Cancel what's ahead of mine / before them" asks for the
-        tracks IN FRONT of their picks — never clear their own picks for it;
-        this line can't jump the queue, so say where theirs sit instead."""
+        tracks IN FRONT of their picks — never clear their own picks for it,
+        and nobody else's comes out to make room; to get theirs on sooner,
+        move THEIRS up with subwave_move_in_queue."""
         if actions.at_limit():
             return actions.refusal()
         want_artist = _squash(artist)

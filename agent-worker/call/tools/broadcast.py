@@ -391,9 +391,22 @@ def build_on_air_tools(
                             "cut. Tell the caller the track is done and the "
                             "next one is on its way — do not claim a skip.")
                 return actions.station_refused(result, "That didn't skip")
+            if result.get("ending"):
+                # The station's fade said the song ends on its own sooner than a fade would,
+                # or a fade was already running: nothing was cut, and nothing needed to be.
+                # Not an action — a slot is not spent on a song that was leaving anyway.
+                return ("Nothing needed cutting: that track is in its last few seconds and "
+                        "is ending on its own right now. Tell the caller it's on its way "
+                        "out — do not say you skipped it.")
             actions.note("skip", "current track")
             # No hold: skipping makes no speech of its own, so the DJ can keep
             # talking. The next track simply starts.
+            if result.get("faded"):
+                return (
+                    "Done — the station is fading that track out now, and the next one "
+                    "comes in as the fade ends. Say so in your own words, and remember "
+                    "everyone listening just had it cut short."
+                )
             return (
                 "Done — that track is ended and the next one is coming in. "
                 "Say so in your own words, and remember everyone listening "
