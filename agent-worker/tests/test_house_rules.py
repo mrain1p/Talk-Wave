@@ -1397,7 +1397,10 @@ class TestNoFileGrowsWithoutSomebodyDeciding(unittest.TestCase):
         # why it is not with `canAsk`: that block only exists when the help
         # button is on, and the guide's takeover must not be offered or
         # withheld by an unrelated setting.
-        "agent-worker/api/live.py": (718, "the shared payload build split "
+        # 727 on 2026-12-21: the on-air door asks the station's live mic first (a paired line
+        # needs no mixer), and says which door a call would take — nine lines in _on_air_door,
+        # the readiness check itself lives in api/mic_air.py.
+        "agent-worker/api/live.py": (727, "the shared payload build split "
                                           "from the per-caller resolve. "
                                           "RAISED to 718 (2026-09-17) by the "
                                           "single-flight on the cache miss: "

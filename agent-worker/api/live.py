@@ -145,13 +145,23 @@ async def _on_air_door(cfg: dict) -> dict:
     tier = settings_store.normalise_tier(cfg.get("allow_on_air"))
     enabled = tier != settings_store.TIER_OFF
     reachable = False
+    via = "mixer"
     if enabled and cfg.get("on_air_calls_enabled", True):
         import asyncio
 
-        from onair import chunks, transport
+        from api import mic_air
+        from onair import chunks, micpath, transport
 
+        # The station's live mic first (onair/micpath.py): a line paired with a mic that is
+        # switched on needs no mixer at all, and one set to the mic alone must not be shown
+        # open on the strength of a telnet it will never use.
+        path = micpath.wanted(cfg)
+        if path != "mixer" and (await mic_air.mic_ready())["ok"]:
+            reachable, via = True, "mic"
         now = time.time()
-        if now - _onair_probe["at"] > _ONAIR_PROBE_TTL:
+        if reachable or path == "mic":
+            pass
+        elif now - _onair_probe["at"] > _ONAIR_PROBE_TTL:
             # The WORKER's verdict first — it is the process that pushes,
             # and this process's own reachability says nothing about it
             # (separate containers, separate networks). Written at worker
@@ -165,7 +175,9 @@ async def _on_air_door(cfg: dict) -> dict:
                     transport.air_base_url(cfg)
                     and await asyncio.to_thread(transport.mixer_reachable, cfg))
             _onair_probe["at"] = now
-        reachable = _onair_probe["ok"]
+            reachable = _onair_probe["ok"]
+        else:
+            reachable = _onair_probe["ok"]
     calls = (enabled and bool(cfg.get("on_air_calls_enabled", True))
              and reachable)
     voicemail = enabled and bool(cfg.get("on_air_voicemail_enabled", True))
@@ -187,6 +199,8 @@ async def _on_air_door(cfg: dict) -> dict:
         # being false means either, and only one of them deserves a wiring
         # warning (the operator's ask, 2026-08-18).
         "enabled": bool(cfg.get("on_air_calls_enabled", True)),
+        # Which door a call would take right now: the station's live mic, or the mixer.
+        "via": via,
     }
 
 

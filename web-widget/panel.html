@@ -1387,6 +1387,23 @@
           <label for="on_air_call_mode">When the call airs</label>
           <select id="on_air_call_mode"></select>
         </div>
+        <div class="row">
+          <label for="on_air_path">How the call reaches the air</label>
+          <select id="on_air_path"></select>
+        </div>
+        <div class="row">
+          <label for="on_air_mic_start">When the mic opens</label>
+          <select id="on_air_mic_start"></select>
+        </div>
+        <!-- The station's live mic (SUB/WAVE 1.37): pairing and the limit are one press
+             from here; switching the mic on is the operator's, in SUB/WAVE. -->
+        <div class="testrow">
+          <button type="button" id="micSetupBtn">Set up the live mic</button>
+          <button type="button" id="micCheckBtn" class="btnquiet">Check the mic</button>
+          <span class="hint" style="margin:0">Pairs this line with the station and
+            raises the station's mic limit to 5 minutes.</span>
+        </div>
+        <div class="result" id="micSetupResult"></div>
         <div class="row narrow">
           <label for="on_air_max_seconds">On-air window</label>
           <input type="number" id="on_air_max_seconds" min="30" max="1800" step="30" />

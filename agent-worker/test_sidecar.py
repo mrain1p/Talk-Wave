@@ -845,3 +845,13 @@ from tests.test_station import (  # noqa: F401
 from tests.test_station import (  # noqa: F401
     TestTheWaveformIsThePartThatAirs,
 )
+from tests.test_mic_air import (  # noqa: F401
+    TestTheMicStreamIsRealOggOpus,
+    TestTheHandoverBetweenTheTwoProcesses,
+    TestWhichDoorACallTakes,
+    TestACallAirsThroughTheMic,
+    TestTheStreamerPlaysTheTurnsAndStops,
+    TestOnePressSetsTheMicUp,
+    TestAWholeBreakAgainstAStandInMic,
+    TestARestartDoesNotAirAnOldCall,
+)

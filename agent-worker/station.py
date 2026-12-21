@@ -2652,6 +2652,89 @@ class StationClient:
             log.info("listener connections unavailable: %s", describe(e))
             return {}
 
+    # -- the live mic (SUB/WAVE S20) ----------------------------------------
+    async def mic_status(self) -> dict:
+        """The station's live mic as any console reads it — admin GET /dj/mic: `enabled`,
+        `limitSec`, `state` (idle/armed/open). {"unsupported": True} on a station without the
+        mic (before 1.37); {} when it could not be read."""
+        from station_config import admin_credentials
+
+        user, password = admin_credentials()
+        if not (user and password):
+            return {}
+        try:
+            r = await self._client.get("/dj/mic", auth=httpx.BasicAuth(user, password),
+                                       timeout=ACTION_TIMEOUT)
+            if self._route_missing(r):
+                return {"unsupported": True}
+            r.raise_for_status()
+            return _body(r)
+        except Exception as e:
+            log.info("mic status unavailable: %s", describe(e))
+            return {}
+
+    async def fade_out_now(self) -> bool:
+        """End the track on air with the station's fade, so whatever is queued at the next
+        change (an armed mic) starts within seconds. True when a fade started or the song was
+        already ending; False leaves the change to arrive on its own."""
+        from station_config import admin_credentials
+
+        user, password = admin_credentials()
+        if not (user and password):
+            return False
+        got = await self._fade_out(user, password, None)
+        return bool(got and got.get("ok"))
+
+    async def pair_for_mic(self, name: str = "Talk Wave") -> dict:
+        """Pair this sidecar as a device with the `mic` scope (S6, routes/access.ts): the
+        admin password makes a short-lived code, and the code is traded for a token at once.
+        The mic socket takes a token and never the password, so this is the one way in.
+        {ok, token, id} or {ok: False, error}. The token has no expiry; the station's admin
+        revokes it."""
+        from station_config import admin_credentials
+
+        user, password = admin_credentials()
+        if not (user and password):
+            return {"ok": False, "error": "no station admin credentials"}
+        try:
+            r = await self._client.post("/tokens/pair", json={"scopes": ["mic"]},
+                                        auth=httpx.BasicAuth(user, password),
+                                        timeout=ACTION_TIMEOUT)
+            if self._route_missing(r):
+                return {"ok": False, "error": "this station's software has no device pairing"}
+            r.raise_for_status()
+            code = str(_body(r).get("code") or "")
+            r = await self._client.post("/pair", json={"code": code, "name": name},
+                                        timeout=ACTION_TIMEOUT)
+            body = _body(r)
+            if r.status_code != 200 or not body.get("token"):
+                return {"ok": False, "error": str(body.get("error") or "the station refused the pairing")}
+            return {"ok": True, "token": str(body["token"]), "id": str(body.get("id") or "")}
+        except Exception as e:
+            log.warning("mic pairing failed: %s", describe(e))
+            return {"ok": False, "error": str(e)[:120]}
+
+    async def set_mic_limit(self, seconds: int) -> dict:
+        """Set how long one mic break may run — POST /settings {mic: {maxSeconds}}, a patch of
+        that one block (schemas/settings.ts micPatchSchema, 30..600). Never touches `enabled`:
+        turning the mic on rebuilds the mixer's input and needs a mixer restart, which is the
+        operator's to do."""
+        from station_config import admin_credentials
+
+        user, password = admin_credentials()
+        if not (user and password):
+            return {"ok": False, "error": "no station admin credentials"}
+        try:
+            r = await self._client.post("/settings", json={"mic": {"maxSeconds": int(seconds)}},
+                                        auth=httpx.BasicAuth(user, password),
+                                        timeout=ACTION_TIMEOUT)
+            if r.status_code >= 400:
+                return {"ok": False, "error": str(_body(r).get("error") or f"HTTP {r.status_code}")}
+            return {"ok": True}
+        except Exception as e:
+            log.warning("mic limit write failed: %s", describe(e))
+            return {"ok": False, "error": str(e)[:120]}
+
     async def llm_status(self) -> dict:
         """What the station's own AI is doing — the `llm` block of admin GET /debug: provider
         and model, whether calls are on the backup (`routedToBackup`), and the providers it has

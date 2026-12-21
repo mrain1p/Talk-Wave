@@ -440,6 +440,19 @@ def _stream_wav() -> bytes:
     return _STREAM_WAV
 
 
+
+def _mic_stub(setup: bool) -> dict:
+    """The live mic as /station/mic reads it: before the press, and after it — paired, the
+    limit raised, and the one step left that is the operator's (the mic switched on)."""
+    return {"ok": True, "paired": setup, "supported": True, "enabled": False,
+            "limitSec": 300 if setup else 180, "state": "idle", "canEncode": True,
+            "ready": False,
+            "did": (["paired with the station",
+                     "raised the station's mic limit to 5 minutes"] if setup else []),
+            "left": ("Switch the live mic on in SUB/WAVE (Settings → DJ Behaviour → Live mic) "
+                     "and restart the station's mixer." if setup else
+                     "Press Set up the live mic to pair this line with the station.")}
+
 class Handler(BaseHTTPRequestHandler):
     def _send(self, code: int, body, ctype: str) -> None:
         raw = body if isinstance(body, bytes) else str(body).encode("utf-8")
@@ -518,6 +531,8 @@ class Handler(BaseHTTPRequestHandler):
                                "room": "stub-room"})
         if self.path.split("?")[0] in ("/call-ended", "/call-feedback"):
             return self._json({"ok": True})
+        if self.path.split("?")[0] == "/station/mic/setup":
+            return self._json(_mic_stub(True))
         if self.path.split("?")[0] == "/station/override/clear":
             _PINNED["showId"] = None
             return self._json({"ok": True})
@@ -840,6 +855,8 @@ class Handler(BaseHTTPRequestHandler):
                  "userAgent": "Mozilla/5.0 (Linux; Android 14) Chrome/129", "connections": 1},
                 {"ip": "198.51.100.23", "mount": "/stream.opus", "connectedSeconds": 5400,
                  "userAgent": "VLC/3.0.20 LibVLC/3.0.20", "connections": 2}]})
+        if path == "/station/mic":
+            return self._json(_mic_stub(False))
         if path == "/station/brain":
             # A station whose primary refused (a spent cap) and is on its backup (SUB/WAVE 1.38).
             return self._json({"ok": True, "provider": "google", "model": "gemini-3.1-flash-lite",

@@ -1301,7 +1301,9 @@ class TestTheOnAirLetterRidesTheRoomName(_TempStores):
         # every deployment that never touches the row must stay private.
         self.assertEqual(settings_store.FIELDS["allow_on_air"][1], "off")
         self.assertIn("allow_on_air", settings_store.TIERED_PERMISSIONS)
-        self.assertEqual(settings_store.FIELDS["on_air_max_seconds"][1], 240)
+        # Five minutes since 2026-12-21 (the operator's number): the same figure the mic
+        # setup raises the station's own limit to, so the two cannot disagree by default.
+        self.assertEqual(settings_store.FIELDS["on_air_max_seconds"][1], 300)
         cfg = settings_store.permissions_for(
             {"allow_on_air": "guest"}, "guest")
         self.assertTrue(cfg["allow_on_air"])

@@ -32,6 +32,9 @@ api/               the HTTP surface, one module per job
   voicemail.py     staging greetings, and reading messages back
   openlines.py     the operator's buttons and status read for Open Lines
   onair.py         the mixer's fetch leg for live-call clips
+  mic_air.py       the station's live mic: the loop that holds it and plays a call into it
+  mic_setup.py     the panel's one press: pair with the mic, raise the station's limit
+  peaks.py         the on-air record's waveform, cut to the part that airs
   player.py        the station player's listener actions: heart, request, lyrics
   guide.py         the programme guide: the station's week, shaped for the schedule card
   look.py          how the card dresses, independent of who is asking
@@ -119,6 +122,7 @@ tests/test_chat.py               the text line: who gets in, what the clocks clo
 tests/test_voicemail.py          voicemail: the answering machine's promises, held to
 tests/test_open_lines.py         Open Lines: the subject the DJ puts to the audience
 tests/test_onair.py              the live-call relay: chunks, the one-turn hold, both taps
+tests/test_mic_air.py            a call on the station's live mic: the stream, the handover, the setup press
 tests/test_tee.py                the two taps, and the running order they hand the relay
 tests/test_voice.py              TTS and STT backends
 tests/test_docs.py               whether README.md and docs/ still describe the code

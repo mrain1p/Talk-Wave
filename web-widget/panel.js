@@ -6892,6 +6892,37 @@
     finally { btn.disabled = false; }
   };
 
+  // THE STATION'S LIVE MIC (SUB/WAVE 1.37): where it stands, and the one press that pairs this
+  // line with it and raises the station's limit to five minutes. Posts at once, like every
+  // test button: it is an act on the station, not a setting waiting for Save.
+  function micLines(d) {
+    const yes = (ok, a, b) => (ok ? '✓ ' + a : '✗ ' + b);
+    const lines = [
+      yes(d.paired, 'Paired with the station', 'Not paired with the station yet'),
+      yes(d.enabled, 'The mic is switched on in SUB/WAVE', 'The mic is switched off in SUB/WAVE'),
+    ];
+    if (d.limitSec) {
+      lines.push('The station lets one mic break run ' + Math.round(d.limitSec / 60 * 10) / 10 + ' min');
+    }
+    if (Array.isArray(d.did) && d.did.length) lines.unshift('Done: ' + d.did.join('; ') + '.');
+    lines.push('', d.ready ? 'Ready: calls can go to air through the station\'s mic.'
+      : 'Still to do: ' + String(d.left || 'unknown'));
+    return lines.join('\n');
+  }
+  async function micAsk(method, path, btn) {
+    const out = $('micSetupResult');
+    btn.disabled = true;
+    out.className = 'result on'; out.textContent = 'Asking the station…';
+    try {
+      const d = await afetch(path, { method }).then((r) => r.json());
+      if (!d.ok) { showResult(out, false, 'Failed: ' + (d.error || 'unknown')); return; }
+      showResult(out, !!d.ready, micLines(d));
+    } catch (e) { showResult(out, false, 'Failed: ' + e.message); }
+    finally { btn.disabled = false; }
+  }
+  $('micSetupBtn').onclick = () => micAsk('POST', '/station/mic/setup', $('micSetupBtn'));
+  $('micCheckBtn').onclick = () => micAsk('GET', '/station/mic', $('micCheckBtn'));
+
   // The station's AI (SUB/WAVE 1.38, #2616): the providers it has paused. Text, never markup —
   // every field is the station's.
   function whenFrom(ms) {

@@ -200,6 +200,11 @@ class TestExposedSurface(unittest.TestCase):
         # The station's AI and the providers it paused (/debug's llm block): admin-only there,
         # admin-only here.
         "GET /station/brain": "admin",
+        # The station's live mic: where it stands, and the one press that pairs this line and
+        # raises the station's mic limit. The only route that writes a station SETTING, so
+        # admin, and a POST.
+        "GET /station/mic": "admin",
+        "POST /station/mic/setup": "admin",
         "DELETE /calls": "admin",
         # One record rather than all of them. Same gate as clear-all — a
         # transcript is a caller's words either way.

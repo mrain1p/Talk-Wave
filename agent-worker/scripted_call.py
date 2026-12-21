@@ -791,6 +791,17 @@ async def fake_move(self, qid, to, expect_rev):
             "queueRev": "r2", "upcoming": [{"qid": qid, "title": "their record"}]}
 
 
+async def fake_pair_for_mic(self, name="Talk Wave"):
+    # The panel's mic setup, never a call's: muzzled so no drill can pair a device.
+    STATION_CALLS.append(("pair_for_mic", {"name": name}))
+    return {"ok": False, "error": "muzzled"}
+
+
+async def fake_set_mic_limit(self, seconds):
+    STATION_CALLS.append(("set_mic_limit", {"seconds": seconds}))
+    return {"ok": False, "error": "muzzled"}
+
+
 async def fake_fade(self, user, password, expect_id):
     # skip_track's fade leg; skip_track itself is muzzled, this only keeps the write covered.
     STATION_CALLS.append(("fade", {"expectId": expect_id}))
@@ -888,6 +899,8 @@ def muzzle_the_station() -> None:
     StationClient.unlike_track = fake_unlike
     StationClient.cancel_queued_track = fake_cancel
     StationClient.move_queued = fake_move
+    StationClient.pair_for_mic = fake_pair_for_mic
+    StationClient.set_mic_limit = fake_set_mic_limit
     StationClient._fade_out = fake_fade
     StationClient.search_by_sound = fake_sound
     StationClient.tracks_like = fake_like_this

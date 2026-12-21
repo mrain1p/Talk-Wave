@@ -54,6 +54,8 @@ from api.live import (
     handle_live,
     handle_live_preview,
 )
+from api.mic_air import run_mic_air
+from api.mic_setup import handle_station_mic, handle_station_mic_setup
 from api.peaks import handle_player_peaks
 from api.player import (
     handle_player_abilities,
@@ -145,6 +147,8 @@ def build_app() -> web.Application:
     app.router.add_get("/station/listeners", handle_station_listeners)
     app.router.add_get("/station/untagged", handle_station_untagged)
     app.router.add_get("/station/brain", handle_station_brain)
+    app.router.add_get("/station/mic", handle_station_mic)
+    app.router.add_post("/station/mic/setup", handle_station_mic_setup)
     # Open Lines: the operator's card. Admin-gated in the handlers, like
     # every other route that can put words on the broadcast.
     app.router.add_get("/open-lines", handle_open_lines_status)
@@ -273,6 +277,7 @@ def build_app() -> web.Application:
     app.router.add_static("/", WIDGET_DIR, show_index=False, name="widget")
     app.cleanup_ctx.append(keep_station_warm)
     app.cleanup_ctx.append(sample_listeners)
+    app.cleanup_ctx.append(run_mic_air)
     app.cleanup_ctx.append(hush_janitor)
     app.cleanup_ctx.append(audio_janitor)
     app.cleanup_ctx.append(open_lines_director)

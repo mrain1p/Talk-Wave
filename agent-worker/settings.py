@@ -256,7 +256,9 @@ FIELDS: dict[str, tuple[str | tuple[str, ...] | None, Any]] = {
     # default. The window cap bounds how long one caller may hold the voice
     # channel, because the station's own segments queue behind a live call.
     "allow_on_air":       (None, "off"),
-    "on_air_max_seconds": (None, 240),
+    # Five minutes (was four until 2026-12-21, the operator's call): it is also what the
+    # panel's one-press mic setup raises the station's own mic limit to, so the two agree.
+    "on_air_max_seconds": (None, 300),
     "on_air_delay_secs":  (None, 6),
     # "clean" — full bandwidth at the clip's own rate, rumble out, levelled.
     # The phone-band costume is the option, not the default: the first
@@ -269,6 +271,13 @@ FIELDS: dict[str, tuple[str | tuple[str, ...] | None, Any]] = {
     # ends — the operator's ask (2026-08-18), and the mode where PULL OFF AIR
     # can kill the entire call before a word of it airs.
     "on_air_call_mode": (None, "live"),
+    # WHICH door the call airs through (onair/micpath.py). "auto" takes the station's live
+    # mic (SUB/WAVE 1.37) when this sidecar is paired and the mic is on, and the mixer's
+    # telnet otherwise — so a deployment that never paired airs exactly as it always has.
+    "on_air_path": (None, "auto"),
+    # How a mic break starts: "change" waits for the song on air to end; "fade" ends it with
+    # the station's own fade so the call is on within seconds, at the cost of the song.
+    "on_air_mic_start": (None, "change"),
 
     # Broadcast hygiene, applied to every line on its way to the speaker —
     # independent of provider, model, or whether the prompt was obeyed.
