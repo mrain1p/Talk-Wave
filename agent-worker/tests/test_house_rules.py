@@ -1097,6 +1097,12 @@ class TestNoFileGrowsWithoutSomebodyDeciding(unittest.TestCase):
             "crossings for 140 lines and would still leave this file over the "
             "ceiling. Every part of a call touches room, live, callBtn, capBox "
             "and muted, because that is what a call is."),
+        "web-widget/index.html": (653,
+            "the call page's whole document: the card's three faces and, since the "
+            "wide screen, the full-screen frame those faces' live nodes move into. "
+            "It cannot be split into a second file without a build step or a "
+            "fetch before first paint, and TestWidgetServerContract reads call.js's "
+            "ids against this one document, which is what holds the two in step."),
         "web-widget/style.css": (6059,
             "the call card and everything both pages share, since 0.99.2 "
             "cut the panel-only half out: the old '193 panel-only lines' "

@@ -102,6 +102,14 @@ So: **if you rename a DOM id or add a `fetch()`, run the Python suite.** That is
   `?theme=light|dark`, `?skin=<name>`, `?smooth=0` (turns off the letter-by-letter transcript
   reveal — smooth is the default, and `prefers-reduced-motion` gets instant paint without
   asking). Embeds default to the ticker so the widget stays small.
+- **A desktop window is the full-screen player, not the card.** At 1000x600 and up, on the
+  page itself (never compact, framed or the panel's preview), the card becomes `#wideView`: a
+  console with the player, the booth feed, the call and a guide/DJ page. It builds no second
+  call: `enterWide()` in `call.js` MOVES the card's live nodes (`#rig`, `#lineBox`, the dock,
+  the art, the meta) into its slots, leaving a comment marker, and `leaveWide()` puts them back
+  on resize, so every painter, id and permission gate stays the one the card uses. Add a node
+  to `WIDE_SLOTS` rather than copying it. `?layout=card` keeps the card at any width, which
+  is how `tools/widget_check.py` still drives the card at 1100px.
 - **`?cards=player,guide` is how an embed gets more than the phone** (embed.js's
   `data-cards`). No param: the page offers every card the operator switched on, an embed
   none. With it, only the cards named, and the operator's switches still decide whether
