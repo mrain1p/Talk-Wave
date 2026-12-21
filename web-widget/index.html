@@ -553,6 +553,91 @@
       <button class="gdtop" id="guideTop" type="button" hidden aria-label="Back to the top">&#8593; Top</button>
     </div>
     <nav class="facebar" id="faceBar" hidden aria-label="Cards"><span class="faceind" id="faceInd" aria-hidden="true"></span><button type="button" class="face on" id="facePhone" aria-current="true">Lines</button><button type="button" class="face" id="facePlayer" hidden aria-current="false">Player</button><button type="button" class="face" id="faceGuide" hidden aria-current="false">Guide</button></nav>
+    <!-- THE WIDE SCREEN. A desktop or a landscape tablet got the 620x544 card
+         in a black void, which read as a widget lost on a page rather than a
+         station's player (operator, 2026-12-18). This is the booth console
+         from the design canvas: a top bar, the record and a tabbed panel on
+         the left, the booth and its doors on the right, the transport docked
+         along the foot, plus the guide and a DJ's page in the same frame.
+
+         It is a FRAME, not a second card. call.js (THE WIDE SCREEN) moves the
+         card's own live parts into the slots below — the rig with its Call
+         button and meters, the line box with the captions, the player's
+         record, lyrics and dock, the corner controls — and puts each back
+         where it came from when the window narrows. Their painters, their
+         ids and every permission gate stay exactly as they are; only what is
+         new here (the top bar, the booth block, the lineup, the guide and DJ
+         pages, the feed) is painted for this frame alone. Never on a phone,
+         an embed, a compact card or the panel's preview. -->
+    <div class="wide" id="wideView" hidden>
+      <header class="wdtop">
+        <div class="wdbrand"><svg width="46" height="18" viewBox="0 0 46 18" aria-hidden="true"><g class="wdmarkyou"><rect x="0" y="10" width="3" height="8"/><rect x="4" y="6" width="3" height="12"/><rect x="8" y="2" width="3" height="16"/><rect x="12" y="8" width="3" height="10"/><rect x="16" y="4" width="3" height="14"/></g><g class="wdmarkdj"><rect x="24" y="5" width="3" height="13"/><rect x="28" y="0" width="3" height="18"/><rect x="32" y="7" width="3" height="11"/><rect x="36" y="3" width="3" height="15"/><rect x="40" y="9" width="3" height="9"/></g></svg><span class="wdbrandtext"><span class="wdbrandname">Talk Wave</span><span class="wdbrandsub">SUB/WAVE community player</span></span></div>
+        <nav class="wdnav" aria-label="Sections"><button type="button" class="wdnavb on" id="wdNavPlayer" aria-current="page"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="square" aria-hidden="true"><path d="M4 10v4M8 7v10M12 4v16M16 7v10M20 10v4"/></svg>Player</button><button type="button" class="wdnavb" id="wdNavGuide" aria-current="false" hidden><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="square" aria-hidden="true"><rect x="3" y="4" width="18" height="17"/><path d="M3 9h18M8 2v4M16 2v4M7 13h4M7 17h7"/></svg>Guide</button></nav>
+        <span class="wdchip" id="wdOnAir" hidden><span class="wdsq" aria-hidden="true"></span><span id="wdOnAirText">On air</span></span>
+        <span class="wdshowline" id="wdShowLine"></span>
+        <span class="wdgrow" aria-hidden="true"></span>
+        <span class="wdcount" id="wdListeners" hidden></span>
+        <div class="wdcorner" id="wdCorner"></div>
+      </header>
+
+      <div class="wdmain" id="wdMain">
+        <section class="wdleft" aria-label="Now playing">
+          <div class="wdhero">
+            <div class="wdart" id="wdArt"></div>
+            <div class="wdmeta" id="wdMeta"><span class="wdlab wdnow">Now playing</span></div>
+          </div>
+          <div class="wdprog" id="wdProg"></div>
+          <div class="wdpanel">
+            <div class="wdtabs" role="tablist" aria-label="Booth panel">
+              <button type="button" class="wdtab" id="wdTabFeed" role="tab" aria-selected="true" aria-controls="wdFeed">Booth feed</button><button type="button" class="wdtab" id="wdTabMic" role="tab" aria-selected="false" aria-controls="wdMic" tabindex="-1">On the mic</button><button type="button" class="wdtab" id="wdTabLyrics" role="tab" aria-selected="false" aria-controls="wdLyrics" tabindex="-1" hidden>Lyrics</button>
+              <span class="wdgrow" aria-hidden="true"></span>
+              <span class="wdfilters" id="wdFilters" role="group" aria-label="What the feed shows"><button type="button" class="wdflt on" id="wdFltAll" aria-pressed="true">All</button><button type="button" class="wdflt" id="wdFltDj" aria-pressed="false">DJ</button><button type="button" class="wdflt" id="wdFltTracks" aria-pressed="false">Tracks</button></span>
+              <span class="wdtabnote" id="wdTabNote" hidden></span>
+            </div>
+            <div class="wdbody" id="wdFeed" role="tabpanel" aria-labelledby="wdTabFeed" tabindex="0"></div>
+            <div class="wdbody wdmic" id="wdMic" role="tabpanel" aria-labelledby="wdTabMic" tabindex="0" hidden><div class="wdmicline" id="wdMicLine" hidden></div></div>
+            <div class="wdbody wdlyrics" id="wdLyrics" role="tabpanel" aria-labelledby="wdTabLyrics" tabindex="0" hidden><p class="wdempty" id="wdLyricsEmpty">No words for this record yet.</p></div>
+          </div>
+        </section>
+        <aside class="wdright" aria-label="The booth">
+          <div class="wdbox wdhost" id="wdHost">
+            <div class="wdcap"><span class="wdcapon">In the booth</span><span id="wdLeft"></span></div>
+            <div class="wdwho"><span class="wdface live" id="wdFace"></span><div class="wdwhot"><div class="wddj" id="wdDj"></div><div class="wdshow" id="wdShow"></div><div class="wdtag" id="wdTag"></div></div></div>
+            <div class="wdopen" id="wdOpen" hidden><div class="wdcap"><span class="wdcaptime">Open lines</span><span id="wdOpenUntil"></span></div><div class="wdopensubj" id="wdOpenSubj"></div></div>
+            <div class="wdroute" id="wdRoute"></div>
+          </div>
+          <div class="wdbox wdcall" id="wdCall"></div>
+          <div class="wdbox wdlineup" id="wdLineup" hidden>
+            <div class="wdcap"><span class="wdcaptime">Booth lineup</span><span id="wdLineupDay"></span></div>
+            <div class="wdlrows" id="wdLineupRows"></div>
+            <button type="button" class="wdguidebtn" id="wdGuideBtn">Full guide &amp; DJs</button>
+          </div>
+        </aside>
+      </div>
+
+      <div class="wdguide" id="wdGuide" hidden role="region" aria-label="Programme guide">
+        <section class="wdgmain">
+          <button type="button" class="wdback" id="wdGuideBack">&larr; Back to the player</button>
+          <div class="wdbox wdgair" id="wdGuideAir"></div>
+          <div class="wdgnext" id="wdGuideNext" hidden></div>
+          <p class="wdempty" id="wdGuideEmpty" hidden>The station hasn't published its week yet.</p>
+        </section>
+        <section class="wdgside">
+          <div class="wdghead"><h2 class="wdh">Booth lineup</h2><span class="wdlab" id="wdGuideDay"></span><span class="wdgrow" aria-hidden="true"></span><span class="wdrange" role="radiogroup" aria-label="Range"><button type="button" class="wdrangeb on" id="wdRangeDay" role="radio" aria-checked="true">Day</button><button type="button" class="wdrangeb" id="wdRangeWeek" role="radio" aria-checked="false">Week</button></span></div>
+          <div class="wdgrows" id="wdGuideRows"></div>
+        </section>
+      </div>
+
+      <div class="wddjpage" id="wdDjPage" hidden role="region" aria-label="DJ">
+        <section class="wddjside">
+          <button type="button" class="wdback" id="wdDjBack">&larr; Booth lineup</button>
+          <div class="wdbox wddjcard" id="wdDjCard"></div>
+        </section>
+        <section class="wddjmain" id="wdDjMain"></section>
+      </div>
+
+      <footer class="wddock" id="wdDock"></footer>
+    </div>
   </div>
   <!-- What the card SAYS, for a screen reader: the one live region on the
        page. call.js copies the status line, the refusals, the receipts and

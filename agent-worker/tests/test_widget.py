@@ -4518,8 +4518,13 @@ class TestThePanelKeepsItsOwnRules(unittest.TestCase):
         # to notice (spec review). The ladder there is now 25/22/19/17/15,
         # every rung a step on this scale, and the surface's own
         # --hero-title says which rung it starts on: 19 on this card.
+        # 40 is the WIDE SCREEN's headline step (2026-12-21): the record's
+        # title and a DJ's name on the desktop/tablet console, the canvas's
+        # board A — a 1440px frame, where 25 read as a caption. It reaches
+        # only rules under `.card.wide`, and fitTitle's ladder starts there
+        # only where --hero-title says 40.
         scale = {"9.5px", "10px", "11px", "12px", "13px", "14px", "15px",
-                 "17px", "19px", "22px", "25px", "44px", "46px"}
+                 "17px", "19px", "22px", "25px", "40px", "44px", "46px"}
         css = (REPO / "web-widget" / "style.css").read_text(encoding="utf-8")
         used = {m.group(1) for m in re.finditer(r"font-size:\s*([0-9.]+px)", css)}
         for m in re.finditer(r"font:\s*[^;]*?([0-9.]+px)", css):
