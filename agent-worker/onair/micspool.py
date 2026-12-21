@@ -69,9 +69,11 @@ def _read(path: Path) -> dict:
 
 
 # -- the worker's side ------------------------------------------------------
-def begin(room: str, *, start: str, budget_secs: float) -> bool:
+def begin(room: str, *, start: str, budget_secs: float, **ask) -> bool:
     """Ask for the mic. `start` is 'change' (wait for the song to end) or 'fade' (fade it out
-    now); `budget_secs` is how much audio this break may carry."""
+    now); `budget_secs` is how much audio this break may carry. `ask` rides along for the
+    streamer: the station DJ's `intro` and `outro` instructions, and whether a `bed` goes
+    under the call."""
     d = _dir(room)
     try:
         shutil.rmtree(d, ignore_errors=True)
@@ -80,7 +82,7 @@ def begin(room: str, *, start: str, budget_secs: float) -> bool:
     except OSError as e:
         log.warning("could not open a mic session for %s: %s", room, e)
         return False
-    return _write(d / "session.json", {"room": room, "start": start,
+    return _write(d / "session.json", {**ask, "room": room, "start": start,
                                        "budget": float(budget_secs), "at": time.time()})
 
 

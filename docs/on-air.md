@@ -43,11 +43,16 @@ The station's mic opens between two songs. **When the mic opens** chooses how so
 
 A taped call (**After the call**) asks for the mic at hangup and plays through it the same way, as one continuous piece.
 
-### What the mic path does not do
+### What stays the same as the mixer path
+
+- **The station's DJ still introduces the caller and thanks them.** When the song is faded out, the DJ says a caller is coming on and the song fades once the line has aired. When the break waits for the song, the DJ says a caller is coming up after this one. The thank-you airs as the next song starts.
+- **Something still plays under the voices.** **Play the station's bed under a call on the mic** (on by default) lays the first bed in SUB/WAVE's bed library quietly under the call, pauses included. A station with no beds airs the call over silence.
+- **The pull, the delay and the window** work as they do on the mixer path.
+
+### What is different
 
 - **It cannot play the call over a song.** The station's mic holds the music while it is open. For that sound, use the mixer path.
-- **There is no spoken intro or outro from the station's DJ.** The station keeps its own DJ quiet around a mic break; the call opens on the DJ picking up.
-- **Pauses air as silence.** Between two turns there is nothing under the voices.
+- **A call that waits for the song airs later than it is spoken.** The card tells the caller "on air after this song", and the DJ is told the same, with the minutes left when the station gives them.
 
 ---
 

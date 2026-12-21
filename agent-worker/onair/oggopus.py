@@ -137,3 +137,39 @@ def pcm48k_from_wav(path: Path) -> bytes:
                        for f in resampler.resample(frame) + resampler.resample(None))
     pad = (-len(pcm)) % FRAME_BYTES
     return pcm + bytes(pad)
+
+
+def pcm48k_from_bytes(data: bytes) -> bytes:
+    """Any audio file's bytes (the station's bed is an mp3 or a wav) as 48 kHz mono PCM."""
+    import io
+
+    import av
+
+    resampler = av.AudioResampler(format="s16", layout="mono", rate=RATE)
+    out = b""
+    with av.open(io.BytesIO(data)) as container:
+        for frame in container.decode(audio=0):
+            for got in resampler.resample(frame):
+                out += bytes(got.planes[0])[: got.samples * 2]
+    for got in resampler.resample(None):
+        out += bytes(got.planes[0])[: got.samples * 2]
+    return out
+
+
+def scaled(pcm: bytes, gain: float) -> bytes:
+    """`pcm` at `gain` (linear), done once so the per-frame mix is only an add."""
+    from array import array
+
+    samples = array("h")
+    samples.frombytes(pcm[: len(pcm) // 2 * 2])
+    return array("h", (int(x * gain) for x in samples)).tobytes()
+
+
+def mixed(voice: bytes, under: bytes) -> bytes:
+    """One frame of `voice` with `under` beneath it, clipped to 16 bits."""
+    from array import array
+
+    a, b = array("h"), array("h")
+    a.frombytes(voice)
+    b.frombytes(under)
+    return array("h", (max(-32768, min(32767, x + y)) for x, y in zip(a, b))).tobytes()

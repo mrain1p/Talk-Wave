@@ -20,6 +20,12 @@ One session, start to finish:
     END and nothing left, or the      {type:'close'}: the hold ends and the next track
     budget spent, or KILL             starts
 
+Around the break the STATION's DJ brackets it, as it always has on the mixer path: an intro
+before (said now and waited out when the song is faded; a "coming up after this song" tease
+when the break waits for the change) and a thank-you after the mic closes. And under the
+voices goes the station's own bed, quietly, because a held programme with nothing under two
+people talking is a different sound from the call over a record that listeners know.
+
 The station closes a mic by itself too (its limit, a stalled stream, the mixer refusing),
 and says why; that reason is what the session's status carries back.
 
@@ -32,6 +38,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import json
 import logging
 import os
 import time
@@ -56,6 +63,16 @@ ANSWER_SECS = 10.0
 # as one that ran out, and ours should end on a word.
 LIMIT_MARGIN_SECS = 2.0
 POLL_SECS = 0.25
+
+# The bed under the call, against full scale: about where the station sits its music under a
+# voice (its duck is 0.22), a little lower because this bed never stops.
+BED_GAIN = 0.18
+_BED_TTL = 3600.0
+_bed = {"at": 0.0, "pcm": b""}
+# How long the station DJ's intro is waited out before the song is faded, and how long with no
+# voice push at all before giving up on hearing one (a station that sends us no webhooks).
+INTRO_WAIT_SECS = 30.0
+NO_PUSH_SECS = 12.0
 
 _ready = {"at": 0.0, "ok": False, "why": "", "limit": 0}
 _READY_TTL = 30.0
@@ -162,6 +179,77 @@ def _stop_asked(name: str) -> str:
     return ""
 
 
+async def _load_bed() -> bytes:
+    """The station's bed as 48 kHz PCM already at BED_GAIN, whole frames, held for an hour.
+    b"" when the station has none: the call then airs over silence, as it would have."""
+    if _bed["pcm"] and time.time() - _bed["at"] < _BED_TTL:
+        return _bed["pcm"]
+    from station import StationClient
+
+    st = StationClient()
+    try:
+        raw = await st.first_bed()
+    finally:
+        await st.aclose()
+    if not raw:
+        return b""
+    try:
+        pcm = await asyncio.to_thread(
+            lambda: oggopus.scaled(oggopus.pcm48k_from_bytes(raw), BED_GAIN))
+    except Exception as e:                                         # noqa: BLE001
+        log.info("the station's bed could not be decoded: %s", describe(e))
+        return b""
+    pcm = pcm[: len(pcm) // oggopus.FRAME_BYTES * oggopus.FRAME_BYTES]
+    _bed.update(at=time.time(), pcm=pcm)
+    return pcm
+
+
+async def _station_says(instruction: str) -> bool:
+    """One line from the station's own DJ, styled, as the relay's intro and outro are."""
+    if not instruction:
+        return False
+    from station import StationClient
+
+    st = StationClient()
+    try:
+        return bool((await st.dj_say(instruction, mode="styled", kind="callin")).get("ok"))
+    except Exception as e:                                         # noqa: BLE001
+        log.info("the station DJ's line around the mic break failed: %s", describe(e))
+        return False
+    finally:
+        await st.aclose()
+
+
+def _last_voice() -> tuple[str, float]:
+    """(phase, when) of the last voice push the station sent us (api/hook_receiver.py)."""
+    from api.hook_receiver import _air_path
+
+    try:
+        d = json.loads(_air_path().read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return "", 0.0
+    if not isinstance(d, dict):
+        return "", 0.0
+    return str(d.get("phase") or ""), float(d.get("at") or 0)
+
+
+async def _voice_done(since: float) -> None:
+    """Wait for the DJ line asked for at `since` to finish airing, so a fade does not cut it
+    and the mic does not open under it. The station's voice.end push says when; a station that
+    pushes nothing is given a fixed while."""
+    t0, heard = time.monotonic(), False
+    while time.monotonic() - t0 < INTRO_WAIT_SECS:
+        phase, at = _last_voice()
+        if at >= since:
+            if phase == "end":
+                await asyncio.sleep(0.5)
+                return
+            heard = True
+        elif not heard and time.monotonic() - t0 > NO_PUSH_SECS:
+            return
+        await asyncio.sleep(0.4)
+
+
 async def _wait_open(name: str, mic: _Mic) -> str:
     """Armed, waiting for the station to open the mic. '' when it opened, else why not."""
     while mic.state != "open":
@@ -176,12 +264,14 @@ async def _wait_open(name: str, mic: _Mic) -> str:
     return ""
 
 
-async def _stream(name: str, mic: _Mic, budget_secs: float) -> tuple[str, int, float]:
-    """The mic is open: play the turns. Returns (why it stopped, last turn aired, seconds)."""
+async def _stream(name: str, mic: _Mic, budget_secs: float,
+                  bed: bytes = b"") -> tuple[str, int, float]:
+    """The mic is open: play the turns, over `bed` when there is one. Returns (why it
+    stopped, last turn aired, seconds)."""
     enc = oggopus.OpusOggStream()
     await mic.ws.send_bytes(enc.headers())
     t0 = time.monotonic()
-    frames, seq, pcm, pos, tail, aired = 0, 0, b"", 0, 0, 0.0
+    frames, seq, pcm, pos, tail, aired, under_at = 0, 0, b"", 0, 0, 0.0, 0
     budget_frames = int(max(1.0, budget_secs) / oggopus.FRAME_SECS)
     while True:
         if mic.state == "closed":
@@ -207,6 +297,10 @@ async def _stream(name: str, mic: _Mic, budget_secs: float) -> tuple[str, int, f
             frame = pcm[pos:pos + oggopus.FRAME_BYTES]
             pos += oggopus.FRAME_BYTES
             aired += oggopus.FRAME_SECS
+        if bed:
+            under = bed[under_at:under_at + oggopus.FRAME_BYTES]
+            under_at = (under_at + oggopus.FRAME_BYTES) % len(bed)
+            frame = under if frame is oggopus.SILENCE else oggopus.mixed(frame, under)
         page = enc.feed(frame)
         if page:
             await mic.ws.send_bytes(page)
@@ -216,55 +310,82 @@ async def _stream(name: str, mic: _Mic, budget_secs: float) -> tuple[str, int, f
             await asyncio.sleep(ahead)
 
 
-async def air(name: str) -> None:
-    """One session, from the ask to the verdict. Never raises: the verdict is the report."""
+async def _break(name: str, sess: dict, ws, bed_task) -> tuple[str, int, float]:
+    """One break on an open socket: arm, wait for the station to open the mic, play the turns,
+    hand the mic back. Returns (why it ended, last turn aired, seconds on air)."""
     from station import StationClient
 
+    fade = sess.get("start") == "fade"
+    mic = _Mic(ws)
+    reader = asyncio.create_task(mic.read())
+    try:
+        await ws.send_json({"type": "arm"})
+        if not await mic.wait_for(("armed", "open", "closed", "busy"), ANSWER_SECS):
+            return "the station did not answer the arm", 0, 0.0
+        if mic.state in ("closed", "busy"):
+            return _WHY.get(mic.reason or mic.state, mic.reason or "refused"), 0, 0.0
+        micspool.write_status(name, state="armed", before=mic.before)
+        log.info("live mic armed for %s (before %r)", name, mic.before)
+        if fade:
+            st = StationClient()
+            try:
+                await st.fade_out_now()
+            finally:
+                await st.aclose()
+        elif sess.get("intro"):
+            # The tease, over the song that is still playing; not waited for.
+            asyncio.create_task(_station_says(str(sess["intro"])))
+        reason, seq, aired = await _wait_open(name, mic), 0, 0.0
+        if not reason:
+            micspool.write_status(name, state="open", until=mic.until)
+            log.info("live mic open for %s", name)
+            limit = float((await mic_ready()).get("limit") or 0)
+            budget = float(sess.get("budget") or 0) or limit
+            if limit:
+                budget = min(budget, limit - LIMIT_MARGIN_SECS)
+            bed = b""
+            if bed_task:
+                with contextlib.suppress(Exception):
+                    bed = await asyncio.wait_for(bed_task, 5.0)
+            reason, seq, aired = await _stream(name, mic, budget, bed)
+        if mic.state != "closed":
+            await ws.send_json({"type": "close"})
+            await mic.wait_for(("closed",), ANSWER_SECS)
+        return reason, seq, aired
+    finally:
+        reader.cancel()
+
+
+async def air(name: str) -> None:
+    """One session, from the ask to the verdict. Never raises: the verdict is the report."""
     sess = micspool.session(name)
     token = secrets_store.get("subwave_mic_token")
     reason, seq, aired = "the mic could not be reached", 0, 0.0
+    intro, outro = str(sess.get("intro") or ""), str(sess.get("outro") or "")
+    bed_task = asyncio.create_task(_load_bed()) if sess.get("bed") else None
     try:
+        if intro and sess.get("start") == "fade":
+            # Said and heard out BEFORE the mic is asked for: the fade would cut it, and an
+            # armed mic that opened under it would put two voices on air at once.
+            asked = time.time()
+            if await _station_says(intro):
+                await _voice_done(asked)
         async with ClientSession() as http, http.ws_connect(
                 mic_ws_url(), headers={"Authorization": f"Bearer {token}"},
                 max_msg_size=64 * 1024) as ws:
-            mic = _Mic(ws)
-            reader = asyncio.create_task(mic.read())
-            try:
-                await ws.send_json({"type": "arm"})
-                if not await mic.wait_for(("armed", "open", "closed", "busy"), ANSWER_SECS):
-                    reason = "the station did not answer the arm"
-                    return
-                if mic.state in ("closed", "busy"):
-                    reason = _WHY.get(mic.reason or mic.state, mic.reason or "refused")
-                    return
-                micspool.write_status(name, state="armed", before=mic.before)
-                log.info("live mic armed for %s (before %r)", name, mic.before)
-                if sess.get("start") == "fade":
-                    st = StationClient()
-                    try:
-                        await st.fade_out_now()
-                    finally:
-                        await st.aclose()
-                reason = await _wait_open(name, mic)
-                if not reason:
-                    micspool.write_status(name, state="open", until=mic.until)
-                    log.info("live mic open for %s", name)
-                    limit = float((await mic_ready()).get("limit") or 0)
-                    budget = float(sess.get("budget") or 0) or limit
-                    if limit:
-                        budget = min(budget, limit - LIMIT_MARGIN_SECS)
-                    reason, seq, aired = await _stream(name, mic, budget)
-                if mic.state != "closed":
-                    await ws.send_json({"type": "close"})
-                    await mic.wait_for(("closed",), ANSWER_SECS)
-            finally:
-                reader.cancel()
+            reason, seq, aired = await _break(name, sess, ws, bed_task)
     except Exception as e:                                         # noqa: BLE001
         reason = f"the mic could not be reached ({describe(e)})"
         log.warning("live mic session %s failed: %s", name, describe(e))
     finally:
+        if bed_task and not bed_task.done():
+            bed_task.cancel()
         micspool.finish(name, reason, aired=seq, seconds=round(aired, 1))
         log.info("live mic closed for %s: %s (%.0fs on air)", name, reason, aired)
+    # The thank-you, only after a break that put a caller on air: an outro to nobody is the
+    # relay's own first lesson (onair/relay.py).
+    if outro and seq > 0:
+        await _station_says(outro)
 
 
 async def run_mic_air(app: web.Application):

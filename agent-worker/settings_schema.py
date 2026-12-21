@@ -556,6 +556,13 @@ SCHEMA: dict[str, dict] = {
              "song on air finish, which can be a few minutes; nothing said "
              "meanwhile is lost, it airs in order once the mic opens. Fading "
              "ends the song early so the call is on within seconds."),
+    "on_air_mic_bed": dict(group="airdoors", kind="check", admin=True,
+        label="Play the station's bed under a call on the mic",
+        needs=("allow_on_air", TIERS),
+        help="The station's mic stops the music, so without this a call airs "
+             "over silence. On, the first bed in SUB/WAVE's own bed library "
+             "plays quietly under the voices, pauses included. A station with "
+             "no beds airs the call without one."),
     "allow_never_play": dict(group="perms", kind="select", tiered=True, admin=True,
         label="Ban a track for good", alias="block ban blocklist",
         help="Puts the track playing now, or one the caller names, on the "

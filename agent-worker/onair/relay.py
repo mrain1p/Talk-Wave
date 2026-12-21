@@ -221,12 +221,12 @@ class CallRelay:
         self._tool(f"on air: window open ({window:.0f}s max)")
 
     async def _arm_mic(self) -> bool:
-        """The mic path's go-live: ask the station for its mic, lock held. No spoken intro and
-        no outro on this path — the station holds its own DJ silent around a mic break, and
-        the call's first turn is the DJ picking up. The clock is not the window here: the mic
-        opens at a track change and the turns wait for it, so the window counts audio handed
-        over (micpath.MicPath.fits)."""
-        ok, said = await self.mic.begin()
+        """The mic path's go-live: ask the station for its mic, lock held. The intro and the
+        outro are asked for with it (micpath.INTROS), and the web process has the station's DJ
+        say them around the break, where this path's own _say would be minutes early. The clock
+        is not the window here: the mic opens at a track change and the turns wait for it, so
+        the window counts audio handed over (micpath.MicPath.fits)."""
+        ok, said = await self.mic.begin(tape=self.tape)
         if not ok:
             self._problem("the station's mic was not available: " + said)
             await self._close_locked("the station's mic was not available",
@@ -237,6 +237,10 @@ class CallRelay:
         self._tool(f"on air: mic armed — opens {said} ({self.mic.window:.0f}s max"
                    + (", fading the song out now)" if self.mic.start == "fade" else ")"))
         return True
+
+    def wait_note(self) -> str:
+        """The DJ's extra briefing line when this call waits for a song change to air."""
+        return self.mic.wait_note(self.tape) if self.mic else ""
 
     async def feed(self, wav: Path, kind: str, seconds: float) -> None:
         """One finished clip, in conversation order. kind is 'caller' or
@@ -419,10 +423,7 @@ class CallRelay:
         # tape soak lost both brackets to the same closed client and only
         # the intro left a trace (callin-ol-cd4e089a2eb0, 2026-08-19).
         if say_outro and self.pushed > 0:
-            ok = await self._say(
-                "The live caller segment on air just ended. In one short "
-                "sentence, thank the caller and carry the show on — do not "
-                "summarise the conversation.")
+            ok = await self._say(micpath.OUTRO)
             if not ok:
                 self._problem("the on-air outro failed; the broadcast ended "
                               "without a sign-off")

@@ -397,12 +397,12 @@ class TestAWholeBreakAgainstAStandInMic(_Store):
     the upgrade, the arm, the open, audio that starts with the stream's own headers, the close.
     The stand-in speaks routes/mic.ts's messages (SUB/WAVE 1.38)."""
 
-    def _run(self, refuse: str = ""):
+    def _run(self, refuse: str = "", start: str = "change", **ask):
         from aiohttp import WSMsgType, web
 
         from api import mic_air
 
-        seen = {"auth": "", "audio": b"", "text": []}
+        seen = {"auth": "", "audio": b"", "text": [], "said": []}
 
         async def mic(request):
             seen["auth"] = request.headers.get("Authorization", "")
@@ -435,8 +435,14 @@ class TestAWholeBreakAgainstAStandInMic(_Store):
             await site.start()
             port = site._server.sockets[0].getsockname()[1]
             try:
+                async def says(text):
+                    seen["said"].append((text, list(seen["text"])))
+                    return True
+
                 with mock.patch.object(mic_air, "mic_ws_url",
                                        lambda: f"ws://127.0.0.1:{port}/dj/mic"), \
+                        mock.patch.object(mic_air, "_station_says", says), \
+                        mock.patch.object(mic_air, "_voice_done", mock.AsyncMock()), \
                         mock.patch.object(mic_air, "mic_ready",
                                           mock.AsyncMock(return_value={"limit": 300})):
                     await asyncio.wait_for(mic_air.air("room-1"), 20)
@@ -444,11 +450,26 @@ class TestAWholeBreakAgainstAStandInMic(_Store):
                 await runner.cleanup()
 
         secrets_store.save({"subwave_mic_token": "tok-123"})
-        micspool.begin("room-1", start="change", budget_secs=60)
+        micspool.begin("room-1", start=start, budget_secs=60, **ask)
         micspool.add("room-1", self.clip("a.wav", 0.3), "caller", 0.3, 1)
         micspool.end("room-1")
         asyncio.run(go())
         return seen, micspool.status("room-1")
+
+    def test_a_faded_break_is_introduced_before_the_mic_is_asked_for(self):
+        # The fade would cut the DJ's line, and a mic armed first could open under it.
+        seen, _ = self._run(start="fade", intro="say hello", outro="say thanks")
+        self.assertEqual(("say hello", []), seen["said"][0])
+        self.assertEqual(("say thanks", ["arm", "close"]), seen["said"][-1])
+
+    def test_a_break_that_waits_is_teased_once_the_mic_is_armed(self):
+        seen, _ = self._run(start="change", intro="coming up", outro="say thanks")
+        self.assertEqual(["coming up", "say thanks"], [s for s, _ in seen["said"]])
+        self.assertIn("arm", seen["said"][0][1])
+
+    def test_a_refused_mic_gets_no_thank_you_to_nobody(self):
+        seen, _ = self._run(refuse="mixer", start="change", intro="coming up", outro="thanks")
+        self.assertNotIn("thanks", [s for s, _ in seen["said"]])
 
     def test_the_turn_airs_and_the_mic_is_handed_back(self):
         seen, status = self._run()

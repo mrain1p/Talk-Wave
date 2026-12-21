@@ -2652,6 +2652,30 @@ class StationClient:
             log.info("listener connections unavailable: %s", describe(e))
             return {}
 
+    async def first_bed(self) -> bytes:
+        """The audio of the station's first bed (admin GET /beds, then /beds/:name/audio): the
+        neutral loop the station itself lays under talk. b"" when it has none, or on any
+        failure — a bed is a nicety, never a reason a call does not air."""
+        from station_config import admin_credentials
+
+        user, password = admin_credentials()
+        if not (user and password):
+            return b""
+        try:
+            auth = httpx.BasicAuth(user, password)
+            r = await self._client.get("/beds", auth=auth, timeout=LIBRARY_TIMEOUT)
+            r.raise_for_status()
+            beds = [b for b in (_body(r).get("beds") or []) if isinstance(b, dict) and b.get("name")]
+            if not beds:
+                return b""
+            r = await self._client.get(f"/beds/{_seg(str(beds[0]['name']))}/audio", auth=auth,
+                                       timeout=LIBRARY_TIMEOUT)
+            r.raise_for_status()
+            return r.content
+        except Exception as e:
+            log.info("station bed unavailable: %s", describe(e))
+            return b""
+
     # -- the live mic (SUB/WAVE S20) ----------------------------------------
     async def mic_status(self) -> dict:
         """The station's live mic as any console reads it — admin GET /dj/mic: `enabled`,

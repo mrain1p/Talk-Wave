@@ -123,6 +123,7 @@ tests/test_voicemail.py          voicemail: the answering machine's promises, he
 tests/test_open_lines.py         Open Lines: the subject the DJ puts to the audience
 tests/test_onair.py              the live-call relay: chunks, the one-turn hold, both taps
 tests/test_mic_air.py            a call on the station's live mic: the stream, the handover, the setup press
+tests/test_mic_brackets.py       how a call on the mic sounds: the DJ's intro and outro, the bed, the wait
 tests/test_tee.py                the two taps, and the running order they hand the relay
 tests/test_voice.py              TTS and STT backends
 tests/test_docs.py               whether README.md and docs/ still describe the code

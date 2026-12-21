@@ -932,7 +932,12 @@
       ? (oa.calls
           ? (oa.mode === 'after'
               ? word('route_tape', 'Broadcast — airs after you hang up')
-              : word('route_live', 'Broadcast — live on air'))
+              // Through the station's own mic a live call airs between two songs: unless
+              // the song is faded out it starts when this one ends, and the caller is
+              // told that rather than promised the air this second.
+              : (oa.waits
+                  ? word('route_live_wait', 'Broadcast — on air after this song')
+                  : word('route_live', 'Broadcast — live on air')))
           : word('route_vm_live', 'Your recording airs on the station'))
       : word('route_priv', "It's just you and {dj}")
           .replace('{dj}', (dj && dj !== '…') ? dj : 'the DJ');

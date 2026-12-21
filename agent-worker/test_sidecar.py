@@ -855,3 +855,6 @@ from tests.test_mic_air import (  # noqa: F401
     TestAWholeBreakAgainstAStandInMic,
     TestARestartDoesNotAirAnOldCall,
 )
+from tests.test_mic_brackets import (  # noqa: F401
+    TestTheCallKeepsItsBracketsAndItsBed,
+)

@@ -201,6 +201,9 @@ async def _on_air_door(cfg: dict) -> dict:
         "enabled": bool(cfg.get("on_air_calls_enabled", True)),
         # Which door a call would take right now: the station's live mic, or the mixer.
         "via": via,
+        # ...and whether a mic break waits for the song to end, so the card can tell a
+        # caller "after this song" instead of promising them the air this second.
+        "waits": via == "mic" and str(cfg.get("on_air_mic_start") or "change") != "fade",
     }
 
 

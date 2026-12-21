@@ -1397,10 +1397,10 @@ class TestNoFileGrowsWithoutSomebodyDeciding(unittest.TestCase):
         # why it is not with `canAsk`: that block only exists when the help
         # button is on, and the guide's takeover must not be offered or
         # withheld by an unrelated setting.
-        # 727 on 2026-12-21: the on-air door asks the station's live mic first (a paired line
-        # needs no mixer), and says which door a call would take — nine lines in _on_air_door,
-        # the readiness check itself lives in api/mic_air.py.
-        "agent-worker/api/live.py": (727, "the shared payload build split "
+        # 730 on 2026-12-21: the on-air door asks the station's live mic first (a paired line
+        # needs no mixer), and says which door a call would take and whether it waits for the
+        # song — twelve lines in _on_air_door, the readiness check itself is in api/mic_air.py.
+        "agent-worker/api/live.py": (730, "the shared payload build split "
                                           "from the per-caller resolve. "
                                           "RAISED to 718 (2026-09-17) by the "
                                           "single-flight on the cache miss: "
@@ -1501,7 +1501,9 @@ class TestNoFileGrowsWithoutSomebodyDeciding(unittest.TestCase):
         # engage() settles (the body lives in onair/hush.settle); two call
         # lines, one per owner of the marker. 886 on 2026-12-16: the turn-taking config moved
         # out to call/turns.py when the agents 1.9.4 bump added a turn-model pin to it.
-        "agent-worker/call/session.py": (886, "the ringing half (prepare, "
+        # 887 on 2026-12-21: one line appends the relay's own note about WHEN a call on the
+        # station's mic airs (after the song); the words live in onair/micpath.py.
+        "agent-worker/call/session.py": (887, "the ringing half (prepare, "
                                               "resolve, the station server) "
                                               "split from the live half "
                                               "(start, behaviours, shutdown)"),

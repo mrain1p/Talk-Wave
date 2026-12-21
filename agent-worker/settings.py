@@ -278,6 +278,9 @@ FIELDS: dict[str, tuple[str | tuple[str, ...] | None, Any]] = {
     # How a mic break starts: "change" waits for the song on air to end; "fade" ends it with
     # the station's own fade so the call is on within seconds, at the cost of the song.
     "on_air_mic_start": (None, "change"),
+    # The station's own bed, quietly, under a call that airs through the mic: the mic holds
+    # the music, and two voices over nothing is a different sound from a call over a record.
+    "on_air_mic_bed": (None, True),
 
     # Broadcast hygiene, applied to every line on its way to the speaker —
     # independent of provider, model, or whether the prompt was obeyed.

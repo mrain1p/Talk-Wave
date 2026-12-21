@@ -565,6 +565,7 @@ class CallSession:
                         f"{window // 60} minute(s) — pace it so it lands "
                         "rather than stops, and you will be told when you "
                         "are near the end.")
+                self.instructions += self.relay.wait_note()
             # A failed open already wrote why to the record; the call simply
             # proceeds as a private one.
 
