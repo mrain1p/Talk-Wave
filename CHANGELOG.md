@@ -8,26 +8,38 @@ Release notes for operators. One entry per release to `main`; work in flight on
 
 A full-screen player for computers and TVs, and calls that can go to air through the station's own live mic.
 
-- **On a computer or a landscape tablet the page is now a full-screen player, not a small card in an empty window.** The record and a panel with the booth feed, the live call and the lyrics sit on the left; the DJ, open lines, Call, Text and Leave a message, and the next few shows sit on the right; play, skip, like, volume and requests run along the bottom. Guide opens the show on air in full with the next show under it and the day's lineup beside it, and each show leads to its DJ's page: their week hour by hour and every show they host. Phones and embeds keep their card.
-- **The full-screen player grows with the screen.** On a TV or a big monitor everything is drawn larger, instead of laptop-sized text in an empty room.
-- **Back goes back, and every page has a link.** The browser's Back steps from a DJ to the guide to the player instead of leaving the site, and a guide or DJ page can be bookmarked or sent.
-- **You can read the guide in the middle of a call.** The top bar says you are on the line, with one press back to it and one to hang up.
-- **Put on air asks first.** It takes the station over for an hour for everyone listening, and it used to take one press. That goes for the phone card too. On the full screen it sits on the next show and on each DJ's page, and Hand back sits beside the show on air.
-- **The guide changes over when the show does.** For up to five minutes after a handover it kept naming the show that had just finished.
-- **Open Lines sounds like the DJ, not an announcement.** It used to open with "the lines are open, call in now" every time; the DJ now raises the subject as its own thought, gives its own take, and mentions once, lightly, where to reach it.
-- **Every Open Lines instruction now reaches the station whole.** The station cuts what it is handed at 500 characters and every one ran longer, so the DJ sometimes lost the address or the reminder not to read the instruction out.
-- **"Can mine go on next?" now has a real yes.** With queue editing on (the switch that used to say "Take a track back out of the queue"), the DJ can move a caller's waiting track to the front, or one place up or down, using the station's own Play next (SUB/WAVE 1.36 or later). Before, the only honest answer was no. In Auto the station keeps its own picks where they are.
-- **Pulling a track takes the caller's copy, not someone else's.** When two callers queued the same record, "take mine out" could remove the other caller's copy. The cancel now names the exact queue row.
-- **A skip fades the song out instead of cutting it.** The DJ's skip and the player's skip button now use the station's fade, as its own console does. A song already in its last seconds is left to finish, and a station too old to fade still gets the hard skip.
-- **The player's progress bar is the song's own waveform.** On SUB/WAVE 1.37 or later the bar under the clock shows the track's loud and quiet passages and fills as it plays. A song the station has not measured yet keeps the plain bar.
-- **Diagnostics shows when the station's own AI is paused.** A new "The station's AI" view shows what the station is running on, whether it has switched to its backup, and any provider it paused after a refusal or repeated failures, with when it tries again (SUB/WAVE 1.38). November's week of 402s would have shown up here.
-- **A DJ on DeepSeek or a model gateway no longer thinks for a minute before answering.** Models that think by default (DeepSeek, and the same models through Cheaper Inference, Requesty, Vercel's gateway, Ollama or your own server) are now told not to, with the same switch the station uses for each provider. Gemini, Claude and OpenRouter lines are unchanged.
-- **Calls can go to air through the station's own live mic.** SUB/WAVE 1.37 has a live mic: the music stops, a voice goes out, the next song starts, and the station's own DJ stays quiet around it. A call can now air that way, between two songs, without Talk Wave being wired into the station's mixer. Press **Set up the live mic** on the On air page to pair with the station; you switch the mic on in SUB/WAVE yourself. Automatic is the default, so a line that never sets it up airs exactly as before.
-- **A call can go on now, or wait for the song.** The mic opens between songs. Wait for the song to finish and nothing said meanwhile is lost, it airs in order once the mic opens; or have the station fade the song out so the call is on within seconds.
-- **A call on the mic sounds like a call always has.** The station's DJ still introduces the caller and thanks them afterwards, and the station's own bed plays quietly under the voices so the call is never over dead silence. The caller's card says "on air after this song" when the call will wait for one.
-- **A taped call plays through the mic as one piece.** "After the call" mode uses the same door at hangup.
-- **The on-air window is 5 minutes by default, up from 4.** The setup press raises the station's own mic limit to the same 5 minutes. If you set your own window, it is unchanged.
-- **Hearts from anywhere now show up in Diagnostics.** The station's new heart notification is subscribed, so the webhook list shows likes as they land.
+### On a computer or TV
+
+- **The page now fills the screen.** The song, booth feed and lyrics are on the left; the DJ, the call buttons and the next shows are on the right. It scales up on big monitors and TVs. Phones and embeds keep their card.
+- **The guide has room to read.** See the show on air, what is next and the day's lineup, and open any DJ's page for their week and shows.
+- **Back goes back.** It steps from a DJ to the guide to the player instead of leaving the site, and each page has its own link.
+- **You can look around during a call.** The top bar shows you are still on the line, with a button to return and one to hang up.
+
+### Calls on air
+
+- **Calls can air through the station's own live mic.** Needs SUB/WAVE 1.37. Press **Set up the live mic** on the On air page, then switch the mic on in SUB/WAVE. If you skip this, calls air exactly as before.
+- **Go on now, or wait for the song.** Waiting loses nothing: what was said airs once the song ends. The caller's card says when a call is waiting.
+- **It still sounds like a call.** The DJ introduces and thanks the caller, and music plays quietly underneath. Calls taped to air afterwards can use the mic too.
+- **Callers get 5 minutes on air by default, up from 4.** If you set your own limit, it stays.
+
+### Songs and the queue
+
+- **"Can mine go on next?" can now be a yes.** With queue editing on, the DJ can move a caller's song up, down or to the front. Needs SUB/WAVE 1.36.
+- **Cancelling a request removes the right one.** If two callers asked for the same song, the DJ could take out the other caller's.
+- **Skips fade out instead of cutting off**, on stations that support it.
+- **The progress bar shows the song's waveform** on SUB/WAVE 1.37 or later.
+
+### The DJ
+
+- **Open Lines sounds natural.** The DJ brings up the subject as its own thought instead of announcing "the lines are open" every time, and no longer loses the end of its instructions.
+- **Faster answers on DeepSeek and similar models.** They could think for up to a minute before replying; that is now switched off.
+
+### Running the station
+
+- **Put on air asks first.** It changes the show for everyone listening, and used to take a single press. The big screen also has a Hand back button to undo it.
+- **The guide keeps up with show changes.** It could name the previous show for up to five minutes.
+- **Diagnostics shows when the station's AI is paused**, why, and when it tries again. Needs SUB/WAVE 1.38.
+- **Diagnostics also lists song likes as they arrive.**
 
 ## 1.0.17
 
