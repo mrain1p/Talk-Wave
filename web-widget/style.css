@@ -6515,7 +6515,10 @@ html.twwide body { padding: 0; display: block; }
   padding: env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left);
   --wd-pad: clamp(24px, 3.4vw, 48px);
   --wd-side: clamp(360px, 31vw, 440px);
+  /* Sized for 1440x900 and scaled whole on anything larger: call.js, wideFit. */
+  zoom: var(--wd-zoom, 1);
 }
+.card.wide > .confirmpop { zoom: var(--wd-zoom, 1); }
 .card.wide .wide[hidden] { display: none; }
 .card.wide .wdlab, .card.wide .wdcap, .card.wide .wdtab, .card.wide .wdflt,
 .card.wide .wdnavb, .card.wide .wdchip, .card.wide .wdshowline, .card.wide .wdcount,
@@ -6591,11 +6594,30 @@ html.twwide body { padding: 0; display: block; }
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .card.wide .wdwith { color: var(--coral); }
 .card.wide .wdcount { font-size: 11px; letter-spacing: var(--skin-label-tracking, .16em); color: var(--dimmer); flex: none; }
+/* The line, on the pages that do not show it: the way back, and on a call the way out. */
+.card.wide .wdline { display: flex; gap: 6px; flex: none; }
+.card.wide .wdlineb {
+  height: 32px; padding: 0 12px; display: flex; align-items: center; gap: 8px; cursor: pointer;
+  border: 1px solid var(--ok); border-radius: 0; background: none; color: var(--ok);
+  font-family: var(--font-mono); font-weight: 700; font-size: 11px;
+  letter-spacing: var(--skin-label-tracking, .1em); text-transform: var(--skin-label-case);
+}
+.card.wide .wdlineb:first-child::before { content: ""; width: 8px; height: 8px; background: currentColor; }
+.card.wide .wdlineb.hang { border-color: var(--coral); color: var(--coral); }
+.card.wide .wdlineb:hover { background: color-mix(in srgb, currentColor 14%, transparent); }
 .card.wide .wdcorner { display: flex; align-items: center; gap: 4px; flex: none; }
 html.twwide body .card.wide .wdcorner .corner { display: flex; gap: 4px; margin: 0; position: static; }
 html.twwide body .card.wide .wdcorner .gear {
   width: 38px; height: 38px; border: 0; background: none; color: var(--dim);
   display: grid; place-items: center; font-size: 15px; margin: 0;
+}
+/* Signing in is the one corner control that changes what the page can do, so it says so. */
+html.twwide body .card.wide .wdcorner #signinBtn:not([hidden]) {
+  width: auto; padding: 0 10px; display: flex; align-items: center; gap: 8px;
+}
+html.twwide body .card.wide .wdcorner #signinBtn::before {
+  content: "Sign in"; order: 1; font-family: var(--font-mono); font-weight: 700; font-size: 11px;
+  letter-spacing: var(--skin-label-tracking, .1em); text-transform: var(--skin-label-case);
 }
 html.twwide body .card.wide .wdcorner .gear:hover { color: var(--text); }
 html.twwide body .card.wide .wdcorner .gear svg { width: 17px; height: 17px; }
@@ -6695,13 +6717,43 @@ html.twwide body .card.wide .wdprog .plel, html.twwide body .card.wide .wdprog .
   display: flex; align-items: center; gap: 10px; }
 .card.wide .wdspeak::before { content: ""; width: 8px; height: 8px; background: currentColor; }
 .card.wide .wdsaid { margin: 0; font-size: 22px; line-height: 34px; color: var(--text); }
+/* Up next: the sheet's own queue rows, at this screen's sizes. */
+.card.wide .wdtabn:not(:empty) { margin-left: 8px; color: var(--amber); }
+html.twwide body .card.wide .wdnext .plpanelbody {
+  padding: 0; margin: 0; border: 0; background: none; height: auto; max-height: none;
+  min-height: 0; overflow: visible;
+}
+html.twwide body .card.wide .wdnext .plrow {
+  display: flex; align-items: baseline; gap: 14px; padding: 9px 0; margin: 0; border: 0;
+}
+html.twwide body .card.wide .wdnext .plrow + .plrow { border-top: 1px solid var(--hairline); }
+html.twwide body .card.wide .wdnext .plnum { font-size: 12px; min-width: 18px; color: var(--amber); }
+html.twwide body .card.wide .wdnext .pltext { display: block; flex: 1; min-width: 0; }
+html.twwide body .card.wide .wdnext .pltit { display: block; font-size: 15px; line-height: 20px; color: var(--text); }
+html.twwide body .card.wide .wdnext .plsub { display: block; margin: 0; font-size: 13px; line-height: 18px; color: var(--dim); }
+html.twwide body .card.wide .wdnext .plnote {
+  margin: 0 0 12px 32px; padding: 1px 0 1px 12px; border-left: 2px solid var(--coral);
+  font-size: 13px; line-height: 19px; color: var(--dim);
+}
+html.twwide body .card.wide .wdnext .plnote:first-child { margin-left: 0; }
+.card.wide .wdnext .plnotewho {
+  display: block; font: 700 10px/1.5 var(--font-mono); letter-spacing: var(--skin-label-tracking, .14em);
+  text-transform: var(--skin-label-case); color: var(--coral);
+}
 /* The line box, in the panel: the captions get the room the stage had. */
 html.twwide body .card.wide .wdmic .linebox {
   border: 0; background: none; padding: 0; margin: 0; min-height: 0; height: auto;
   max-height: none; flex: none; box-shadow: none; overflow: visible;
 }
+/* The idle stage says what the booth block beside it already says. !important because the rule
+   that shows it (.card.routed[data-mode="idle"] .linebox > ...:has(.stage)) counts more classes
+   than this one: it out-ranked this line from the start, and the stage was drawn right under
+   the DJ's words with a second open line on it. */
 html.twwide body .card.wide .wdmic .idleboard,
-html.twwide body .card.wide .wdmic .skinart { display: none; }
+html.twwide body .card.wide .wdmic .skinart { display: none !important; }
+/* The post-call strip floats over the foot of the card's box. Here the box is as tall as its
+   words, so the strip sat on top of "Chat ended"; it takes a row of its own. */
+html.twwide body .card.wide .wdmic .after { position: static; margin: 12px 0 0; }
 html.twwide body .card.wide .wdmic .captions { font-size: 19px; line-height: 30px; max-height: none; }
 html.twwide body .card.wide .wdmic .guestgate { position: static; margin-top: 12px; }
 .card.wide .wdlyrics .wdempty { margin-bottom: 8px; }
@@ -6741,7 +6793,7 @@ html.twwide body .card.wide .wdlyrics .pllyr.on {
 .card.wide .wdopensubj { font-size: 15px; line-height: 20px; }
 html.twwide body .card.wide .wdroute .routeswitch {
   margin: 0; position: static; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 8px; width: 100%; transform: none; border: 0; background: none; padding: 0;
+  gap: 8px; width: 100%; height: auto; transform: none; border: 0; background: none; padding: 0;
 }
 html.twwide body .card.wide .wdroute .routeswitch[hidden] { display: none; }
 html.twwide body .card.wide .wdroute .rcell {
@@ -6760,6 +6812,9 @@ html.twwide body .card.wide .wdcall .meters {
   visibility: visible; display: block;
 }
 html.twwide body .card.wide .wdcall .duplex { width: 100%; margin: 0; }
+/* With nobody on the line it is a gauge of nothing, and with a word on every door its row was
+   the one the lineup below needed: no show was named at 1920x1080. It comes with the call. */
+html.twwide body .card.wide[data-mode="idle"] .wdcall .meters { display: none; }
 /* The primary door takes a row of its own; the others share the next one,
    however many the operator left on (an icon-only door is still a door). */
 html.twwide body .card.wide .wdcall .actionrow {
@@ -6768,10 +6823,13 @@ html.twwide body .card.wide .wdcall .actionrow {
 }
 html.twwide body .card.wide .wdcall .actionrow > button {
   flex: 1 1 0; height: 44px; margin: 0; width: auto; min-width: 0; border-radius: 0; font-size: 11px;
+  white-space: nowrap; padding: 0 8px;
 }
 html.twwide body .card.wide .wdcall .actionrow > #callBtn,
 html.twwide body .card.wide .wdcall .actionrow > #hangBtn {
-  flex: 1 0 100%; order: -1; height: clamp(48px, 6vh, 60px); font-size: 15px; letter-spacing: var(--skin-label-tracking, .14em);
+  /* !important: the card's own split of this row is keyed on which doors are up, three ids
+     deep, and with all three it out-ranked this and squeezed Call to a third. */
+  flex: 1 0 100% !important; order: -1; height: clamp(48px, 6vh, 60px); font-size: 15px; letter-spacing: var(--skin-label-tracking, .14em);
 }
 html.twwide body .card.wide .wdcall .talkrow,
 html.twwide body .card.wide .wdcall .chatrow,
@@ -6897,9 +6955,7 @@ html.twwide body .card.wide .wide.playing .pldock #plPlayBtn .plpi-play { displa
 .card.wide .wdgnwords { flex: 1; min-height: 0; overflow: hidden; display: flex; flex-direction: column;
   gap: 14px; }
 .card.wide .wdgnwords > * { flex: none; }
-.card.wide .wdgnwords.clipped {
-  -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 28px), transparent);
-  mask-image: linear-gradient(to bottom, #000 calc(100% - 28px), transparent); }
+.card.wide .wdgnwords .wdprose.cut { display: -webkit-box; -webkit-box-orient: vertical; overflow: hidden; }
 .card.wide .wdgnwords .wdprose { font-size: 14px; line-height: 21px; color: var(--dim); }
 .card.wide .wdghead { display: flex; align-items: center; gap: 12px; min-height: 28px; flex: none; }
 .card.wide .wdh { margin: 0; font-size: 12px; letter-spacing: var(--skin-label-tracking, .2em); color: var(--text); }
@@ -6913,7 +6969,7 @@ html.twwide body .card.wide .wide.playing .pldock #plPlayBtn .plpi-play { displa
 .card.wide .wdgrows > * { flex: 0 0 auto; }
 .card.wide .wdgday { font-size: 10px; color: var(--dimmer); padding: 10px 2px 4px; }
 .card.wide .wdgline {
-  display: grid; grid-template-columns: 64px 32px minmax(0, 1fr) auto auto; gap: 12px;
+  display: grid; grid-template-columns: 64px 32px minmax(0, 1fr) auto; gap: 12px;
   align-items: center; min-height: 52px; padding: 0 12px; background: var(--granite);
   border: 1px solid var(--hairline); cursor: pointer; box-sizing: border-box;
 }
@@ -6950,6 +7006,10 @@ html.twwide body .card.wide .wide .gdtake.bad { border-color: var(--amber); colo
   border: 0; font-family: var(--font-mono); text-transform: var(--skin-label-case); font-weight: 700;
   font-size: 12px; letter-spacing: var(--skin-label-tracking, .14em); cursor: pointer; border-radius: 0;
 }
+.card.wide .wdcallmirror.cool { background: var(--cool-fill); }
+.card.wide .wdpin { display: flex; align-items: center; justify-content: space-between; gap: 16px;
+  padding: 10px 14px; border: 1px solid var(--amber); font-size: 14px; }
+.card.wide .wdshowwhen .gdtake { align-self: flex-start; margin-top: 6px; }
 .card.wide .wdprimary:disabled { opacity: .5; cursor: default; }
 
 /* ---- a DJ's page */
@@ -7000,6 +7060,9 @@ html.twwide body .card.wide .wide .gdtake.bad { border-color: var(--amber); colo
 .card.wide .wdshelftitle { font-family: var(--font-mono); text-transform: var(--skin-label-case); font-weight: 700;
   font-size: 13px; letter-spacing: var(--skin-label-tracking, .08em); }
 
+/* The tagline goes before the show's name is cut: only one of them says what is on. */
+@media (max-width: 1399px) { .card.wide .wdbrandsub { display: none; } }
+
 /* A tablet: the side column and the gaps give a little first. */
 @media (max-width: 1199px) {
   .card.wide .wide { --wd-side: 360px; }
@@ -7009,11 +7072,10 @@ html.twwide body .card.wide .wide .gdtake.bad { border-color: var(--amber); colo
   .card.wide .wdbrandsub, .card.wide .wdshowline { display: none; }
   .card.wide .wddjpage { grid-template-columns: 320px minmax(0, 1fr); }
   .card.wide .wdguide { grid-template-columns: minmax(0, 1fr) 400px; }
-  .card.wide .wdgline { grid-template-columns: 64px 32px minmax(0, 1fr) auto; }
-  .card.wide .wdchev { display: none; }
   .card.wide .wdday { padding: 6px 6px; }
   .card.wide .wdday .wdhours { font-size: 11px; }
   .card.wide .wdshelf { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  html.twwide body .card.wide .wdcall .actionrow > #callBtn { font-size: 13px; }
   html.twwide body .card.wide .wddock #plVol { width: 120px; }
   html.twwide body .card.wide .wddock #plPlayBtn { width: 120px; }
 }
@@ -7028,4 +7090,10 @@ html.twwide body .card.wide .wide .gdtake.bad { border-color: var(--amber); colo
   .card.wide .wdwho .wdface { --f: 52px; }
   .card.wide .wdopen { padding-top: 10px; }
   .card.wide .wdcall, .card.wide .wdlineup { padding: 12px 16px; }
+}
+/* Shorter still, and it is one row that has to be found: 20px short of a show at 1366x660. */
+@media (max-height: 700px) {
+  .card.wide .wdmain { padding-top: 12px; padding-bottom: 12px; }
+  .card.wide .wdlineup { gap: 6px; }
+  .card.wide .wdlineup > button { height: 34px; }
 }

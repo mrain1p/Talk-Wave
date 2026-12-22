@@ -26,6 +26,7 @@ from api.openlines import public_open_line
 # Re-exported: the look half moved to api/look.py at 0.10.131 and
 # `from api.live import look_payload` is what every caller already
 # says. A split should not break a caller that was right.
+from api import guide
 from api.look import (  # noqa: F401
     _STATION_TOKENS,
     call_button_label,
@@ -461,6 +462,7 @@ async def _build_live(request: web.Request) -> web.Response:
             _when(cfg.get("swipe_player"), station.state),
             _when(cfg.get("swipe_player"), station.session_feed),
         )
+        guide.follow_the_air(now)
         show = await station.active_show(now)
         track = now.get("nowPlaying") or {}
 

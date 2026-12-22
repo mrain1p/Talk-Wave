@@ -484,6 +484,11 @@ def check_controls(browser, rep: Report, base: str) -> None:
         portrait.get("big") and portrait.get("under") and not portrait.get("clipped") and shut,
         f"{portrait} shut={shut}")
     page.click(".gdtake:not(.back)")
+    page.wait_for_timeout(200)
+    asked = page.evaluate("() => !document.getElementById('confirmPop').hidden") \
+        and "POST /station/override" not in posted
+    row("put on air asks before it takes the station", asked)
+    page.click("#confirmYes")
     page.wait_for_timeout(700)
     took = "POST /station/override" in posted and page.evaluate(
         "() => !!document.querySelector('.gdtake.back')")
@@ -1620,6 +1625,28 @@ def check_wide(browser, rep: Report, base: str) -> None:
         rep.add("FAIL", "wide: a desktop window opens the full-screen player",
                 f"{got} — expected #wideView shown, #rig in #wdCall, #lineBox "
                 "in #wdMic and a page that does not scroll")
+    # The three the first build shipped wrong: the clock ran over an empty bar
+    # (its width hung on a node left behind in the card), the idle stage was
+    # drawn under the DJ's words, and what is up next was nowhere.
+    seen = page.evaluate(
+        "() => { const f = document.querySelector('#plProg .plfill'),"
+        " s = document.getElementById('plProg');"
+        " s.style.setProperty('--pl-progress', '50%');"
+        " document.getElementById('wdTabMic').click();"
+        " const idle = document.getElementById('idleBoard').offsetHeight;"
+        " document.getElementById('wdTabNext').click();"
+        " const next = document.querySelectorAll('#wdNext .plrow').length;"
+        " document.getElementById('wdTabFeed').click();"
+        " return { fill: f.getBoundingClientRect().width, idle, next }; }")
+    if seen["fill"] <= 0:
+        rep.add("FAIL", "wide: the progress bar fills",
+                f"{seen['fill']}px wide with --pl-progress at 50%")
+    if seen["next"] and not seen["idle"]:
+        rep.add("ok", f"wide: Up next lists {seen['next']}, and the mic tab "
+                      "shows no idle stage")
+    else:
+        rep.add("FAIL", "wide: Up next is listed and the mic tab is the mic's",
+                f"{seen} - expected rows in #wdNext and #idleBoard hidden")
     page.click("#wdNavGuide")
     page.wait_for_timeout(400)
     got = page.evaluate(where)
@@ -1638,6 +1665,32 @@ def check_wide(browser, rep: Report, base: str) -> None:
         else:
             rep.add("FAIL", "wide: a lineup row opens its DJ's page",
                     "#wdDjPage stayed hidden after a row was clicked")
+        # Back is how anybody leaves a page. It used to leave the site.
+        page.go_back()
+        page.wait_for_timeout(300)
+        one = page.evaluate(where)
+        page.go_back()
+        page.wait_for_timeout(300)
+        two = page.evaluate(where)
+        if one["guide"] and not one["dj"] and two["on"] and not two["guide"]:
+            rep.add("ok", "wide: Back goes DJ page, guide, player")
+        else:
+            rep.add("FAIL", "wide: Back goes DJ page, guide, player",
+                    f"after one Back {one}, after two {two}")
+        taking = page.locator("#wdGuideRows .gdtake").count()
+        if taking:
+            rep.add("FAIL", "wide: no takeover button on a lineup row",
+                    f"{taking} rows carry one")
+    page.set_viewport_size({"width": 1920, "height": 1080})
+    page.wait_for_timeout(300)
+    big = page.evaluate(
+        "() => ({ z: +getComputedStyle(document.getElementById('wideView')).zoom,"
+        " over: [document.documentElement.scrollWidth - innerWidth,"
+        " document.documentElement.scrollHeight - innerHeight] })")
+    if big["z"] > 1 and max(big["over"]) <= 0:
+        rep.add("ok", f"wide: a 1920x1080 screen is drawn {big['z']}x, no scroll")
+    else:
+        rep.add("FAIL", "wide: a big screen scales the console up", f"{big}")
     page.set_viewport_size({"width": 800, "height": 900})
     page.wait_for_timeout(400)
     got = page.evaluate(where)

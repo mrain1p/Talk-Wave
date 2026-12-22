@@ -433,7 +433,7 @@
              record's own lines rather than alone on a row (see paintNowPlaying). -->
         <div class="plclock" id="plClock" hidden><span class="plclockt" id="plClockT"></span>playing</div>
         <div class="pltags" id="plTags"></div>
-        <div class="plprog"><span class="plel" id="plElapsed"></span><span class="plbar" aria-hidden="true"><span class="plfill"></span></span><span class="pllen" id="plLen"></span></div>
+        <div class="plprog" id="plProg"><span class="plel" id="plElapsed"></span><span class="plbar" aria-hidden="true"><span class="plfill"></span></span><span class="pllen" id="plLen"></span></div>
         <!-- Up next and Just played share ONE card, its two faces worn as
              BOOKMARK TABS on the card's shoulder (the operator's shape,
              2026-08-31, fourth ruling on this pair): the active tab fills
@@ -575,6 +575,7 @@
         <nav class="wdnav" aria-label="Sections"><button type="button" class="wdnavb on" id="wdNavPlayer" aria-current="page"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="square" aria-hidden="true"><path d="M4 10v4M8 7v10M12 4v16M16 7v10M20 10v4"/></svg>Player</button><button type="button" class="wdnavb" id="wdNavGuide" aria-current="false" hidden><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="square" aria-hidden="true"><rect x="3" y="4" width="18" height="17"/><path d="M3 9h18M8 2v4M16 2v4M7 13h4M7 17h7"/></svg>Guide</button></nav>
         <span class="wdchip" id="wdOnAir" hidden><span class="wdsq" aria-hidden="true"></span><span id="wdOnAirText">On air</span></span>
         <span class="wdshowline" id="wdShowLine"></span>
+        <span class="wdline" id="wdLine" hidden><button type="button" class="wdlineb" id="wdLineBack">On the line</button><button type="button" class="wdlineb hang" id="wdLineHang" hidden>Hang up</button></span>
         <span class="wdgrow" aria-hidden="true"></span>
         <span class="wdcount" id="wdListeners" hidden></span>
         <div class="wdcorner" id="wdCorner"></div>
@@ -589,12 +590,13 @@
           <div class="wdprog" id="wdProg"></div>
           <div class="wdpanel">
             <div class="wdtabs" role="tablist" aria-label="Booth panel">
-              <button type="button" class="wdtab" id="wdTabFeed" role="tab" aria-selected="true" aria-controls="wdFeed">Booth feed</button><button type="button" class="wdtab" id="wdTabMic" role="tab" aria-selected="false" aria-controls="wdMic" tabindex="-1">On the mic</button><button type="button" class="wdtab" id="wdTabLyrics" role="tab" aria-selected="false" aria-controls="wdLyrics" tabindex="-1" hidden>Lyrics</button>
+              <button type="button" class="wdtab" id="wdTabFeed" role="tab" aria-selected="true" aria-controls="wdFeed">Booth feed</button><button type="button" class="wdtab" id="wdTabNext" role="tab" aria-selected="false" aria-controls="wdNext" tabindex="-1">Up next<span class="wdtabn" id="wdNextCount"></span></button><button type="button" class="wdtab" id="wdTabMic" role="tab" aria-selected="false" aria-controls="wdMic" tabindex="-1">On the mic</button><button type="button" class="wdtab" id="wdTabLyrics" role="tab" aria-selected="false" aria-controls="wdLyrics" tabindex="-1" hidden>Lyrics</button>
               <span class="wdgrow" aria-hidden="true"></span>
               <span class="wdfilters" id="wdFilters" role="group" aria-label="What the feed shows"><button type="button" class="wdflt on" id="wdFltAll" aria-pressed="true">All</button><button type="button" class="wdflt" id="wdFltDj" aria-pressed="false">DJ</button><button type="button" class="wdflt" id="wdFltTracks" aria-pressed="false">Tracks</button></span>
               <span class="wdtabnote" id="wdTabNote" hidden></span>
             </div>
             <div class="wdbody" id="wdFeed" role="tabpanel" aria-labelledby="wdTabFeed" tabindex="0"></div>
+            <div class="wdbody wdnext" id="wdNext" role="tabpanel" aria-labelledby="wdTabNext" hidden></div>
             <div class="wdbody wdmic" id="wdMic" role="tabpanel" aria-labelledby="wdTabMic" tabindex="0" hidden><div class="wdmicline" id="wdMicLine" hidden></div></div>
             <div class="wdbody wdlyrics" id="wdLyrics" role="tabpanel" aria-labelledby="wdTabLyrics" tabindex="0" hidden><p class="wdempty" id="wdLyricsEmpty">No words for this record yet.</p></div>
           </div>

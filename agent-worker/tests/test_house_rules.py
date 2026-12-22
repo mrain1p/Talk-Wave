@@ -1150,10 +1150,14 @@ class TestNoFileGrowsWithoutSomebodyDeciding(unittest.TestCase):
             "the back-to-air line and the voicemail greeting were brought back "
             "to the persona's own card; same subject-placement rule as the "
             "test modules around it."),
-        "agent-worker/tests/test_widget.py": (4965,
+        "agent-worker/tests/test_widget.py": (6955,
             "one subject: the browser half, guarded from here. It is the "
             "substitute for the JS unit tests this repo has no toolchain to "
-            "run, so it carries text checks the widget cannot make itself."),
+            "run, so it carries text checks the widget cannot make itself. "
+            "Re-measured from 4965 on 2026-12-21: it grew with call.js, which "
+            "gained the guide, the share links, the installed app's Back and "
+            "the full-screen player, each with its class here. What can be "
+            "driven in a browser goes to tools/widget_check.py instead."),
         "agent-worker/tests/test_settings.py": (1548,
             "one subject: the layered config — file over env over defaults, "
             "clearing meaning fall-through, and every provider/setting reaching "
@@ -1406,7 +1410,9 @@ class TestNoFileGrowsWithoutSomebodyDeciding(unittest.TestCase):
         # 730 on 2026-12-21: the on-air door asks the station's live mic first (a paired line
         # needs no mixer), and says which door a call would take and whether it waits for the
         # song — twelve lines in _on_air_door, the readiness check itself is in api/mic_air.py.
-        "agent-worker/api/live.py": (730, "the shared payload build split "
+        # 732 the same day: the import and the one call that tells the guide's cache which show
+        # is on air. It has to be here, where /now-playing is read; the rule is api/guide.py's.
+        "agent-worker/api/live.py": (732, "the shared payload build split "
                                           "from the per-caller resolve. "
                                           "RAISED to 718 (2026-09-17) by the "
                                           "single-flight on the cache miss: "

@@ -64,6 +64,22 @@ def forget() -> None:
     _guide_cache["at"] = 0.0
 
 
+def follow_the_air(now: dict | None) -> None:
+    """Drop the cached week when the show on air is no longer the one it names.
+
+    The week itself changes weekly; `onAir` inside it changes on the hour. /live reads
+    /now-playing every few seconds and the guide every five minutes, so at each handover the
+    card said one show in its header and the last one under "On air now", until the week
+    expired (2026-12-21). The card re-reads the guide when /live names a new show, and this is
+    what makes that read a fresh one. A read with no /now-playing in it says nothing.
+    """
+    data = _guide_cache["data"]
+    if data is None or not now:
+        return
+    if _on_air(now).get("id", "") != (data.get("onAir") or {}).get("id", ""):
+        forget()
+
+
 def _text(v, limit: int = 240) -> str:
     return str(v or "").strip()[:limit]
 

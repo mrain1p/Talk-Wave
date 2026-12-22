@@ -108,7 +108,9 @@ So: **if you rename a DOM id or add a `fetch()`, run the Python suite.** That is
   call: `enterWide()` in `call.js` MOVES the card's live nodes (`#rig`, `#lineBox`, the dock,
   the art, the meta) into its slots, leaving a comment marker, and `leaveWide()` puts them back
   on resize, so every painter, id and permission gate stays the one the card uses. Add a node
-  to `WIDE_SLOTS` rather than copying it. `?layout=card` keeps the card at any width, which
+  to `WIDE_SLOTS` rather than copying it. Drawn for 1440x900 and scaled whole above that
+  (`wideFit()`, `--wd-zoom`), so size things for a laptop and measure with the zoom in mind.
+  The guide, a DJ and a show each have an address (`#guide`, `#dj/<id>`, `#show/<id>`). `?layout=card` keeps the card at any width, which
   is how `tools/widget_check.py` still drives the card at 1100px.
 - **`?cards=player,guide` is how an embed gets more than the phone** (embed.js's
   `data-cards`). No param: the page offers every card the operator switched on, an embed
