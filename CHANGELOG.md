@@ -4,7 +4,9 @@ Release notes for operators. One entry per release to `main`; work in flight on
 `dev` sits under Unreleased until then, and the version bumps once at release
 (the full commit-by-commit detail is in git history).
 
-## Unreleased
+## 1.0.18
+
+A full-screen player for computers and TVs, and calls that can go to air through the station's own live mic.
 
 - **On a computer or a landscape tablet the page is now a full-screen player, not a small card in an empty window.** The record and a panel with the booth feed, the live call and the lyrics sit on the left; the DJ, open lines, Call, Text and Leave a message, and the next few shows sit on the right; play, skip, like, volume and requests run along the bottom. Guide opens the show on air in full with the next show under it and the day's lineup beside it, and each show leads to its DJ's page: their week hour by hour and every show they host. Phones and embeds keep their card.
 - **The full-screen player grows with the screen.** On a TV or a big monitor everything is drawn larger, instead of laptop-sized text in an empty room.
