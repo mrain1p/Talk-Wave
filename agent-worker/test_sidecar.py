@@ -549,6 +549,7 @@ from tests.test_station import (  # noqa: F401
 )
 from tests.test_webhooks import (  # noqa: F401
     TestAPushOpensTheQuickWindowAndClearsTheLyrics,
+    TestAHeartArrivesWithoutRedrawingTheCard,
     TestALoopbackReceiverIsNotRegistered,
     TestADevBootCannotStealTheLiveRegistration,
     TestAFailedProbeQuotesTheProvider,
@@ -826,4 +827,34 @@ from tests.test_backfill import (  # noqa: F401
     TestTheBlankOptionDescribesTheLayerBeneath,
     TestTheBoothLineIsTheDJsTrackCommentary,
     TestTheModelCheckTellsReachingAgainFromSilence,
+)
+from tests.test_queue_edits import (  # noqa: F401
+    TestAMoveNamesTheRowAndTheOrderItWasReadFrom,
+    TestACancelNamesTheRowWhenItCan,
+    TestASkipFadesBeforeItCuts,
+    TestPlayNextOnThePhone,
+    TestAheadOfMineOffersTheMoveWhenThereIsOne,
+)
+from tests.test_thinking import (  # noqa: F401
+    TestTheStationsReasoningOffRuleIsMirrored,
+    TestTheBuiltLegCarriesIt,
+)
+from tests.test_station import (  # noqa: F401
+    TestTheStationsPausedBrainIsReadNotGuessed,
+)
+from tests.test_station import (  # noqa: F401
+    TestTheWaveformIsThePartThatAirs,
+)
+from tests.test_mic_air import (  # noqa: F401
+    TestTheMicStreamIsRealOggOpus,
+    TestTheHandoverBetweenTheTwoProcesses,
+    TestWhichDoorACallTakes,
+    TestACallAirsThroughTheMic,
+    TestTheStreamerPlaysTheTurnsAndStops,
+    TestOnePressSetsTheMicUp,
+    TestAWholeBreakAgainstAStandInMic,
+    TestARestartDoesNotAirAnOldCall,
+)
+from tests.test_mic_brackets import (  # noqa: F401
+    TestTheCallKeepsItsBracketsAndItsBed,
 )

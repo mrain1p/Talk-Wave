@@ -51,6 +51,9 @@ SECRET_FIELDS: dict[str, str] = {
     "fish_api_key": "FISH_API_KEY",
     "subwave_admin_user": "SUBWAVE_ADMIN_USER",
     "subwave_admin_pass": "SUBWAVE_ADMIN_PASS",
+    # Not an API key but the same kind of thing: the device token SUB/WAVE's live mic takes
+    # in place of the admin password (its S6 pairing). Stored, masked and withheld like one.
+    "subwave_mic_token": "SUBWAVE_MIC_TOKEN",
 }
 
 # Shown in the UI so it's obvious what each key unlocks.
@@ -69,6 +72,7 @@ SECRET_LABELS: dict[str, str] = {
     "fish_api_key": "Fish Audio",
     "subwave_admin_user": "Station admin user",
     "subwave_admin_pass": "Station admin password",
+    "subwave_mic_token": "Station live-mic token",
 }
 
 # Which settings section each key is entered in. There is no "Connections"
@@ -95,6 +99,7 @@ SECRET_GROUPS: dict[str, str] = {
     "fish_api_key": "voice",
     "subwave_admin_user": "station",
     "subwave_admin_pass": "station",
+    "subwave_mic_token": "station",
 }
 
 # One line under each key saying what it buys, on the same row as the box. A
@@ -118,6 +123,9 @@ SECRET_HELP: dict[str, str] = {
     "fish_api_key": "Used by the Fish Audio adapter — the station's third cloud voice, shared here.",
     "subwave_admin_user": "The username you sign in to the station's own admin with.",
     "subwave_admin_pass": "Its password. Both are needed — what they unlock is listed above.",
+    "subwave_mic_token": "Lets calls go to air through the station's own live mic. Filled in by "
+                         "Set up the live mic under Doors to air; paste one here only if you "
+                         "paired a device by hand in SUB/WAVE.",
 }
 
 # Nothing round-trips in the clear — not even the admin username, and not the

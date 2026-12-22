@@ -718,7 +718,7 @@ class TestClearingARunFromTheQueue(unittest.TestCase):
                 self.state_reads += 1
                 return {"upcoming": upcoming}
 
-            async def cancel_queued_track(self, tid):
+            async def cancel_queued_track(self, tid, qid=""):
                 if refuse:
                     return {"ok": False, "error": refuse}
                 if tid in too_late:
@@ -1652,7 +1652,7 @@ class TestAWordIsNotASubstring(unittest.TestCase):
             async def state(self):
                 return {"upcoming": list(upcoming)}
 
-            async def cancel_queued_track(self, tid):
+            async def cancel_queued_track(self, tid, qid=""):
                 self.cancelled.append(tid)
                 return {"ok": True}
 

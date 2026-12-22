@@ -1065,7 +1065,10 @@ class TestNoFileGrowsWithoutSomebodyDeciding(unittest.TestCase):
             "were split to api/readback.py at Batch 2 (2026-08-29). Splitting "
             "the probes from each other would scatter one answer across eight "
             "files."),
-        "agent-worker/station.py": (2009,
+        # Re-measured 2026-12-21 at 2971: the 2009 allowance (+40%) ran out on the 1.36-1.38 pass,
+        # which added the queue-edit press and its checked remove, the fade-first skip, the
+        # waveform read and the station-brain read — one method per endpoint, the same shape.
+        "agent-worker/station.py": (2971,
             "the SUB/WAVE REST client — reads that assemble the prompt plus the "
             "admin-gated write wrappers behind the DJ's tools (one class per "
             "external service; the 'read-only' claim was corrected at Batch 1). "
@@ -1094,6 +1097,12 @@ class TestNoFileGrowsWithoutSomebodyDeciding(unittest.TestCase):
             "crossings for 140 lines and would still leave this file over the "
             "ceiling. Every part of a call touches room, live, callBtn, capBox "
             "and muted, because that is what a call is."),
+        "web-widget/index.html": (653,
+            "the call page's whole document: the card's three faces and, since the "
+            "wide screen, the full-screen frame those faces' live nodes move into. "
+            "It cannot be split into a second file without a build step or a "
+            "fetch before first paint, and TestWidgetServerContract reads call.js's "
+            "ids against this one document, which is what holds the two in step."),
         "web-widget/style.css": (6059,
             "the call card and everything both pages share, since 0.99.2 "
             "cut the panel-only half out: the old '193 panel-only lines' "
@@ -1141,10 +1150,14 @@ class TestNoFileGrowsWithoutSomebodyDeciding(unittest.TestCase):
             "the back-to-air line and the voicemail greeting were brought back "
             "to the persona's own card; same subject-placement rule as the "
             "test modules around it."),
-        "agent-worker/tests/test_widget.py": (4965,
+        "agent-worker/tests/test_widget.py": (6955,
             "one subject: the browser half, guarded from here. It is the "
             "substitute for the JS unit tests this repo has no toolchain to "
-            "run, so it carries text checks the widget cannot make itself."),
+            "run, so it carries text checks the widget cannot make itself. "
+            "Re-measured from 4965 on 2026-12-21: it grew with call.js, which "
+            "gained the guide, the share links, the installed app's Back and "
+            "the full-screen player, each with its class here. What can be "
+            "driven in a browser goes to tools/widget_check.py instead."),
         "agent-worker/tests/test_settings.py": (1548,
             "one subject: the layered config — file over env over defaults, "
             "clearing meaning fall-through, and every provider/setting reaching "
@@ -1394,7 +1407,12 @@ class TestNoFileGrowsWithoutSomebodyDeciding(unittest.TestCase):
         # why it is not with `canAsk`: that block only exists when the help
         # button is on, and the guide's takeover must not be offered or
         # withheld by an unrelated setting.
-        "agent-worker/api/live.py": (718, "the shared payload build split "
+        # 730 on 2026-12-21: the on-air door asks the station's live mic first (a paired line
+        # needs no mixer), and says which door a call would take and whether it waits for the
+        # song — twelve lines in _on_air_door, the readiness check itself is in api/mic_air.py.
+        # 732 the same day: the import and the one call that tells the guide's cache which show
+        # is on air. It has to be here, where /now-playing is read; the rule is api/guide.py's.
+        "agent-worker/api/live.py": (732, "the shared payload build split "
                                           "from the per-caller resolve. "
                                           "RAISED to 718 (2026-09-17) by the "
                                           "single-flight on the cache miss: "
@@ -1495,7 +1513,9 @@ class TestNoFileGrowsWithoutSomebodyDeciding(unittest.TestCase):
         # engage() settles (the body lives in onair/hush.settle); two call
         # lines, one per owner of the marker. 886 on 2026-12-16: the turn-taking config moved
         # out to call/turns.py when the agents 1.9.4 bump added a turn-model pin to it.
-        "agent-worker/call/session.py": (886, "the ringing half (prepare, "
+        # 887 on 2026-12-21: one line appends the relay's own note about WHEN a call on the
+        # station's mic airs (after the song); the words live in onair/micpath.py.
+        "agent-worker/call/session.py": (887, "the ringing half (prepare, "
                                               "resolve, the station server) "
                                               "split from the live half "
                                               "(start, behaviours, shutdown)"),
@@ -1551,7 +1571,9 @@ class TestNoFileGrowsWithoutSomebodyDeciding(unittest.TestCase):
         # writes its own line (_run_tool's CancelledError arm) — the only
         # place that knows which tool was in flight — and a closing chat's
         # task is held (background.spawn) instead of left to the collector.
-        "agent-worker/chat/session.py": (835, "the one-conversation half "
+        # 836 on 2026-12-21: one line per message tells the "ahead of mine" note whether the move
+        # tool (SUB/WAVE 1.36's Play next, call/tools/reorder.py) is on, as cfg is re-read.
+        "agent-worker/chat/session.py": (836, "the one-conversation half "
                                               "(ChatSession: the tool loop, "
                                               "the nudge, the record) split "
                                               "from the collection half "
@@ -1705,7 +1727,9 @@ class TestNoFileGrowsWithoutSomebodyDeciding(unittest.TestCase):
         # tunes back in when a live stream ENDS (a station restart fired no
         # `error`, so the card showed "playing" over silence), and a storage
         # write that fails after the probe passed is dropped, not thrown.
-        "web-widget/shared.js": (780, "the caller-facing copy tables "
+        # 782 on 2026-12-21: one ASKS row, "Can mine go on next?", for the move the cancel
+        # switch now also grants (SUB/WAVE 1.36's Play next) — copy table only.
+        "web-widget/shared.js": (782, "the caller-facing copy tables "
                                       "(ASK_GROUPS, ASKS, NEVER) split from "
                                       "the runtime foundation; the crossing "
                                       "is zero in both directions"),

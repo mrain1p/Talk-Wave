@@ -1370,7 +1370,75 @@ class StationClient:
             log.warning("library browse failed: %s", describe(e))
             return {}
 
-    async def cancel_queued_track(self, track_id: str) -> dict:
+    # The station's queue-edit refusals (schemas/queue-edit.ts QueueEditRefusal, the words in
+    # routes/dj.ts QUEUE_EDIT_MESSAGES), turned toward the caller. `committed` is the edit-route
+    # name for what the bare cancel calls `already-playing`, and is folded into it below so the
+    # tools keep one answer for "too late".
+    QUEUE_EDIT_REFUSALS = {
+        "queue-changed": "the queue moved while I was changing it",
+        "not-queued": "that track isn't in the queue any more",
+        "committed": "that one's already on the way to air",
+        "break-armed": "a talk break is lined up in front of it, so it can't move",
+        "ai-pick": "the station keeps its own picks in their places in Auto",
+        "out-of-range": "there's no place there to move it to",
+        "mixer-busy": "the mixer was busy with the queue just then",
+    }
+
+    def _queue_edit_refusal(self, r: httpx.Response) -> dict:
+        """A queue edit's 4xx/503 as {ok: False, reason, error, queueRev, upcoming}: the
+        station answers every refusal with the order as it is now, which is what a retry
+        after `queue-changed` needs."""
+        body = _body(r)
+        reason = str(body.get("reason") or "")
+        if reason == "committed":
+            reason = "already-playing"
+        out = {"ok": False, "reason": reason or "refused",
+               "error": (self.QUEUE_EDIT_REFUSALS.get(str(body.get("reason") or ""))
+                         or str(body.get("error") or "the station refused that"))}
+        for key in ("queueRev", "upcoming"):
+            if key in body:
+                out[key] = body[key]
+        return out
+
+    async def move_queued(self, qid: str, to, expect_rev: str) -> dict:
+        """Move one waiting row: `to` is 'next', 'up', 'down' or an index. Admin-only.
+
+        POST /dj/queue/move (SUB/WAVE 1.36, subwave-pro#26 S2, the play-next press). Every edit
+        names the revision it was read at, so a queue that moved between our /state read and
+        this press is refused with `queue-changed` and the order now, never applied to the
+        wrong row. 200 carries `moved` (False when the row was already there) and
+        `landedAfterCommitted` (Play next put it second, behind the one track already on its
+        way to air). A station before 1.36 has no route: `reason: unsupported`.
+        """
+        from station_config import admin_credentials
+
+        user, password = admin_credentials()
+        if not (user and password):
+            return {"ok": False, "error": "no station admin credentials"}
+        if not (qid and expect_rev):
+            return {"ok": False, "reason": "unsupported",
+                    "error": "this station's software can't reorder its queue"}
+        try:
+            r = await self._client.post(
+                "/dj/queue/move",
+                json={"qid": qid, "to": to, "expectRev": expect_rev},
+                auth=httpx.BasicAuth(user, password),
+                timeout=ACTION_TIMEOUT,
+            )
+            if self._route_missing(r):
+                return {"ok": False, "reason": "unsupported",
+                        "error": "this station's software can't reorder its queue"}
+            if r.status_code in (400, 403, 409, 503):
+                return self._queue_edit_refusal(r)
+            r.raise_for_status()
+            return {"ok": True, **_body(r)}
+        except Exception as e:
+            # Not confirmed is not moved: the cancel's rule, for the same reason (a caller told
+            # their song is next and then hearing three others).
+            log.warning("queue move of %s failed: %s", qid, describe(e))
+            return {"ok": False, "error": str(e)[:120]}
+
+    async def cancel_queued_track(self, track_id: str, qid: str = "") -> dict:
         """Pull a not-yet-aired track back out of the queue. Admin-only.
 
         The station removes it from Liquidsoap's dj_queue over telnet FIRST
@@ -1385,6 +1453,12 @@ class StationClient:
         station never sends, so a cancel of something that was not there would
         have been reported to the caller as "too late" — plausible, and wrong.
         Both are normal answers, not errors, so both come back named.
+
+        `qid` (a /state row's own id, SUB/WAVE 1.36) names the ROW: a track id is not unique
+        once a block or two callers put the same record in, and the bare remove takes the
+        first copy, which may be someone else's. With it the station answers in the
+        queue-edit vocabulary (`committed` is read as `already-playing`). An older station
+        ignores the query and does the bare remove.
         """
         from station_config import admin_credentials
 
@@ -1396,9 +1470,12 @@ class StationClient:
         try:
             r = await self._client.delete(
                 f"/dj/queue/{_seg(track_id)}",
+                params={"qid": qid} if qid else None,
                 auth=httpx.BasicAuth(user, password),
                 timeout=ACTION_TIMEOUT,
             )
+            if qid and r.status_code in (409, 503) and (_body(r) or {}).get("reason") != "already-playing":
+                return self._queue_edit_refusal(r)
             if r.status_code == 409:
                 reason = str((_body(r) or {}).get("reason") or "not-queued")
                 return {"ok": False, "reason": reason,
@@ -1459,6 +1536,25 @@ class StationClient:
         except Exception as e:
             log.info("lyrics unavailable (%s)", describe(e))
             return {"unavailable": describe(e)}
+
+    async def now_playing_peaks(self, song_id: str, bars: int = 256) -> dict:
+        """The waveform bars of a track a listener can be hearing — GET /now-playing/peaks
+        (SUB/WAVE 1.37, #2585/#2587). Public, like the lyrics read: `peaks` (0..1, loudness,
+        across the whole file), `durationMs`, and `cueInMs`/`cueOutMs`, the part of the file
+        this play airs. `peaks: null` with a `reason` when the station has not measured the
+        track yet; a 409 when the id is no longer on air. {"unsupported": True} for a station
+        without the route; {} for anything else."""
+        try:
+            r = await self._client.get("/now-playing/peaks",
+                                       params={"n": int(bars), "songId": song_id})
+        except Exception as e:                                     # noqa: BLE001
+            log.info("now-playing peaks unavailable: %s", describe(e))
+            return {}
+        if self._route_missing(r):
+            return {"unsupported": True}
+        if r.status_code != 200:
+            return {}
+        return _body(r)
 
     async def _lyrics_read(self) -> dict:
         r = await self._client.get("/lyrics/current")
@@ -1987,12 +2083,24 @@ class StationClient:
         may have ended on its own, and a bare skip then cut the NEXT one, or
         the ident, with the DJ reporting a clean skip. The 409 comes back as
         `ok: False` with the station's own reason and words.
+
+        FADE FIRST (SUB/WAVE 1.36, S7 `POST /dj/fade`): the station's own console ends a track
+        with a fade over its fade length, and a caller's skip used the hard cut, which every
+        listener hears as a dropout. The fade takes the same `expectId` and refuses with the
+        same skip reasons; `ending` (the song ends on its own sooner) and `already-fading` are
+        the station already doing what was asked, so they come back `ok` with `ending`. A
+        station without the route, a mixer built before it (503 `mixer-too-old`), a stem blend
+        that would bring the track back after the fade, or nothing the station knows on air,
+        all fall back to the hard skip below.
         """
         from station_config import admin_credentials
 
         user, password = admin_credentials()
         if not (user and password):
             return {"ok": False, "error": "no station admin credentials"}
+        faded = await self._fade_out(user, password, expect_id)
+        if faded is not None:
+            return faded
         try:
             r = await self._client.post(
                 "/dj/skip",
@@ -2015,6 +2123,38 @@ class StationClient:
                 return {"ok": True, "unconfirmed": True}
             log.warning("skip failed: %s", describe(e))
             return {"ok": False, "error": str(e)[:120]}
+
+    # Fade refusals that mean "do the hard skip instead" rather than "nothing should happen".
+    _FADE_FALLS_BACK = frozenset(("mixer-too-old", "blend-queued", "nothing-on-air"))
+
+    async def _fade_out(self, user: str, password: str, expect_id: str | None) -> dict | None:
+        """skip_track's first try. A dict is the answer; None means take the hard skip."""
+        try:
+            r = await self._client.post(
+                "/dj/fade",
+                json={"expectId": expect_id} if expect_id else {},
+                auth=httpx.BasicAuth(user, password),
+                timeout=ACTION_TIMEOUT,
+            )
+        except Exception as e:                                     # noqa: BLE001
+            # The fade may have been taken and only its answer lost: a hard skip on top of it
+            # would cut the NEXT track. Same optimism as the skip's own slow confirm.
+            if _sent_but_unconfirmed(e):
+                return {"ok": True, "unconfirmed": True, "faded": True}
+            return None
+        if self._route_missing(r):
+            return None
+        body = _body(r)
+        reason = str(body.get("reason") or "")
+        if r.status_code == 200:
+            return {"ok": True, "faded": True, **body}
+        if reason in ("ending", "already-fading"):
+            return {"ok": True, "faded": True, "ending": True}
+        if r.status_code in (409, 503) and reason and reason not in self._FADE_FALLS_BACK:
+            return {"ok": False, "reason": reason,
+                    "error": str(body.get("error") or self.SKIP_REFUSALS.get(reason)
+                                 or "the station would not skip that")}
+        return None
 
     async def dj_segment(self, kind: str) -> dict:
         """Fire one of the station's scripted beats — station id, the hour, a
@@ -2511,6 +2651,146 @@ class StationClient:
         except Exception as e:
             log.info("listener connections unavailable: %s", describe(e))
             return {}
+
+    async def first_bed(self) -> bytes:
+        """The audio of the station's first bed (admin GET /beds, then /beds/:name/audio): the
+        neutral loop the station itself lays under talk. b"" when it has none, or on any
+        failure — a bed is a nicety, never a reason a call does not air."""
+        from station_config import admin_credentials
+
+        user, password = admin_credentials()
+        if not (user and password):
+            return b""
+        try:
+            auth = httpx.BasicAuth(user, password)
+            r = await self._client.get("/beds", auth=auth, timeout=LIBRARY_TIMEOUT)
+            r.raise_for_status()
+            beds = [b for b in (_body(r).get("beds") or []) if isinstance(b, dict) and b.get("name")]
+            if not beds:
+                return b""
+            r = await self._client.get(f"/beds/{_seg(str(beds[0]['name']))}/audio", auth=auth,
+                                       timeout=LIBRARY_TIMEOUT)
+            r.raise_for_status()
+            return r.content
+        except Exception as e:
+            log.info("station bed unavailable: %s", describe(e))
+            return b""
+
+    # -- the live mic (SUB/WAVE S20) ----------------------------------------
+    async def mic_status(self) -> dict:
+        """The station's live mic as any console reads it — admin GET /dj/mic: `enabled`,
+        `limitSec`, `state` (idle/armed/open). {"unsupported": True} on a station without the
+        mic (before 1.37); {} when it could not be read."""
+        from station_config import admin_credentials
+
+        user, password = admin_credentials()
+        if not (user and password):
+            return {}
+        try:
+            r = await self._client.get("/dj/mic", auth=httpx.BasicAuth(user, password),
+                                       timeout=ACTION_TIMEOUT)
+            if self._route_missing(r):
+                return {"unsupported": True}
+            r.raise_for_status()
+            return _body(r)
+        except Exception as e:
+            log.info("mic status unavailable: %s", describe(e))
+            return {}
+
+    async def fade_out_now(self) -> bool:
+        """End the track on air with the station's fade, so whatever is queued at the next
+        change (an armed mic) starts within seconds. True when a fade started or the song was
+        already ending; False leaves the change to arrive on its own."""
+        from station_config import admin_credentials
+
+        user, password = admin_credentials()
+        if not (user and password):
+            return False
+        got = await self._fade_out(user, password, None)
+        return bool(got and got.get("ok"))
+
+    async def pair_for_mic(self, name: str = "Talk Wave") -> dict:
+        """Pair this sidecar as a device with the `mic` scope (S6, routes/access.ts): the
+        admin password makes a short-lived code, and the code is traded for a token at once.
+        The mic socket takes a token and never the password, so this is the one way in.
+        {ok, token, id} or {ok: False, error}. The token has no expiry; the station's admin
+        revokes it."""
+        from station_config import admin_credentials
+
+        user, password = admin_credentials()
+        if not (user and password):
+            return {"ok": False, "error": "no station admin credentials"}
+        try:
+            r = await self._client.post("/tokens/pair", json={"scopes": ["mic"]},
+                                        auth=httpx.BasicAuth(user, password),
+                                        timeout=ACTION_TIMEOUT)
+            if self._route_missing(r):
+                return {"ok": False, "error": "this station's software has no device pairing"}
+            r.raise_for_status()
+            code = str(_body(r).get("code") or "")
+            r = await self._client.post("/pair", json={"code": code, "name": name},
+                                        timeout=ACTION_TIMEOUT)
+            body = _body(r)
+            if r.status_code != 200 or not body.get("token"):
+                return {"ok": False, "error": str(body.get("error") or "the station refused the pairing")}
+            return {"ok": True, "token": str(body["token"]), "id": str(body.get("id") or "")}
+        except Exception as e:
+            log.warning("mic pairing failed: %s", describe(e))
+            return {"ok": False, "error": str(e)[:120]}
+
+    async def set_mic_limit(self, seconds: int) -> dict:
+        """Set how long one mic break may run — POST /settings {mic: {maxSeconds}}, a patch of
+        that one block (schemas/settings.ts micPatchSchema, 30..600). Never touches `enabled`:
+        turning the mic on rebuilds the mixer's input and needs a mixer restart, which is the
+        operator's to do."""
+        from station_config import admin_credentials
+
+        user, password = admin_credentials()
+        if not (user and password):
+            return {"ok": False, "error": "no station admin credentials"}
+        try:
+            r = await self._client.post("/settings", json={"mic": {"maxSeconds": int(seconds)}},
+                                        auth=httpx.BasicAuth(user, password),
+                                        timeout=ACTION_TIMEOUT)
+            if r.status_code >= 400:
+                return {"ok": False, "error": str(_body(r).get("error") or f"HTTP {r.status_code}")}
+            return {"ok": True}
+        except Exception as e:
+            log.warning("mic limit write failed: %s", describe(e))
+            return {"ok": False, "error": str(e)[:120]}
+
+    async def llm_status(self) -> dict:
+        """What the station's own AI is doing — the `llm` block of admin GET /debug: provider
+        and model, whether calls are on the backup (`routedToBackup`), and the providers it has
+        PAUSED (`llmHolds`, SUB/WAVE 1.38, #2616) after a refusal (a spent cap, a dead key) or
+        repeated failures, each with when it is tried again.
+
+        The 11-09..15 Gemini 402 week was a paused brain nobody on this side could see. The
+        pause list arrived in 1.38, so its absence is reported as `holds: None` (this station
+        does not say), never as an empty list (nothing paused). {} when unreadable.
+        """
+        from station_config import admin_credentials
+
+        user, password = admin_credentials()
+        if not (user and password):
+            return {}
+        try:
+            r = await self._client.get("/debug", auth=httpx.BasicAuth(user, password),
+                                       timeout=LIBRARY_TIMEOUT)
+            r.raise_for_status()
+            llm = (_body(r) or {}).get("llm")
+        except Exception as e:
+            log.info("station llm status unavailable: %s", describe(e))
+            return {}
+        if not isinstance(llm, dict):
+            return {}
+        holds = llm.get("llmHolds")
+        return {
+            "provider": str(llm.get("provider") or ""),
+            "model": str(llm.get("activeModel") or ""),
+            "backup": llm.get("routedToBackup") if isinstance(llm.get("routedToBackup"), dict) else None,
+            "holds": ([h for h in holds if isinstance(h, dict)] if isinstance(holds, list) else None),
+        }
 
     async def untagged_tracks(self, cursor: str = "", limit: int = 50) -> dict:
         """Library tracks the station has not tagged yet — GET

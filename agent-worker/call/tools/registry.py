@@ -198,6 +198,18 @@ TOOLS: tuple[Tool, ...] = (
          "OTHER callers asked for, which is why the switch stays off by "
          "default. One action per clear-out, capped at 30 tracks.",
          needs_station_admin=True),
+    Tool("subwave_move_in_queue", "allow_cancel_queue", LOCAL,
+         "Moves a WAITING track to the front of the queue, or one place up "
+         "or down — \"can mine go on next?\".",
+         "Station admin credentials required. SUB/WAVE 1.36's Play next "
+         "(POST /dj/queue/move), checked against the queue revision it was "
+         "read at so a queue that moved first is never edited blind. Rides "
+         "the cancel switch: the same shared-queue caution, milder (every "
+         "other record goes back a place, none comes out). In Auto the "
+         "station keeps its own picks in place and refuses to move them. A "
+         "move that changes nothing costs no action; an older station says "
+         "it cannot reorder.",
+         needs_station_admin=True),
 
     # --- discovery: the ways to explore a library that are not a name search -
     # Added 0.10.104 after a run of bad calls in which the DJ had one crude

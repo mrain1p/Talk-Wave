@@ -97,6 +97,9 @@ class CallActions(ActionFollowUps):
         "never-play lifted": ("↩️", "Back in rotation"),
         # Bulk out, mirroring the bulk in: one card for a whole clear-out.
         "clear": ("🧹", "Queued tracks cleared"),
+        # A waiting track moved (SUB/WAVE 1.36's Play next): other callers' records went back
+        # a place for it, so it gets a receipt like the cancel it rides beside.
+        "move": ("↕️", "Queued track moved"),
         # Not an action at all — the card that says NO MORE will happen.
         # Announced once per call by refusal(); never counted. The operator's
         # ask (2026-08-19): on the chat that hit the cap, the only voice

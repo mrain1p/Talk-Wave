@@ -118,13 +118,22 @@ def _mint_hook_secret() -> str:
 # would otherwise take our webhooks down with it. The voice.* lifecycle
 # (SUB/WAVE 1.8, our own issue #1382) rides that same intersection — a
 # pre-1.8 station simply never grants them and the guard keeps estimating.
+# `track.like` (SUB/WAVE 1.37, #2596) is a heart from anywhere — a listener's on the station's
+# own player, the operator's, ours: it fires once per NEW like with the track and a count. The
+# card shows no like count, so it changes nothing the card draws (see _QUIET_EVENTS); it is
+# subscribed so the Diagnostics hook list shows hearts arriving and the drift check stops
+# flagging a station event we never decided about. Our own hearts come back as `via:
+# 'operator'` (like_track rides /likes/song/:id/operator), which is the truth, not an echo.
 WANTED_EVENTS = ("track.play", "dj.say", "dj.link", "request.received",
-                 "voice.queued", "voice.start", "voice.end")
+                 "voice.queued", "voice.start", "voice.end", "track.like")
 
 # Which arriving events are worth a cache bust, derived from what we asked for
 # rather than listed again — the two drifting apart is how you get a
 # subscription whose events change nothing on the card.
 _BUSTING_PREFIXES = frozenset(e.split(".")[0] for e in WANTED_EVENTS)
+# Asked for, and nothing on the card changes when they arrive: a heart under the `track` prefix
+# would otherwise throw the /live cache away, a station fan-out per heart for no new pixel.
+_QUIET_EVENTS = frozenset(("track.like",))
 
 _hook_events: deque = deque(maxlen=50)
 _hook_state: dict = {
@@ -522,7 +531,7 @@ async def handle_station_hook(request: web.Request) -> web.Response:
     # reads. Left ungoverned, anyone who can reach this can make every open
     # widget hammer the station on every poll. The floor means a flood of
     # hooks costs the station no more than the normal 30-second refresh.
-    if event.split(".")[0] in _BUSTING_PREFIXES:
+    if event.split(".")[0] in _BUSTING_PREFIXES and event not in _QUIET_EVENTS:
         if time.time() - _live_cache["at"] >= _LIVE_BUST_FLOOR:
             _live_cache["data"] = None
     # A new record: the lyrics held for the last one are the wrong song now.

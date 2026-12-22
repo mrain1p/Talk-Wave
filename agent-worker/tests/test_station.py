@@ -2493,6 +2493,10 @@ class TestATargetedSkipNamesItsRefusal(unittest.TestCase):
         seen = {}
 
         def handler(request):
+            # A station before the fade (SUB/WAVE 1.36, S7): the catch-all 404, so these hold the
+            # hard skip the fade falls back to. The fade itself: tests/test_queue_edits.py.
+            if request.url.path == "/dj/fade":
+                return httpx.Response(404, json={"error": "Not found"})
             seen["path"] = request.url.path
             seen["body"] = json.loads(request.content) if request.content else None
             return httpx.Response(status, json=body)
@@ -3133,3 +3137,104 @@ class TestARecordPickedUpAgainCountsFromThePickUp(unittest.TestCase):
         got = self._start({"title": "A"},
                           {"current": {"title": "A", "startedAt": 1797242915}})
         self.assertEqual(got, 1797242915)
+
+
+class TestTheStationsPausedBrainIsReadNotGuessed(unittest.TestCase):
+    """The `llm` block of admin /debug (SUB/WAVE 1.38, #2616): the providers the station has
+    paused. The 2026-11-09..15 week of 402s was a paused station brain nothing here could see.
+    A station before 1.38 carries no `llmHolds`, which must read as "does not say", not as
+    "nothing paused"."""
+
+    def _status(self, llm):
+        import httpx
+        from unittest import mock
+
+        import station as station_mod
+
+        def handler(request):
+            return httpx.Response(200, json={"llm": llm, "liquidsoapLog": "x" * 50})
+
+        async def run():
+            client = station_mod.StationClient(base_url="http://station")
+            client._client = httpx.AsyncClient(
+                base_url="http://station", transport=httpx.MockTransport(handler))
+            try:
+                with mock.patch("station_config.admin_credentials",
+                                return_value=("admin", "pw")):
+                    return await client.llm_status()
+            finally:
+                await client.aclose()
+
+        return asyncio.run(run())
+
+    def test_a_pause_comes_through_with_its_retry(self):
+        hold = {"target": "google · gemini", "kind": "refused", "reason": "402",
+                "retryAt": 1797480000000, "heldCalls": 4}
+        got = self._status({"provider": "google", "activeModel": "gemini-3.1-flash-lite",
+                            "routedToBackup": None, "llmHolds": [hold, "junk"]})
+        self.assertEqual("google", got["provider"])
+        self.assertEqual("gemini-3.1-flash-lite", got["model"])
+        self.assertEqual([hold], got["holds"])
+        self.assertIsNone(got["backup"])
+
+    def test_an_older_station_does_not_say_rather_than_says_nothing(self):
+        got = self._status({"provider": "google", "activeModel": "m"})
+        self.assertIsNone(got["holds"])
+        self.assertEqual([], self._status({"provider": "g", "llmHolds": []})["holds"])
+
+
+class TestTheWaveformIsThePartThatAirs(unittest.TestCase):
+    """/player/peaks (SUB/WAVE 1.37, GET /now-playing/peaks): the station's bars span the whole
+    file, the card's clock spans what airs (`cueInMs`..`cueOutMs`), so the bars are cut to that
+    span before the card fills them with the clock."""
+
+    def test_the_bars_are_cut_to_the_aired_span(self):
+        from api.peaks import aired_bars
+
+        peaks = [0.0] * 10 + [1.0] * 80 + [0.0] * 10
+        got = aired_bars({"peaks": peaks, "durationMs": 100_000,
+                          "cueInMs": 10_000, "cueOutMs": 90_000}, n=8)
+        self.assertEqual([1.0] * 8, got)
+        whole = aired_bars({"peaks": peaks, "durationMs": 100_000}, n=10)
+        self.assertEqual(0.0, whole[0])
+
+    def test_a_thin_drop_survives_the_thinning(self):
+        from api.peaks import aired_bars
+
+        peaks = [0.1] * 100
+        peaks[37] = 0.9
+        self.assertIn(0.9, aired_bars({"peaks": peaks, "durationMs": 1000}, n=10))
+
+    def test_nothing_measured_is_nothing_to_draw(self):
+        from api.peaks import aired_bars
+
+        self.assertIsNone(aired_bars({"peaks": None, "reason": "not-measured"}))
+        self.assertIsNone(aired_bars({"peaks": [0, 0, 0], "durationMs": 3000}))
+
+    def test_one_read_per_record_named_by_its_title(self):
+        from unittest import mock
+
+        from api import peaks as peaks_mod
+
+        calls = []
+
+        class _St:
+            async def now_playing(self):
+                return {"nowPlaying": {"title": "Easy", "subsonic_id": "s1"}}
+
+            async def now_playing_peaks(self, song, bars):
+                calls.append(song)
+                return {"peaks": [0.5] * 64, "durationMs": 64_000}
+
+            async def aclose(self):
+                pass
+
+        peaks_mod._held.clear()
+        with mock.patch("station.StationClient", _St):
+            first = asyncio.run(peaks_mod._for_on_air())
+            again = asyncio.run(peaks_mod._for_on_air())
+        self.assertEqual("Easy", first["title"])
+        self.assertEqual(peaks_mod.CARD_BARS, len(first["bars"]))
+        self.assertEqual(first, again)
+        self.assertEqual(["s1"], calls)
+        peaks_mod._held.clear()

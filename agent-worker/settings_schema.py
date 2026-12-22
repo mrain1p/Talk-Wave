@@ -430,12 +430,14 @@ SCHEMA: dict[str, dict] = {
              "30 tracks an album, 8 a mix, each batch counting once against "
              "Actions per call. The DJ only queues an album when the caller "
              "clearly wants the lot."),
-    "allow_cancel_queue": dict(group="perms", kind="select", tiered=True, label="Take a track back out of the queue",
+    "allow_cancel_queue": dict(group="perms", kind="select", tiered=True, label="Edit the queue: take a track out, or move one up",
         admin=True,
-        help="Lets a caller undo a request before it airs; once playing or "
-             "cued next the station refuses and the DJ says so. Off by "
-             "default — the queue is shared, so this can pull a record "
-             "somebody else asked for."),
+        help="Lets a caller undo a request before it airs, or move a waiting "
+             "track to the front (\"can mine go on next?\", SUB/WAVE 1.36's "
+             "Play next); once playing or cued next the station refuses and "
+             "the DJ says so. Off by default — the queue is shared, so this "
+             "can pull a record somebody else asked for, and a move puts "
+             "everyone else's back a place."),
     "allow_favorite": dict(group="perms", kind="select", tiered=True, label="Like the track on air",
         help="Adds a like to the record playing now — the same heart a "
              "listener taps in the app: no station credentials, nobody's "
@@ -510,7 +512,8 @@ SCHEMA: dict[str, dict] = {
         help="How long one caller may hold the broadcast before the relay "
              "signs them off air and the call carries on privately. The "
              "station's own segments queue behind a live call, so shorter is "
-             "kinder. Blank = 240."),
+             "kinder. Through the station's live mic it can never run past "
+             "the station's own mic limit. Blank = 300."),
     "on_air_delay_secs": dict(group="airdoors", kind="number", admin=True,
         label="On-air delay", unit="sec",
         needs=("allow_on_air", TIERS),
@@ -536,6 +539,30 @@ SCHEMA: dict[str, dict] = {
              "After the call tapes the whole thing and plays it on hang-up, "
              "killable entire until it does. The on-air window caps all "
              "three."),
+    "on_air_path": dict(group="airdoors", kind="select", admin=True,
+        label="How the call reaches the air", alias="mic mixer telnet path",
+        needs=("allow_on_air", TIERS),
+        help="The station's live mic is its own door for a voice on air: the "
+             "music stops for the call and the station's DJ stays quiet "
+             "around it. It needs SUB/WAVE's mic switched on and this line "
+             "paired with it (Set up the live mic, below). The mixer path "
+             "plays the call over the song, turned down, and needs this box "
+             "on the station's network. Automatic uses the mic when it is "
+             "ready and the mixer path when it is not."),
+    "on_air_mic_start": dict(group="airdoors", kind="select", admin=True,
+        label="When the mic opens",
+        needs=("allow_on_air", TIERS),
+        help="The station's mic opens between two songs. Waiting lets the "
+             "song on air finish, which can be a few minutes; nothing said "
+             "meanwhile is lost, it airs in order once the mic opens. Fading "
+             "ends the song early so the call is on within seconds."),
+    "on_air_mic_bed": dict(group="airdoors", kind="check", admin=True,
+        label="Play the station's bed under a call on the mic",
+        needs=("allow_on_air", TIERS),
+        help="The station's mic stops the music, so without this a call airs "
+             "over silence. On, the first bed in SUB/WAVE's own bed library "
+             "plays quietly under the voices, pauses included. A station with "
+             "no beds airs the call without one."),
     "allow_never_play": dict(group="perms", kind="select", tiered=True, admin=True,
         label="Ban a track for good", alias="block ban blocklist",
         help="Puts the track playing now, or one the caller names, on the "
@@ -1570,6 +1597,15 @@ STATIC_CHOICES = {
         ("live", "Live — just behind the room (default)"),
         ("heard", "Live, once the caller is heard"),
         ("after", "After the call — airs at hangup"),
+    ],
+    "on_air_path": [
+        ("auto", "Automatic — the station's mic when ready, else the mixer (default)"),
+        ("mic", "The station's live mic — between songs, music stopped"),
+        ("mixer", "The mixer path — over the song, music turned down"),
+    ],
+    "on_air_mic_start": [
+        ("change", "At the next song change — the song finishes first (default)"),
+        ("fade", "Now — fade the song out"),
     ],
     "quiet_station_on_calls": [
         ("off", "Off — the station talks as usual (default)"),

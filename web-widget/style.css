@@ -1686,6 +1686,14 @@
   .plbar .plfill { position: absolute; inset: 0 auto 0 0;
            width: var(--pl-progress, 0%); background: var(--amber);
            transition: width .9s linear; }
+  /* The record's own shape (/player/peaks, SUB/WAVE 1.37): the bar is masked to the track's
+     waveform, so the amber fill climbs the loud passages and dips through the quiet ones.
+     Taller than the hairline, still inside the row's height on every surface (32px at the
+     smallest), and no display of its own, so .plbar[hidden] still hides it. */
+  .plbar.wave { height: 18px;
+           background: color-mix(in srgb, var(--sage) 38%, transparent);
+           -webkit-mask: var(--pl-wave, none) center / 100% 100% no-repeat;
+           mask: var(--pl-wave, none) center / 100% 100% no-repeat; }
   .pllen { font: 700 11px/1 var(--font-mono); color: var(--sage);
            font-variant-numeric: tabular-nums; }
   /* The two info panels share one anatomy: pip + micro label + right meta,
@@ -3032,7 +3040,7 @@
     position: absolute; inset: var(--skin-word-inset, 0 auto auto 0);
     display: var(--skin-word-display);
     font: 700 var(--skin-word-size)/1 var(--font-mono);
-    letter-spacing: .18em; text-transform: uppercase;
+    letter-spacing: var(--skin-label-tracking, .18em); text-transform: var(--skin-label-case);
     color: var(--skin-word-ink);
     white-space: nowrap; opacity: .85;
     animation: var(--skin-word-anim);
@@ -6474,3 +6482,618 @@ body.compact { --ident-h: 62px; }
 body.compact .stationmeta .trackrow { padding: 9px 0 4px; gap: 8px; }
 body.compact .stationmeta .track { font-size: 12px; font-weight: 500; letter-spacing: 0; text-transform: none; color: var(--text); opacity: .85; }
 body.compact .card.routed[data-mode="idle"] .routeswitch { margin-top: 10px; }
+
+/* ================================================================ THE WIDE SCREEN
+   The booth console, the programme guide and a DJ's page for a desktop or a
+   landscape tablet — the design canvas's boards A, A2 and A3 (operator,
+   2026-12-18). call.js (THE WIDE SCREEN) decides when, moves the card's own
+   live parts into #wideView's slots and adds .wide to the card; everything
+   here is keyed off that class, so no other surface can reach it.
+
+   Two kinds of rule. The frame's own classes (wd*) are new and contested by
+   nothing. The ADOPTED parts — the rig, the line box, the player's titles and
+   dock — arrive with every rule the card already writes for them, so those
+   are re-said under `html.twwide body .card.wide`: one step heavier than the
+   heaviest selector that claims them anywhere else, the body:not(.compact)
+   blocks included. Tokens only; a station palette repaints this too. */
+html.twwide, html.twwide body { overflow: hidden; }
+html.twwide body { padding: 0; display: block; }
+.card.wide {
+  position: fixed; inset: 0; width: auto; height: auto; max-width: none;
+  padding: 0; border: 0; border-radius: 0; background: var(--pine);
+  display: block; container: none;
+}
+/* The phone's own bands stand down; the popups stay, they are fixed. */
+.card.wide > :not(.wide):not(.askpop):not(.confirmpop):not(.michelp) { display: none !important; }
+/* Trap 1, once for the whole frame: a part hidden by the script is gone,
+   whatever display a rule here gives its class. */
+.card.wide .wide [hidden] { display: none !important; }
+
+.card.wide .wide {
+  position: absolute; inset: 0; display: flex; flex-direction: column;
+  color: var(--text); font-family: var(--font-body);
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left);
+  --wd-pad: clamp(24px, 3.4vw, 48px);
+  --wd-side: clamp(360px, 31vw, 440px);
+  /* Sized for 1440x900 and scaled whole on anything larger: call.js, wideFit. */
+  zoom: var(--wd-zoom, 1);
+}
+.card.wide > .confirmpop { zoom: var(--wd-zoom, 1); }
+.card.wide .wide[hidden] { display: none; }
+.card.wide .wdlab, .card.wide .wdcap, .card.wide .wdtab, .card.wide .wdflt,
+.card.wide .wdnavb, .card.wide .wdchip, .card.wide .wdshowline, .card.wide .wdcount,
+.card.wide .wdback, .card.wide .wdh, .card.wide .wdrangeb, .card.wide .wdftime,
+.card.wide .wdfkind, .card.wide .wdltime, .card.wide .wdgtime, .card.wide .wdflag,
+.card.wide .wdtagchip, .card.wide .wdgday, .card.wide .wdhh, .card.wide .wdtabnote,
+.card.wide .wdguidebtn, .card.wide .wdbrandtext {
+  font-family: var(--font-mono); text-transform: var(--skin-label-case); font-weight: 700;
+  letter-spacing: var(--skin-label-tracking, .12em);
+}
+.card.wide .wdlab, .card.wide .wdcap { font-size: 10px; color: var(--dimmer); }
+.card.wide .wdgrow { flex: 1; }
+.card.wide .wdbox {
+  background: var(--granite-hi); border: 1px solid var(--edge); box-sizing: border-box;
+}
+.card.wide .wdempty { margin: 0; font-size: 14px; color: var(--dimmer); }
+.card.wide .wdprose { margin: 0; font-size: 15px; line-height: 23px;
+  color: color-mix(in srgb, var(--text) 84%, var(--dim)); }
+.card.wide .wdprose.dim { color: var(--dim); font-size: 14px; line-height: 21px; }
+.card.wide .wdprose.small { font-size: 13px; line-height: 19px; color: var(--dim); }
+.card.wide .wdcap { display: flex; justify-content: space-between; gap: 12px; }
+.card.wide .wdcapon { color: var(--coral); }
+.card.wide .wdcaptime { color: var(--amber); }
+.card.wide .wdpip { display: inline-flex; align-items: center; gap: 8px; }
+.card.wide .wdpip::before { content: ""; width: 8px; height: 8px; background: currentColor; }
+
+/* ---- faces: the guide's portrait-or-initials, at this screen's sizes. */
+.card.wide .wdface {
+  --f: 72px; width: var(--f); height: var(--f); flex: none; border-radius: 50%;
+  overflow: hidden; display: grid; place-items: center; box-sizing: border-box;
+  background: var(--granite); border: 1px solid var(--edge);
+}
+.card.wide .wdface.live { border: 2px solid var(--coral);
+  box-shadow: 0 0 24px color-mix(in srgb, var(--coral) 25%, transparent); }
+.card.wide .wdface.sm { --f: 32px; }
+.card.wide .wdface.md { --f: 52px; }
+.card.wide .wdface.lg { --f: 88px; }
+.card.wide .wdface.xl { --f: 112px; border-width: 2px; }
+.card.wide .wdface .gdav { width: 100%; height: 100%; border-radius: 50%; object-fit: cover;
+  margin: 0; border: 0; box-shadow: none; }
+.card.wide .wdface .gdav.mono { display: grid; place-items: center; font-family: var(--font-mono);
+  font-weight: 700; font-size: 12px; color: var(--dimmer); background: none; }
+.card.wide .wdface.xl .gdav.mono, .card.wide .wdface.lg .gdav.mono { font-size: 15px; }
+
+/* ---- the top bar */
+.card.wide .wdtop {
+  height: 56px; flex: none; display: flex; align-items: center; gap: 24px;
+  padding: 0 var(--wd-pad); background: var(--granite); border-bottom: 1px solid var(--hairline);
+  box-sizing: border-box;
+}
+.card.wide .wdbrand { display: flex; align-items: center; gap: 12px; flex: none; }
+.card.wide .wdmarkyou { fill: var(--cool); }
+.card.wide .wdmarkdj { fill: var(--coral); }
+.card.wide .wdbrandtext { display: flex; flex-direction: column; gap: 3px; }
+.card.wide .wdbrandname { font-size: 13px; line-height: 14px; letter-spacing: var(--skin-label-tracking, .2em); }
+.card.wide .wdbrandsub { font-size: 10px; line-height: 12px; color: var(--dimmer); }
+.card.wide .wdnav { display: flex; gap: 6px; flex: none; }
+.card.wide .wdnavb {
+  height: 38px; padding: 0 16px; display: flex; align-items: center; gap: 8px;
+  font-size: 11px; letter-spacing: var(--skin-label-tracking, .14em); background: none; border: 1px solid var(--edge);
+  color: color-mix(in srgb, var(--text) 80%, var(--dim)); cursor: pointer; border-radius: 0;
+}
+.card.wide .wdnavb.on { background: var(--pick-live); color: var(--coral); border-color: var(--coral); }
+.card.wide .wdnavb:hover:not(.on) { border-color: var(--dim); color: var(--text); }
+.card.wide .wdchip {
+  display: flex; align-items: center; gap: 8px; height: var(--chip-h); padding: 0 10px; flex: none;
+  border: 1px solid var(--coral); color: var(--coral); font-size: 11px; letter-spacing: var(--skin-label-tracking, .16em);
+  box-sizing: border-box;
+}
+.card.wide .wdchip.off { border-color: var(--edge); color: var(--dimmer); }
+.card.wide .wdsq { width: 8px; height: 8px; background: currentColor; }
+.card.wide .wdshowline { font-size: 11px; letter-spacing: var(--skin-label-tracking, .16em); color: var(--dim);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.card.wide .wdwith { color: var(--coral); }
+.card.wide .wdcount { font-size: 11px; letter-spacing: var(--skin-label-tracking, .16em); color: var(--dimmer); flex: none; }
+/* The line, on the pages that do not show it: the way back, and on a call the way out. */
+.card.wide .wdline { display: flex; gap: 6px; flex: none; }
+.card.wide .wdlineb {
+  height: 32px; padding: 0 12px; display: flex; align-items: center; gap: 8px; cursor: pointer;
+  border: 1px solid var(--ok); border-radius: 0; background: none; color: var(--ok);
+  font-family: var(--font-mono); font-weight: 700; font-size: 11px;
+  letter-spacing: var(--skin-label-tracking, .1em); text-transform: var(--skin-label-case);
+}
+.card.wide .wdlineb:first-child::before { content: ""; width: 8px; height: 8px; background: currentColor; }
+.card.wide .wdlineb.hang { border-color: var(--coral); color: var(--coral); }
+.card.wide .wdlineb:hover { background: color-mix(in srgb, currentColor 14%, transparent); }
+.card.wide .wdcorner { display: flex; align-items: center; gap: 4px; flex: none; }
+html.twwide body .card.wide .wdcorner .corner { display: flex; gap: 4px; margin: 0; position: static; }
+html.twwide body .card.wide .wdcorner .gear {
+  width: 38px; height: 38px; border: 0; background: none; color: var(--dim);
+  display: grid; place-items: center; font-size: 15px; margin: 0;
+}
+/* Signing in is the one corner control that changes what the page can do, so it says so. */
+html.twwide body .card.wide .wdcorner #signinBtn:not([hidden]) {
+  width: auto; padding: 0 10px; display: flex; align-items: center; gap: 8px;
+}
+html.twwide body .card.wide .wdcorner #signinBtn::before {
+  content: "Sign in"; order: 1; font-family: var(--font-mono); font-weight: 700; font-size: 11px;
+  letter-spacing: var(--skin-label-tracking, .1em); text-transform: var(--skin-label-case);
+}
+html.twwide body .card.wide .wdcorner .gear:hover { color: var(--text); }
+html.twwide body .card.wide .wdcorner .gear svg { width: 17px; height: 17px; }
+
+/* ---- the console */
+.card.wide .wdmain {
+  flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) var(--wd-side);
+  gap: var(--wd-pad); padding: clamp(20px, 4.4vh, 40px) var(--wd-pad);
+}
+.card.wide .wdleft { display: flex; flex-direction: column; gap: 24px; min-width: 0; min-height: 0; }
+.card.wide .wdhero { display: flex; gap: 40px; align-items: flex-end; flex: none; }
+.card.wide .wdart { --art: clamp(160px, 31vh, 300px); width: var(--art); height: var(--art); flex: none; }
+.card.wide .wdmeta { flex: 1; display: flex; flex-direction: column; gap: 14px; min-width: 0;
+  --hero-title: 40px; }
+/* The sheet's own grid placed these at 701px and up; here they are a column. */
+html.twwide body .card.wide .wdmeta > * { align-self: stretch; grid-column: auto; grid-row: auto; }
+.card.wide .wdnow { color: var(--coral); font-size: 11px; letter-spacing: var(--skin-label-tracking, .16em); }
+html.twwide body .card.wide .wdart .plartwrap {
+  width: 100%; height: 100%; margin: 0; display: block; position: relative;
+}
+html.twwide body .card.wide .wdart .plart {
+  width: 100%; height: 100%; border-radius: 6px; margin: 0;
+  border: 1px solid var(--edge); background: var(--granite-hi);
+}
+html.twwide body .card.wide .wdart .plart img,
+html.twwide body .card.wide .wdart .plmono { width: 100%; height: 100%; border-radius: 6px; }
+html.twwide body .card.wide .wdart .plglow { display: none; }
+html.twwide body .card.wide .wdmeta .pltrack {
+  margin: 0; font-size: 40px; line-height: 1.1; font-weight: 800; letter-spacing: var(--skin-label-tracking, .02em);
+  text-transform: var(--skin-label-case); text-align: left; white-space: normal; color: var(--text);
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+  max-width: none;
+}
+html.twwide body .card.wide .wdmeta .plalbum {
+  margin: 0; text-align: left; font-size: 15px; color: var(--dimmer); display: flex;
+  flex-direction: column; gap: 8px; max-width: none;
+}
+html.twwide body .card.wide .wdmeta .plalbum .plartistname {
+  font-size: 22px; line-height: 28px; color: var(--dim); font-weight: 400;
+  text-transform: none; letter-spacing: 0;
+}
+html.twwide body .card.wide .wdmeta .plalbum .plrelease { font-size: 15px; color: var(--dimmer); }
+html.twwide body .card.wide .wdmeta .plclock { margin: 0; text-align: left; }
+html.twwide body .card.wide .wdmeta .pltags {
+  margin: 0; justify-content: flex-start; flex-wrap: wrap; gap: 8px; max-height: none;
+}
+html.twwide body .card.wide .wdmeta .pltags .pill {
+  height: auto; padding: 6px 8px; font-size: 10px; border: 1px solid var(--edge);
+  border-radius: 0; color: var(--amber); background: none;
+}
+.card.wide .wdprog { flex: none; }
+html.twwide body .card.wide .wdprog .plprog { margin: 0; gap: 16px; width: 100%; }
+html.twwide body .card.wide .wdprog .plel, html.twwide body .card.wide .wdprog .pllen {
+  font-size: 12px; min-width: 44px;
+}
+
+/* The tabbed panel: Booth feed, On the mic, Lyrics. */
+.card.wide .wdpanel {
+  flex: 1; min-height: 200px; display: flex; flex-direction: column;
+  background: var(--granite-hi); border: 1px solid var(--edge);
+}
+.card.wide .wdtabs {
+  height: 40px; flex: none; display: flex; align-items: stretch;
+  border-bottom: 1px solid var(--edge); padding-right: 16px;
+}
+.card.wide .wdtab {
+  height: 40px; padding: 0 20px; border: 0; border-right: 1px solid var(--edge); border-radius: 0;
+  font-size: 10px; background: none; color: var(--dimmer); cursor: pointer;
+}
+.card.wide .wdtab.on { background: var(--pick-live); color: var(--coral); box-shadow: inset 0 -2px 0 var(--coral); }
+.card.wide .wdtab:hover:not(.on) { color: var(--text); }
+.card.wide .wdfilters { display: flex; align-items: center; gap: 4px; }
+.card.wide .wdflt {
+  font-size: 10px; padding: 5px 8px; border: 1px solid var(--edge); background: none;
+  color: var(--dim); cursor: pointer; border-radius: 0; height: auto;
+}
+.card.wide .wdflt.on { background: var(--text); color: var(--pine); border-color: var(--text); }
+.card.wide .wdtabnote { display: flex; align-items: center; gap: 8px; font-size: 10px; color: var(--dimmer); }
+.card.wide .wdtabnote.live { color: var(--ok); }
+.card.wide .wdtabnote.live::before { content: ""; width: 8px; height: 8px; background: currentColor; }
+.card.wide .wdbody { flex: 1; min-height: 0; overflow-y: auto; padding: 20px 28px;
+  scrollbar-width: thin; }
+.card.wide .wdbody:focus-visible { outline: 2px solid var(--coral); outline-offset: -2px; }
+.card.wide .wdfrow {
+  display: grid; grid-template-columns: 108px 92px minmax(0, 1fr); gap: 12px;
+  align-items: baseline; padding: 6px 0;
+}
+.card.wide .wdftime { font-size: 11px; font-weight: 500; color: var(--dimmer); letter-spacing: 0; }
+.card.wide .wdfkind { font-size: 10px; color: var(--dim); }
+.card.wide .wdfrow.play .wdfkind { color: var(--amber); }
+.card.wide .wdfrow.dj .wdfkind { color: var(--coral); }
+.card.wide .wdftext { font-size: 14px; line-height: 20px; color: var(--dim);
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.card.wide .wdfrow.first .wdftext, .card.wide .wdfrow.dj .wdftext { color: var(--text); }
+.card.wide .wdmicline { display: flex; flex-direction: column; gap: 12px; }
+.card.wide .wdspeak { color: var(--coral); font-size: 11px; letter-spacing: var(--skin-label-tracking, .16em);
+  display: flex; align-items: center; gap: 10px; }
+.card.wide .wdspeak::before { content: ""; width: 8px; height: 8px; background: currentColor; }
+.card.wide .wdsaid { margin: 0; font-size: 22px; line-height: 34px; color: var(--text); }
+/* Up next: the sheet's own queue rows, at this screen's sizes. */
+.card.wide .wdtabn:not(:empty) { margin-left: 8px; color: var(--amber); }
+html.twwide body .card.wide .wdnext .plpanelbody {
+  padding: 0; margin: 0; border: 0; background: none; height: auto; max-height: none;
+  min-height: 0; overflow: visible;
+}
+html.twwide body .card.wide .wdnext .plrow {
+  display: flex; align-items: baseline; gap: 14px; padding: 9px 0; margin: 0; border: 0;
+}
+html.twwide body .card.wide .wdnext .plrow + .plrow { border-top: 1px solid var(--hairline); }
+html.twwide body .card.wide .wdnext .plnum { font-size: 12px; min-width: 18px; color: var(--amber); }
+html.twwide body .card.wide .wdnext .pltext { display: block; flex: 1; min-width: 0; }
+html.twwide body .card.wide .wdnext .pltit { display: block; font-size: 15px; line-height: 20px; color: var(--text); }
+html.twwide body .card.wide .wdnext .plsub { display: block; margin: 0; font-size: 13px; line-height: 18px; color: var(--dim); }
+html.twwide body .card.wide .wdnext .plnote {
+  margin: 0 0 12px 32px; padding: 1px 0 1px 12px; border-left: 2px solid var(--coral);
+  font-size: 13px; line-height: 19px; color: var(--dim);
+}
+html.twwide body .card.wide .wdnext .plnote:first-child { margin-left: 0; }
+.card.wide .wdnext .plnotewho {
+  display: block; font: 700 10px/1.5 var(--font-mono); letter-spacing: var(--skin-label-tracking, .14em);
+  text-transform: var(--skin-label-case); color: var(--coral);
+}
+/* The line box, in the panel: the captions get the room the stage had. */
+html.twwide body .card.wide .wdmic .linebox {
+  border: 0; background: none; padding: 0; margin: 0; min-height: 0; height: auto;
+  max-height: none; flex: none; box-shadow: none; overflow: visible;
+}
+/* The idle stage says what the booth block beside it already says. !important because the rule
+   that shows it (.card.routed[data-mode="idle"] .linebox > ...:has(.stage)) counts more classes
+   than this one: it out-ranked this line from the start, and the stage was drawn right under
+   the DJ's words with a second open line on it. */
+html.twwide body .card.wide .wdmic .idleboard,
+html.twwide body .card.wide .wdmic .skinart { display: none !important; }
+/* The post-call strip floats over the foot of the card's box. Here the box is as tall as its
+   words, so the strip sat on top of "Chat ended"; it takes a row of its own. */
+html.twwide body .card.wide .wdmic .after { position: static; margin: 12px 0 0; }
+html.twwide body .card.wide .wdmic .captions { font-size: 19px; line-height: 30px; max-height: none; }
+html.twwide body .card.wide .wdmic .guestgate { position: static; margin-top: 12px; }
+.card.wide .wdlyrics .wdempty { margin-bottom: 8px; }
+/* The lyrics body is its own scroller: tickLyrics centres the sung line by
+   scrolling that box, so it is the one that has to overflow. */
+.card.wide .wdlyrics { display: flex; flex-direction: column; overflow: hidden; }
+.card.wide .wdlyrics[hidden] { display: none; }
+html.twwide body .card.wide .wdlyrics .pllyrics {
+  flex: 1 1 0; min-height: 0; max-height: none; height: auto; overflow-y: auto; padding: 0;
+  border: 0; background: none; display: flex; flex-direction: column; gap: 6px;
+  scrollbar-width: thin;
+}
+html.twwide body .card.wide .wdlyrics .pllyrics > * { flex: none; }
+html.twwide body .card.wide .wdlyrics .pllyr {
+  font-size: 19px; line-height: 30px; color: var(--dimmer); text-align: left; padding: 0;
+}
+html.twwide body .card.wide .wdlyrics .pllyrics:not(.synced) .pllyr { color: var(--dim); }
+html.twwide body .card.wide .wdlyrics .pllyr.on {
+  font-size: 25px; line-height: 36px; font-weight: 700; color: var(--text);
+}
+
+/* The right column: the booth, its doors, the lineup. */
+.card.wide .wdright {
+  display: flex; flex-direction: column; gap: 12px; min-height: 0;
+  border-left: 1px solid var(--hairline); padding-left: clamp(24px, 2.8vw, 40px);
+  margin-left: -8px;
+}
+.card.wide .wdhost { flex: none; padding: 16px; display: flex; flex-direction: column; gap: 16px; }
+.card.wide .wdwho { display: flex; gap: 16px; align-items: center; min-width: 0; }
+.card.wide .wdwhot { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.card.wide .wddj { font-size: 25px; line-height: 28px; font-weight: 700; }
+.card.wide .wdshow { font-family: var(--font-mono); text-transform: var(--skin-label-case); font-weight: 700;
+  font-size: 10px; letter-spacing: var(--skin-label-tracking, .12em); color: color-mix(in srgb, var(--text) 80%, var(--dim)); }
+.card.wide .wdtag { font-size: 12px; color: var(--dim); }
+.card.wide .wdopen { padding-top: 14px; border-top: 1px solid var(--edge);
+  display: flex; flex-direction: column; gap: 8px; }
+.card.wide .wdopensubj { font-size: 15px; line-height: 20px; }
+html.twwide body .card.wide .wdroute .routeswitch {
+  margin: 0; position: static; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px; width: 100%; height: auto; transform: none; border: 0; background: none; padding: 0;
+}
+html.twwide body .card.wide .wdroute .routeswitch[hidden] { display: none; }
+html.twwide body .card.wide .wdroute .rcell {
+  height: var(--control-h); border-radius: 0; font-size: 10px; margin: 0; width: auto;
+}
+.card.wide .wdcall { flex: none; padding: 16px; display: flex; flex-direction: column; }
+html.twwide body .card.wide .wdcall .rig {
+  flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 12px; margin: 0;
+  visibility: visible;
+}
+html.twwide body .card.wide .wdcall .rig > * { flex: none; }
+html.twwide body .card.wide .wdcall .nprail,
+html.twwide body .card.wide .wdcall .meters .vol { display: none; }
+html.twwide body .card.wide .wdcall .meters {
+  margin: 0 0 auto; padding: 8px 12px; border: 1px solid var(--edge); background: var(--granite);
+  visibility: visible; display: block;
+}
+html.twwide body .card.wide .wdcall .duplex { width: 100%; margin: 0; }
+/* With nobody on the line it is a gauge of nothing, and with a word on every door its row was
+   the one the lineup below needed: no show was named at 1920x1080. It comes with the call. */
+html.twwide body .card.wide[data-mode="idle"] .wdcall .meters { display: none; }
+/* The primary door takes a row of its own; the others share the next one,
+   however many the operator left on (an icon-only door is still a door). */
+html.twwide body .card.wide .wdcall .actionrow {
+  display: flex; flex-wrap: wrap; gap: 12px; margin: 0; padding: 0; border: 0;
+  background: none; box-shadow: none;
+}
+html.twwide body .card.wide .wdcall .actionrow > button {
+  flex: 1 1 0; height: 44px; margin: 0; width: auto; min-width: 0; border-radius: 0; font-size: 11px;
+  white-space: nowrap; padding: 0 8px;
+}
+html.twwide body .card.wide .wdcall .actionrow > #callBtn,
+html.twwide body .card.wide .wdcall .actionrow > #hangBtn {
+  /* !important: the card's own split of this row is keyed on which doors are up, three ids
+     deep, and with all three it out-ranked this and squeezed Call to a third. */
+  flex: 1 0 100% !important; order: -1; height: clamp(48px, 6vh, 60px); font-size: 15px; letter-spacing: var(--skin-label-tracking, .14em);
+}
+html.twwide body .card.wide .wdcall .talkrow,
+html.twwide body .card.wide .wdcall .chatrow,
+html.twwide body .card.wide .wdcall .vmstudio { margin: 0; }
+/* The lineup takes what the doors leave, and shows as many WHOLE rows as fit:
+   a column that wraps sends the rows with no room into a second column, which
+   the box clips — no row is ever drawn cut in half, and no script measures. */
+/* A short window keeps the way to the guide and lets the rows go: the first
+   row of a wrapping column is placed even where it does not fit, so the rows'
+   own box asks its height and hides them whole under one row's worth. */
+.card.wide .wdlineup { flex: 1 1 0; min-height: min-content; padding: 16px; display: flex;
+  flex-direction: column; gap: 10px; overflow: hidden; }
+.card.wide .wdlineup > * { flex: none; }
+.card.wide .wdlineup > .wdlrows { flex: 1 1 0; min-height: 0; container-type: size; }
+@container (max-height: 39px) { .card.wide .wdlrows > * { visibility: hidden; } }
+.card.wide .wdlrows { display: flex; flex-direction: column; flex-wrap: wrap; gap: 6px;
+  column-gap: 40px; overflow: hidden; align-content: flex-start; }
+.card.wide .wdlrows > * { width: 100%; flex: none; }
+.card.wide .wdlrow {
+  display: grid; grid-template-columns: 64px 32px minmax(0, 1fr); gap: 12px; align-items: center;
+  height: 40px; padding: 0 10px; background: var(--granite); border: 1px solid var(--hairline);
+  color: var(--text); text-align: left; cursor: pointer; border-radius: 0; font: inherit;
+}
+.card.wide .wdlrow:hover { border-color: var(--coral); }
+.card.wide .wdltime { font-size: 11px; font-weight: 500; letter-spacing: 0; color: var(--dim); }
+.card.wide .wdlrow.next .wdltime { color: var(--amber); }
+.card.wide .wdlmeta { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.card.wide .wdltitle { font-family: var(--font-mono); text-transform: var(--skin-label-case); font-weight: 700;
+  font-size: 12px; letter-spacing: var(--skin-label-tracking, .08em); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.card.wide .wdlwho { font-size: 12px; color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.card.wide .wdguidebtn {
+  height: 44px; margin-top: 4px; background: none; border: 1px solid var(--amber); color: var(--amber);
+  font-size: 11px; letter-spacing: var(--skin-label-tracking, .14em); cursor: pointer; border-radius: 0;
+}
+.card.wide .wdguidebtn:hover { background: color-mix(in srgb, var(--amber) 12%, transparent); }
+
+/* ---- the dock: Pause, skip, like, the fader, then the request line. */
+.card.wide .wddock {
+  height: 96px; flex: none; display: flex; align-items: center; padding: 0 var(--wd-pad)
+  env(safe-area-inset-bottom); background: var(--granite); border-top: 1px solid var(--hairline);
+  box-sizing: border-box; position: relative;
+}
+html.twwide body .card.wide .wddock .pldock {
+  display: flex; flex-direction: row; align-items: center; gap: 16px; width: 100%; padding: 0;
+  border: 0; background: none; grid-template-columns: none;
+}
+html.twwide body .card.wide .wddock #plPlayBtn {
+  order: 1; height: 48px; width: 148px; flex: none; font-size: 12px; letter-spacing: var(--skin-label-tracking, .14em);
+  border-radius: 0; margin: 0;
+}
+html.twwide body .card.wide .wddock .plctl {
+  order: 2; display: flex; align-items: center; gap: 12px; flex: none; min-width: 0;
+  padding-right: 32px; margin-right: 16px; border-right: 1px solid var(--hairline); height: 48px;
+}
+html.twwide body .card.wide .wddock .plheart {
+  width: 48px; height: 48px; font-size: 17px; border-radius: 0; margin: 0;
+}
+html.twwide body .card.wide .wddock .plheart[hidden],
+html.twwide body .card.wide .wddock #plPhoneBtn { display: none; }
+html.twwide body .card.wide .wddock .plheart svg { width: 18px; height: 18px; }
+html.twwide body .card.wide .wddock #plVol { width: 200px; flex: none; margin-left: 8px; }
+html.twwide body .card.wide .wddock .plreq {
+  order: 3; flex: 1; min-width: 0; display: flex; gap: 16px; position: relative;
+}
+html.twwide body .card.wide .wddock .plreq[hidden] { display: none; }
+html.twwide body .card.wide .wddock .plreq input { height: 48px; flex: 1; min-width: 0; font-size: 14px; padding: 0 16px; }
+html.twwide body .card.wide .wddock .plreq #plReqSend { height: 48px; width: auto; padding: 0 20px; flex: none; }
+html.twwide body .card.wide .wddock .plreqmsg {
+  position: absolute; right: var(--wd-pad); bottom: calc(100% + 8px); max-width: 50%;
+  margin: 0; text-align: right;
+}
+html.twwide body .card.wide .wddock .plreqmsg:empty { display: none; }
+html.twwide body .card.wide .wide.playing .pldock #plPlayBtn .plvu { display: inline-flex; }
+html.twwide body .card.wide .wide.playing .pldock #plPlayBtn .plpi-play { display: none; }
+
+/* ---- the guide: the show on air in full, Next up under it, the lineup slim on the right. */
+.card.wide .wdguide, .card.wide .wddjpage {
+  flex: 1; min-height: 0; display: grid; gap: 28px; padding: 20px var(--wd-pad);
+}
+.card.wide .wdguide { grid-template-columns: minmax(0, 1fr) var(--wd-side); }
+.card.wide .wddjpage { grid-template-columns: 400px minmax(0, 1fr); gap: 32px; padding-top: 24px; }
+.card.wide .wdguide[hidden], .card.wide .wddjpage[hidden], .card.wide .wdmain[hidden] { display: none; }
+.card.wide .wdgmain, .card.wide .wdgside, .card.wide .wddjside, .card.wide .wddjmain {
+  display: flex; flex-direction: column; gap: 10px; min-width: 0; min-height: 0;
+}
+.card.wide .wdback {
+  height: 28px; flex: none; align-self: flex-start; background: none; border: 0; padding: 0;
+  font-size: 11px; letter-spacing: var(--skin-label-tracking, .14em); color: var(--dim); cursor: pointer;
+}
+.card.wide .wdback:hover { color: var(--text); }
+.card.wide .wdgair {
+  flex: 0 0 auto; max-height: 74%; min-height: 0; overflow-y: auto; scrollbar-width: thin;
+  padding: 16px 28px; display: flex; flex-direction: column; gap: 14px;
+}
+.card.wide .wdgtop, .card.wide .wdgntop { display: flex; gap: 20px; align-items: center; }
+.card.wide .wdgntop { gap: 16px; flex: none; }
+.card.wide .wdgntop .wdface { cursor: pointer; }
+.card.wide .wdgnames { flex: 1; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.card.wide .wdgnames .wdcap { justify-content: flex-start; gap: 14px; }
+.card.wide .wdgtitle { font-family: var(--font-mono); text-transform: var(--skin-label-case); font-weight: 700;
+  font-size: 25px; line-height: 32px; letter-spacing: var(--skin-label-tracking, .08em); }
+.card.wide .wdgsub { font-size: 15px; color: var(--dim); }
+.card.wide .wdgntop .wdgsub { font-size: 13px; }
+.card.wide .wdsect { display: flex; flex-direction: column; gap: 6px; }
+.card.wide .wdsect.soul .wdprose { color: color-mix(in srgb, var(--text) 78%, var(--dim)); }
+.card.wide .wdweek { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; }
+.card.wide .wdday { display: flex; flex-direction: column; gap: 4px; padding: 8px 10px;
+  border: 1px solid var(--edge); min-width: 0; }
+.card.wide .wdday .wdhours { font-size: 12px; color: var(--dim); white-space: nowrap; overflow: hidden;
+  text-overflow: ellipsis; }
+.card.wide .wdday.none .wdhours { color: var(--dimmer); }
+.card.wide .wdday.today { border-color: var(--coral); background: var(--pick-live); }
+.card.wide .wdday.today .wdlab { color: var(--coral); }
+.card.wide .wdday.today .wdhours { color: var(--text); }
+/* Next up takes what the show on air leaves, down to its own head — and no
+   more than its words need, so a short write-up leaves no empty box. */
+.card.wide .wdgnext {
+  flex: 0 1 auto; min-height: 96px; background: var(--granite); border: 1px solid var(--edge);
+  padding: 16px 24px; display: flex; flex-direction: column; gap: 12px; overflow: hidden;
+}
+.card.wide .wdgntitle { font-family: var(--font-mono); text-transform: var(--skin-label-case); font-weight: 700;
+  font-size: 17px; letter-spacing: var(--skin-label-tracking, .08em); }
+.card.wide .wdgnwords { flex: 1; min-height: 0; overflow: hidden; display: flex; flex-direction: column;
+  gap: 14px; }
+.card.wide .wdgnwords > * { flex: none; }
+.card.wide .wdgnwords .wdprose.cut { display: -webkit-box; -webkit-box-orient: vertical; overflow: hidden; }
+.card.wide .wdgnwords .wdprose { font-size: 14px; line-height: 21px; color: var(--dim); }
+.card.wide .wdghead { display: flex; align-items: center; gap: 12px; min-height: 28px; flex: none; }
+.card.wide .wdh { margin: 0; font-size: 12px; letter-spacing: var(--skin-label-tracking, .2em); color: var(--text); }
+.card.wide .wdrange { display: flex; }
+.card.wide .wdrangeb { height: 28px; padding: 0 12px; background: none; border: 1px solid var(--edge);
+  color: var(--dimmer); font-size: 10px; cursor: pointer; border-radius: 0; }
+.card.wide .wdrangeb + .wdrangeb { border-left: 0; }
+.card.wide .wdrangeb.on { background: var(--pick-live); border-color: var(--coral); color: var(--coral); }
+.card.wide .wdgrows { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: thin;
+  display: flex; flex-direction: column; gap: 5px; }
+.card.wide .wdgrows > * { flex: 0 0 auto; }
+.card.wide .wdgday { font-size: 10px; color: var(--dimmer); padding: 10px 2px 4px; }
+.card.wide .wdgline {
+  display: grid; grid-template-columns: 64px 32px minmax(0, 1fr) auto; gap: 12px;
+  align-items: center; min-height: 52px; padding: 0 12px; background: var(--granite);
+  border: 1px solid var(--hairline); cursor: pointer; box-sizing: border-box;
+}
+.card.wide .wdgline:hover, .card.wide .wdgline:focus-visible { border-color: var(--coral); outline: 0; }
+.card.wide .wdgtime { font-size: 11px; font-weight: 500; letter-spacing: 0; color: var(--dim); }
+.card.wide .wdgline.next .wdgtime { color: var(--amber); }
+.card.wide .wdgrmeta { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.card.wide .wdgrtitle { display: flex; gap: 8px; align-items: center; min-width: 0; }
+.card.wide .wdgrname { font-family: var(--font-mono); text-transform: var(--skin-label-case); font-weight: 700;
+  font-size: 12px; letter-spacing: var(--skin-label-tracking, .08em); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.card.wide .wdflag { font-size: 10px; color: var(--amber); border: 1px solid var(--amber); padding: 2px 5px; flex: none; }
+.card.wide .wdflag.live { color: var(--coral); border-color: var(--coral); }
+.card.wide .wdgrwho { font-size: 12px; color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.card.wide .wdgrwho b { font-weight: 400; color: var(--text); }
+.card.wide .wdchev { color: var(--dimmer); font-size: 17px; }
+.card.wide .wdgline:hover .wdchev { color: var(--coral); }
+/* Put on air, here and on a DJ's page: the guide's own takeover button. */
+html.twwide body .card.wide .wide .gdtake {
+  height: 28px; padding: 0 10px; background: none; border: 1px solid var(--edge); border-radius: 0;
+  color: color-mix(in srgb, var(--text) 80%, var(--dim)); font-family: var(--font-mono);
+  text-transform: var(--skin-label-case); font-weight: 700; font-size: 10px; letter-spacing: var(--skin-label-tracking, .12em);
+  white-space: nowrap; margin: 0; cursor: pointer; width: auto;
+}
+html.twwide body .card.wide .wide .gdtake:hover { border-color: var(--coral); color: var(--coral); }
+html.twwide body .card.wide .wdgntop .gdtake,
+html.twwide body .card.wide .wdshelfcard .gdtake {
+  height: 40px; padding: 0 16px; border-color: var(--coral); color: var(--coral); font-size: 11px;
+}
+html.twwide body .card.wide .wdshelfcard .gdtake { height: 32px; margin-top: auto; font-size: 10px; }
+html.twwide body .card.wide .wide .gdtake.done { border-color: var(--ok); color: var(--ok); }
+html.twwide body .card.wide .wide .gdtake.bad { border-color: var(--amber); color: var(--amber); }
+.card.wide .wdprimary, html.twwide body .card.wide .wide .gdtake.wdprimary {
+  height: 48px; padding: 0 24px; flex: none; background: var(--coral-fill); color: var(--on-accent);
+  border: 0; font-family: var(--font-mono); text-transform: var(--skin-label-case); font-weight: 700;
+  font-size: 12px; letter-spacing: var(--skin-label-tracking, .14em); cursor: pointer; border-radius: 0;
+}
+.card.wide .wdcallmirror.cool { background: var(--cool-fill); }
+.card.wide .wdpin { display: flex; align-items: center; justify-content: space-between; gap: 16px;
+  padding: 10px 14px; border: 1px solid var(--amber); font-size: 14px; }
+.card.wide .wdshowwhen .gdtake { align-self: flex-start; margin-top: 6px; }
+.card.wide .wdprimary:disabled { opacity: .5; cursor: default; }
+
+/* ---- a DJ's page */
+.card.wide .wddjcard { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: thin;
+  padding: 24px; display: flex; flex-direction: column; gap: 16px; }
+.card.wide .wddjcard > * { flex: none; }
+.card.wide .wddjcard > .wdgrow { flex: 1; }
+.card.wide .wddjid { display: flex; flex-direction: column; gap: 6px; }
+.card.wide .wddjname { margin: 0; font-size: 40px; line-height: 44px; font-weight: 700; }
+.card.wide .wddjcard > .wdprose { font-size: 14px; line-height: 21px; }
+.card.wide .wdmates { display: flex; gap: 8px; flex-wrap: wrap; }
+.card.wide .wdmate { font-size: 13px; border: 1px solid var(--edge); padding: 6px 10px; background: none;
+  color: var(--text); cursor: pointer; border-radius: 0; font-family: var(--font-body);
+  text-transform: none; letter-spacing: 0; font-weight: 400; height: auto; }
+.card.wide .wdmate:hover { border-color: var(--coral); }
+.card.wide .wddjnext { border-top: 1px solid var(--edge); padding-top: 14px; display: flex;
+  justify-content: space-between; align-items: baseline; gap: 12px; font-size: 14px; }
+.card.wide .wddjnext .wdlab { white-space: nowrap; }
+.card.wide .wddjmain { gap: 16px; overflow-y: auto; scrollbar-width: thin; }
+.card.wide .wddjmain > * { flex: none; }
+.card.wide .wddjmain .wdghead { min-height: 32px; gap: 16px; }
+.card.wide .wddjmain .wdh { font-size: 13px; }
+.card.wide .wdhourbox { background: var(--granite); border-color: var(--hairline); padding: 16px 18px; }
+.card.wide .wdhgrid { display: grid; grid-template-columns: 44px repeat(24, minmax(0, 1fr)); gap: 3px; align-items: center; }
+.card.wide .wdhh { font-size: 10px; font-weight: 500; color: var(--dimmer); letter-spacing: 0; text-transform: none; }
+.card.wide .wdhgrid .wdlab { color: var(--dim); }
+.card.wide .wdhgrid .wdlab.today { color: var(--coral); }
+.card.wide .wdcell { height: 28px; background: var(--granite-hi); }
+/* A night-long show lit every cell full coral: a red wall the next slot could not stand out
+   of. The hours are a tint; the next one is the solid colour. */
+.card.wide .wdcell.on { background: color-mix(in srgb, var(--coral) 42%, var(--granite-hi)); }
+.card.wide .wdcell.next { background: var(--coral); outline: 2px solid var(--amber); outline-offset: 1px; }
+.card.wide .wdcell.now { box-shadow: inset 0 0 0 1px var(--dim); }
+.card.wide .wdshowcard { padding: 18px 20px; display: grid; grid-template-columns: minmax(0, 1fr) 220px; gap: 24px; }
+.card.wide .wdshowwords { display: flex; flex-direction: column; gap: 10px; }
+.card.wide .wdshowtitle, .card.wide .wdtags { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.card.wide .wdtags { gap: 6px; }
+.card.wide .wdtagchip { font-size: 10px; color: var(--amber); border: 1px solid var(--edge); padding: 4px 7px; }
+.card.wide .wdtagchip.dim { color: var(--dim); }
+.card.wide .wdshowwords .wdprose { font-size: 14px; line-height: 21px; }
+.card.wide .wdshowwhen { display: flex; flex-direction: column; gap: 6px; border-left: 1px solid var(--edge); padding-left: 20px; }
+.card.wide .wdwhenrow { font-size: 13px; line-height: 20px; }
+.card.wide .wdshelfhead { display: flex; align-items: baseline; gap: 12px; }
+.card.wide .wdshelfnote { font-size: 12px; color: var(--dimmer); }
+.card.wide .wdshelf { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.card.wide .wdshelfcard { background: var(--granite); border: 1px solid var(--hairline); padding: 16px;
+  display: flex; flex-direction: column; gap: 10px; }
+.card.wide .wdshelftitle { font-family: var(--font-mono); text-transform: var(--skin-label-case); font-weight: 700;
+  font-size: 13px; letter-spacing: var(--skin-label-tracking, .08em); }
+
+/* The tagline goes before the show's name is cut: only one of them says what is on. */
+@media (max-width: 1399px) { .card.wide .wdbrandsub { display: none; } }
+
+/* A tablet: the side column and the gaps give a little first. */
+@media (max-width: 1199px) {
+  .card.wide .wide { --wd-side: 360px; }
+  .card.wide .wdhero { gap: 24px; }
+  html.twwide body .card.wide .wdmeta .pltrack { font-size: 25px; }
+  .card.wide .wdtop { gap: 14px; }
+  .card.wide .wdbrandsub, .card.wide .wdshowline { display: none; }
+  .card.wide .wddjpage { grid-template-columns: 320px minmax(0, 1fr); }
+  .card.wide .wdguide { grid-template-columns: minmax(0, 1fr) 400px; }
+  .card.wide .wdday { padding: 6px 6px; }
+  .card.wide .wdday .wdhours { font-size: 11px; }
+  .card.wide .wdshelf { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  html.twwide body .card.wide .wdcall .actionrow > #callBtn { font-size: 13px; }
+  html.twwide body .card.wide .wddock #plVol { width: 120px; }
+  html.twwide body .card.wide .wddock #plPlayBtn { width: 120px; }
+}
+
+/* A laptop window (768-ish tall once the browser takes its bar) left the booth lineup a
+   heading and a button with nothing between: every row went to the column above it. A short
+   window gives back the console's air instead, so at least the next show is named. */
+@media (max-height: 820px) {
+  .card.wide .wdmain { padding-top: 20px; padding-bottom: 20px; }
+  .card.wide .wddock { height: 76px; }
+  .card.wide .wdhost { padding: 12px 16px; gap: 12px; }
+  .card.wide .wdwho .wdface { --f: 52px; }
+  .card.wide .wdopen { padding-top: 10px; }
+  .card.wide .wdcall, .card.wide .wdlineup { padding: 12px 16px; }
+}
+/* Shorter still, and it is one row that has to be found: 20px short of a show at 1366x660. */
+@media (max-height: 700px) {
+  .card.wide .wdmain { padding-top: 12px; padding-bottom: 12px; }
+  .card.wide .wdlineup { gap: 6px; }
+  .card.wide .wdlineup > button { height: 34px; }
+}

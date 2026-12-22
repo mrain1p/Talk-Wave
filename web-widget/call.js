@@ -932,7 +932,12 @@
       ? (oa.calls
           ? (oa.mode === 'after'
               ? word('route_tape', 'Broadcast — airs after you hang up')
-              : word('route_live', 'Broadcast — live on air'))
+              // Through the station's own mic a live call airs between two songs: unless
+              // the song is faded out it starts when this one ends, and the caller is
+              // told that rather than promised the air this second.
+              : (oa.waits
+                  ? word('route_live_wait', 'Broadcast — on air after this song')
+                  : word('route_live', 'Broadcast — live on air')))
           : word('route_vm_live', 'Your recording airs on the station'))
       : word('route_priv', "It's just you and {dj}")
           .replace('{dj}', (dj && dj !== '…') ? dj : 'the DJ');
@@ -1293,7 +1298,10 @@
     const clock = $('npElapsed'), rail = $('npRail'), deck = $('playerView');
     const mmss = (n) => Math.floor(n / 60) + ':' + String(n % 60).padStart(2, '0');
     if (!clock || !rail) return;
-    const prog = deck && deck.querySelector('.plprog');
+    // By id, not through the sheet: the wide screen moves this row out of #playerView, and a
+    // lookup or a custom property left on the sheet never reached it there, so the clock
+    // counted over a bar that stayed empty (2026-12-21).
+    const prog = $('plProg');
     const nbar = rail.querySelector('.npbar');
     if (!npStart) {
       clock.textContent = '';
@@ -1306,7 +1314,7 @@
         $('plLen').textContent = '';
         if (prog) prog.hidden = true;
         if ($('plClock')) $('plClock').hidden = true;
-        deck.style.setProperty('--pl-progress', '0%');
+        if (prog) prog.style.setProperty('--pl-progress', '0%');
         }
       return;
     }
@@ -1362,7 +1370,7 @@
         clk.hidden = !inline;
         $('plClockT').textContent = inline ? mmss(shown) : '';
       }
-      deck.style.setProperty('--pl-progress', running ? pct : '0%');
+      if (prog) prog.style.setProperty('--pl-progress', running ? pct : '0%');
       // The header's wall clock rides the same tick while the sheet is up.
     }
   }
@@ -1781,6 +1789,9 @@
     if (words === undefined) words = true;      // first paint, before /live
     if (emoji === undefined) emoji = false;
     if (!words && !emoji) words = true;         // never blank
+    // The icon-only doors are the small card's economy. The wide screen has a row for them,
+    // and a cassette with no word beside it was a guess (design review, 2026-12-21).
+    if (wideOn) words = true;
     return { words: !!words, emoji: !!emoji };
   }
 
@@ -1947,6 +1958,8 @@
   function setCardMode(m) {
     const card = document.querySelector('.card');
     if (card) card.dataset.mode = m;
+    // The wide screen's panel follows the line: On the mic while anybody is on it.
+    wideFollowLine();
     // The LISTEN chip belongs to the idle card alone; every mode change is a
     // chance for it to appear or get out of the way. So does the install offer.
     paintListenChip();
@@ -2591,7 +2604,7 @@
         }
         // A share link to one show outranks the operator's starting face:
         // the reader followed it to read that write-up.
-        if (guideWanted && guideOffered() && !inConversation()) showFace('guide');
+        if (guideWanted && guideOffered() && !inConversation() && !wideWanted()) showFace('guide');
       } else {
         followStationPalette(d);
         // A tier change (signing in or out) changes what this caller may ask
@@ -2647,6 +2660,10 @@
       if (playerOpen) paintPlayer();
       if (playerEl) feedMediaSession();
       castFollowTrack();
+      // The wide screen is decided per poll: whether the player is offered is
+      // this payload's answer, and the frame needs the player to exist.
+      wideCheck();
+      paintWide();
 
       if (!d.reachable) { paintOffAir('offline'); return; }
       if (!d.onAir)     { paintOffAir('offair');  return; }
@@ -5951,6 +5968,7 @@
   }
   let guideWanted = showFromHash();
   window.addEventListener('hashchange', () => {
+    if (wideOn) { wideFromAddress(); return; }
     guideWanted = showFromHash();
     if (!guideWanted) return;
     if (guideOpen) paintGuide(); else showFace('guide');
@@ -6297,6 +6315,7 @@
   }
 
   function openPlayer() {
+    if (wideOn) return;                     // the wide screen IS the player
     if (!playerOffered() || inConversation() || playerOpen) return;
     clearTimeout(playerHideTimer);
     const sheet = $('playerView');
@@ -6319,6 +6338,9 @@
 
   function closePlayer(keepAudio) {
     if (!keepAudio) stopPlayerAudio();
+    // On the wide screen the record stays on show through a call: closing the
+    // sheet is about the phone's one-face-at-a-time, and there is no sheet.
+    if (wideOn) { paintListenChip(); return; }
     if (!playerOpen) { $('playerView').hidden = true; paintListenChip(); return; }
     playerOpen = false;
     document.querySelector('.card').classList.remove('playeropen');
@@ -6457,8 +6479,9 @@
   // card's display steps and the surface picks where it starts: 25/22/19
   // installed on a wide screen, 19/17/15 on the phone and here. An inline
   // size the stylesheet cannot out-rank has to answer to the same scale the
-  // stylesheet does.
-  const TITLE_SCALE = [25, 22, 19, 17, 15];
+  // stylesheet does. 40 is the wide screen's headline (THE WIDE SCREEN): only
+  // a surface that says --hero-title: 40px ever starts that high.
+  const TITLE_SCALE = [40, 25, 22, 19, 17, 15];
   function titleSteps(el) {
     const top = parseFloat(
       getComputedStyle(el).getPropertyValue('--hero-title')) || 19;
@@ -6700,6 +6723,7 @@
     // IN THE BOOTH had a box of its own here until 2026-12-14; the note now
     // rides the lists above (boothNote), under the record it is about.
     refreshHeart(np.title || '');
+    refreshWave(np.title || '');
     paintPlayerButtons();
     paintSegBtn();
   }
@@ -7112,8 +7136,11 @@
     // not the body, and offsetTop read against it put the line off-window.
     const el = rows[Math.max(0, at)];
     if (el) {
-      const top = el.getBoundingClientRect().top
-        - body.getBoundingClientRect().top + body.scrollTop;
+      // Rects are screen pixels, scrollTop is the box's own: the same thing until the wide
+      // screen is zoomed for a large monitor.
+      const box = body.getBoundingClientRect();
+      const scale = body.offsetHeight ? box.height / body.offsetHeight : 1;
+      const top = (el.getBoundingClientRect().top - box.top) / (scale || 1) + body.scrollTop;
       body.scrollTop = Math.max(0, top - body.clientHeight / 2
                                    + el.offsetHeight / 2);
     }
@@ -7142,6 +7169,8 @@
     }
     const pv = $('playerView');
     if (pv) pv.classList.toggle('playing', playing);
+    const wv = $('wideView');                 // the dock's level, moved there
+    if (wv) wv.classList.toggle('playing', playing);
     paintCastBtn();
     paintListenChip();
   }
@@ -7420,6 +7449,7 @@
   // is the station's, and a show named with an angle bracket is a show,
   // not a tag.
   function openGuide() {
+    if (wideOn) { if (guideOffered()) wideShow('guide'); return; }
     if (!guideOffered() || guideOpen) return;
     if (cardMode() !== 'idle' && !playerOpen) return;
     clearTimeout(guideHideTimer);
@@ -7992,6 +8022,10 @@
   }
 
   function paintGuide() {
+    // Every fresh read of the week reaches the wide screen's lineup, guide
+    // and DJ pages too; they read the same payload and never ask for it.
+    // The booth block too: the open line's "until" and the minutes left are read off this week.
+    if (wideOn) { paintWideBooth(); paintWideGuide(); }
     // The count beside the words, as on the other two faces — the guide's
     // header was the one without it (operator's phone, 2026-09-05). Painted
     // here because this runs on open and on every poll the guide is up.
@@ -8563,6 +8597,16 @@
       // about opening the row.
       e.stopPropagation();
       if (b.disabled) return;
+      // Asked first: one press changed what every listener hears for an hour, on a button a
+      // reader could brush on the way to a row (design review, 2026-12-21). Handing back only
+      // restores the schedule, so it is not asked.
+      if (!isLive) {
+        const sh = ((guideData && guideData.shows) || []).find((x) => x.id === showId);
+        const name = (sh && (sh.title || sh.name)) || 'this show';
+        if (!await askConfirm('Put ' + name + ' on air? It starts at the next break and runs '
+                              + 'for an hour, for everybody listening.',
+                              'Put on air', 'Not now')) return;
+      }
       b.disabled = true;
       say('Sending');
       try {
@@ -8753,6 +8797,7 @@
     card.addEventListener('touchstart', (e) => {
       axis = '';
       if (e.touches.length !== 1) return;
+      if (wideOn) return;                   // no faces to turn on the wide screen
       // The fader, the request box, a select: a finger there is using it.
       if (e.target.closest('input, select, textarea')) return;
       // And a strip that scrolls sideways owns its own horizontal drag —
@@ -8885,6 +8930,7 @@
     const t = e.target;
     if (t && /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName)) return;
     if (t && t.closest && t.closest('[role="tablist"]')) return;
+    if (wideOn) return;
     const list = faceList();
     if (list.length < 2) return;
     const i = list.findIndex((f) => f.id === currentFace());
@@ -8906,6 +8952,48 @@
       vu.appendChild(b);
     });
   })();
+
+  // THE RECORD'S SHAPE (SUB/WAVE 1.37, GET /now-playing/peaks via /player/peaks): the progress
+  // bar becomes the track's own waveform, cut to the part that airs, and fills as it plays —
+  // a loud chorus and a quiet breakdown where there was a hairline. One read per record; a
+  // record the station has not measured keeps the plain bar. The answer names the record the
+  // bars are for, and they are only drawn on that record: at a change the station's on-air
+  // edge runs a buffer ahead of what is heard, so a mismatch is asked again shortly rather
+  // than putting the next song's shape under this one.
+  let plWaveFor = '', plWaveAsked = '', plWaveRetryAt = 0;
+  function clearWave(bar) {
+    bar.classList.remove('wave');
+    bar.style.removeProperty('--pl-wave');
+  }
+  function waveMask(bars) {
+    const n = bars.length;
+    const rects = bars.map((h, i) => {
+      const v = Math.max(0.06, Math.min(1, Number(h) || 0));
+      return '<rect x="' + (i + 0.18).toFixed(2) + '" y="' + ((1 - v) / 2).toFixed(3)
+        + '" width="0.64" height="' + v.toFixed(3) + '"/>';
+    }).join('');
+    const svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ' + n
+      + ' 1" preserveAspectRatio="none">' + rects + '</svg>';
+    return 'url("data:image/svg+xml,' + encodeURIComponent(svg) + '")';
+  }
+  async function refreshWave(title) {
+    const bar = document.querySelector('#plProg .plbar');
+    if (!bar || !playerOpen) return;
+    if (title !== plWaveFor && bar.classList.contains('wave')) clearWave(bar);
+    if (!title || title === plWaveFor) return;
+    if (title === plWaveAsked && Date.now() < plWaveRetryAt) return;
+    plWaveAsked = title;
+    plWaveRetryAt = Date.now() + 20000;
+    try {
+      const r = await fetch('/player/peaks', { headers: keyHeaders() });
+      const d = r.ok ? await r.json() : {};
+      if (String(d.title || '') !== title) return;     // the station's edge is elsewhere
+      if (d.final) plWaveFor = title;                   // nothing more to learn this play
+      if (!Array.isArray(d.bars) || !d.bars.length) return;
+      bar.style.setProperty('--pl-wave', waveMask(d.bars));
+      bar.classList.add('wave');
+    } catch (e) { /* the plain bar stands */ }
+  }
 
   // The heart. Add-only, matching the station's listener like — un-liking
   // is an operator act there, not a listener one. songId rides along so a
@@ -9160,6 +9248,8 @@
       const d = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(d.error || 'no');
       body.innerHTML = '';
+      wideBoothLog = d.entries || [];       // the wide feed's booth rows
+      paintWideFeed();
       const ago = (t) => {
         const m = Math.max(0, (Date.now() / 1000 - t) / 60);
         return m < 60 ? Math.round(m) + 'm ago' : Math.round(m / 60) + 'h ago';
@@ -9541,11 +9631,13 @@
   // so the entry is only ever added on the heels of one — every layer here is
   // opened by a touch anyway. Installed only: in a browser tab Back belongs
   // to the browser, and an embed has no history of its own to spend.
+  function installedApp() {
+    return ['standalone', 'minimal-ui', 'fullscreen'].some(
+      (m) => matchMedia('(display-mode: ' + m + ')').matches);
+  }
   (function backButton() {
     if (framed || !history.pushState) return;
-    const installed = ['standalone', 'minimal-ui', 'fullscreen'].some(
-      (m) => matchMedia('(display-mode: ' + m + ')').matches);
-    if (!installed) return;
+    if (!installedApp()) return;
     let home = null, armed = false, ours = false;
 
     // What Back would close right now, or null when it should leave the app.
@@ -9557,6 +9649,7 @@
       const portrait = document.getElementById('portraitPop');
       if (portrait && !portrait.hidden) return closePortrait;
       if (askPop && !askPop.hidden && askClose) return askClose;
+      if (wideOn && wideView !== 'player') return wideUp;
       if (inConversation()) return () => {};
       if (home && currentFace() !== home
           && faceList().some((f) => f.id === home)) {
@@ -9664,6 +9757,935 @@
       paintInstallBtn();
     };
   });
+
+  // ============================================================ THE WIDE SCREEN
+  // A desktop or a landscape tablet was handed the 620x544 card in a black
+  // void: it read as a widget lost on a page next to the station's own big
+  // screen (operator, 2026-12-18). The design canvas's booth console is the
+  // answer: the record and a tabbed panel on the left, the booth and its doors
+  // on the right, the transport along the foot, and the guide and a DJ's page
+  // in the same frame. index.html's #wideView is that frame.
+  //
+  // THE CARD'S OWN PARTS MOVE IN; NOTHING IS PAINTED TWICE. The rig (Call,
+  // the meters, the talk bar, the text line, the machine), the line box (the
+  // captions, the door gate, the post-call strip), the player's sleeve,
+  // titles, progress, lyrics and dock, and the corner controls are moved into
+  // the frame's slots by node, so every painter, id, handler and permission
+  // gate that already drives them keeps driving them — a second Call button
+  // would be a second set of states to get wrong. Each leaves a comment where
+  // it stood, and goes back to it when the window narrows. What is new here
+  // is only what the card never had: the top bar, the booth block, the feed,
+  // the lineup, the guide and the DJ page.
+  //
+  // `var`, not `let`: setCardMode runs during boot, above this section, and
+  // reaches wideFollowLine — a `let` read before this line runs is a throw.
+  var wideOn = false, wideView = 'player', wideDjId = '', wideTabPick = null;
+  var wideFilter = 'all', wideRange = 'day', wideFeedLog = [], wideBoothLog = [];
+  var wideLastTrack = '', wideLastBooth = '', wideLastShow = null, wideAsking = false;
+  var wideMarks = [], wideLogAt = 0, wideDoorsFor = null;
+  // Desktop and a landscape tablet; a portrait tablet keeps the card, which
+  // is what it was drawn for. The height floor keeps a short laptop window
+  // from cramming the console into a letterbox.
+  var wideMq = window.matchMedia
+    ? window.matchMedia('(min-width: 1000px) and (min-height: 600px)') : null;
+
+  // Which parts move where, in order. A selector is resolved once, at the
+  // move, against the card as it stands.
+  const WIDE_SLOTS = [
+    ['#plSegBtn', 'wdCorner'], ['#plCastBtn', 'wdCorner'],
+    ['#eyebrow .corner', 'wdCorner'],
+    ['#routeSwitch', 'wdRoute'],
+    ['#rig', 'wdCall'],
+    ['#lineBox', 'wdMic'],
+    ['#playerView .plartwrap', 'wdArt'],
+    ['#plTrack', 'wdMeta'], ['#plAlbum', 'wdMeta'], ['#plClock', 'wdMeta'],
+    ['#plTags', 'wdMeta'],
+    ['#plProg', 'wdProg'],
+    ['#plNextBody', 'wdNext'],
+    ['#plLyricsBody', 'wdLyrics'],
+    ['#playerView .pldock', 'wdDock'],
+    ['#plSegPop', 'wideView'],
+  ];
+
+  // The one question: may this window be the console? Only the page itself
+  // (never an embed, a compact card or the panel's preview — playerSurface),
+  // only wide enough, and only while the player exists, because the left
+  // half of the frame IS the player.
+  // ?layout=card keeps the small card at any width. The browser checks in tools/widget_check.py
+  // drive the card at 1100px, which is a desktop window, and a host that wants the card on a big
+  // screen should be able to say so without shrinking its window. var, like the state above:
+  // setCardMode can reach wideWanted during boot, before this line runs.
+  var wideRefused = params.get('layout') === 'card';
+  function wideWanted() {
+    return !wideRefused && !!(wideMq && wideMq.matches) && playerSurface && playerOffered();
+  }
+  function wideCheck() {
+    const want = wideWanted();
+    if (want && !wideOn) enterWide();
+    else if (!want && wideOn) leaveWide();
+  }
+  if (wideMq) {
+    const onMq = () => { wideCheck(); paintWide(); wideRepaintDoors(); };
+    if (wideMq.addEventListener) wideMq.addEventListener('change', onMq);
+    else if (wideMq.addListener) wideMq.addListener(onMq);
+  }
+
+  // THE SAME SCREEN, LARGER. The console is drawn for 1440x900; on a bigger window it was the
+  // laptop's type and sleeve in the corner of an empty wall, unreadable from a couch (design
+  // review, 2026-12-21). One zoom on the frame scales all of it together, so there is no
+  // second set of sizes to keep, and whichever side runs out first is the limit. Never under
+  // 1: a small window has its own rules in the stylesheet.
+  function wideFit() {
+    const z = Math.min(3, Math.max(1, Math.min(innerWidth / 1440, innerHeight / 900)));
+    const card = document.querySelector('.card');
+    if (card) card.style.setProperty('--wd-zoom', z.toFixed(3));
+  }
+  window.addEventListener('resize', () => { if (wideOn) wideFit(); });
+  // The doors wear words here and may not on the card, so a change of frame repaints them.
+  function wideRepaintDoors() {
+    const d = shown || live;
+    if (!d || wideDoorsFor === wideOn || cardMode() !== 'idle' || room) return;
+    wideDoorsFor = wideOn;
+    paintIdleButtons(d);
+  }
+
+  function enterWide() {
+    const card = document.querySelector('.card'), frame = $('wideView');
+    if (!card || !frame) return;
+    // The faces close quietly: the console shows the player and the phone at
+    // once, and the guide is a view of its own here.
+    if (guideOpen) { guideOpen = false; card.classList.remove('guideopen'); }
+    $('guideView').hidden = true;
+    card.classList.remove('playeropen');
+    $('playerView').hidden = true;
+    wideMarks = [];
+    WIDE_SLOTS.forEach(([sel, slot]) => {
+      const node = card.querySelector(sel), to = $(slot);
+      if (!node || !to) return;
+      const mark = document.createComment('wide: ' + sel);
+      node.parentNode.insertBefore(mark, node);
+      to.appendChild(node);
+      wideMarks.push({ node, mark });
+    });
+    wideOn = true;
+    frame.hidden = false;
+    card.classList.add('wide');
+    document.documentElement.classList.add('twwide');
+    // The player's painters gate on the sheet being open (lyrics, the peaks,
+    // the heart); on the console it always is.
+    playerOpen = true;
+    paintPlayer();
+    fetchAbilities();
+    paintListenChip();
+    wideFit();
+    wideRefitTitle();
+    wideFromAddress(true);
+  }
+  // The title's size was fitted to the column it stood in; a new column
+  // means a new fit (the resize hook's own move, done at once).
+  function wideRefitTitle() {
+    const t = $('plTrack'), txt = t && t.dataset.fit;
+    if (!txt) return;
+    delete t.dataset.fit;
+    fitTitle(t, txt);
+  }
+  function leaveWide() {
+    const card = document.querySelector('.card'), frame = $('wideView');
+    // Backwards, so a part that moved inside another moved part (the line box
+    // inside the rig) is home before its container is.
+    wideMarks.slice().reverse().forEach(({ node, mark }) => {
+      if (mark.parentNode) mark.parentNode.replaceChild(node, mark);
+    });
+    wideMarks = [];
+    wideOn = false;
+    if (frame) frame.hidden = true;
+    if (card) card.classList.remove('wide');
+    document.documentElement.classList.remove('twwide');
+    // Back to the phone face, the card's own start; the sheet is one tap away.
+    playerOpen = false;
+    $('playerView').hidden = true;
+    paintFaceBar();
+    paintListenChip();
+    wideRefitTitle();
+  }
+
+  // ---- The three views: the console, the guide, a DJ's page.
+  function wideShow(view, quiet) {
+    if (view !== 'player' && !guideOffered()) view = 'player';
+    wideView = view;
+    $('wdMain').hidden = view !== 'player';
+    $('wdGuide').hidden = view !== 'guide';
+    $('wdDjPage').hidden = view !== 'dj';
+    const onGuide = view !== 'player';
+    $('wdNavPlayer').classList.toggle('on', !onGuide);
+    $('wdNavPlayer').setAttribute('aria-current', onGuide ? 'false' : 'page');
+    $('wdNavGuide').classList.toggle('on', onGuide);
+    $('wdNavGuide').setAttribute('aria-current', onGuide ? 'page' : 'false');
+    // The show's name stands in the booth block on the player; up here it is for the pages
+    // that have no booth block. The same for the line: the player shows the call itself.
+    $('wdShowLine').hidden = !onGuide;
+    paintWideLine();
+    if (onGuide) wideEnsureGuide();
+    paintWideGuide();
+    if (!quiet) wideAddress();
+    if (!quiet) {
+      const scroller = view === 'guide' ? $('wdGuideRows') : view === 'dj' ? $('wdDjMain') : null;
+      if (scroller) scroller.scrollTop = 0;
+    }
+  }
+  function wideOpenDj(id) {
+    if (!id) { wideShow('guide'); return; }
+    wideDjId = id;
+    wideShow('dj');
+  }
+  function wideUp() { wideShow(wideView === 'dj' ? 'guide' : 'player'); }
+
+  // ---- EVERY VIEW HAS AN ADDRESS: #guide, #dj/<id>, and the card's own #show/<id> share link,
+  // which opens the page of the DJ who hosts it. A fragment, like that link, so it never
+  // reaches the server. In a browser tab each step is a history entry, so Back goes from a DJ
+  // to the guide to the player instead of off the site (2026-12-21). The installed app has one
+  // spare entry and its own way of spending it (THE BACK BUTTON, below), so nothing is pushed
+  // there: Back peels these views as layers.
+  const DJ_HASH = '#dj/';
+  function wideAddress() {
+    if (installedApp() || !history.pushState) return;
+    const want = wideView === 'guide' ? '#guide'
+      : wideView === 'dj' ? DJ_HASH + encodeURIComponent(wideDjId) : '';
+    if ((location.hash || '') === want) return;
+    history.pushState(null, '', location.pathname + location.search + want);
+  }
+  function wideFromAddress(entering) {
+    let h = '';
+    try { h = decodeURIComponent(location.hash || ''); } catch (e) { h = ''; }
+    if (h.startsWith(DJ_HASH)) { wideDjId = h.slice(DJ_HASH.length); wideShow('dj', true); }
+    else if (h.startsWith(SHOW_HASH)) wideShowHost(h.slice(SHOW_HASH.length));
+    else if (h === '#guide') wideShow('guide', true);
+    // Coming back from a narrow window keeps the view that was open; an emptied address is Back.
+    else wideShow(entering ? wideView : 'player', true);
+  }
+  // A share link names a show, and who hosts it is only known once the week is read.
+  function wideShowHost(showId) {
+    const go = () => {
+      const s = ((guideData && guideData.shows) || []).find((x) => x.id === showId);
+      if (s && s.personaId) { wideDjId = s.personaId; wideShow('dj', true); }
+      else wideShow('guide', true);
+    };
+    guideWanted = '';
+    if (guideData && !guideFailed) go(); else loadGuide(true).then(go);
+  }
+
+  // ---- ON THE LINE, said on the pages that do not show the line. The conversation goes on
+  // while somebody reads the guide, with the mic open on a call, and nothing there said so
+  // (2026-12-21). The way back and, on a call, the way out; both press the real controls.
+  function paintWideLine() {
+    const mode = cardMode(), on = mode !== 'idle' && wideView !== 'player';
+    $('wdLine').hidden = !on;
+    $('wdLineBack').textContent = mode === 'call' ? 'On the line \u00b7 back to the call'
+      : mode === 'chat' ? 'On the line \u00b7 back to the text'
+        : 'Leaving a message \u00b7 go back';
+    $('wdLineHang').hidden = !(mode === 'call' && hangBtn && !hangBtn.hidden && !hangBtn.disabled);
+  }
+  $('wdLineBack').onclick = () => wideShow('player');
+  $('wdLineHang').onclick = () => { if (!hangBtn.disabled) hangBtn.click(); };
+  $('wdNavPlayer').onclick = () => wideShow('player');
+  $('wdNavGuide').onclick = () => wideShow('guide');
+  $('wdGuideBtn').onclick = () => wideShow('guide');
+  $('wdGuideBack').onclick = wideUp;
+  $('wdDjBack').onclick = wideUp;
+  $('wdRangeDay').onclick = () => { wideRange = 'day'; paintWideGuide(); };
+  $('wdRangeWeek').onclick = () => { wideRange = 'week'; paintWideGuide(); };
+
+  // The guide's read is shared with the guide face, cache and all. Asked for
+  // here only when the console needs it and nothing else has; never from a
+  // painter, which loadGuide calls back into.
+  function wideEnsureGuide() {
+    if (!wideOn || !guideOffered() || wideAsking) return;
+    const stale = !guideData || guideFailed || Date.now() - guideAt > 300000;
+    if (!stale) return;
+    wideAsking = true;
+    loadGuide(true).finally(() => { wideAsking = false; });
+  }
+
+  // ---- The panel's tabs. The booth feed is the start; the line takes the
+  // panel the moment anybody is on it (a call, the text line, the machine,
+  // the door gate, the post-call strip), and a reader's own pick holds only
+  // for the state it was made in — the canvas's rule.
+  function wideBusy() {
+    const card = document.querySelector('.card');
+    const shownEl = (id) => { const el = $(id); return !!el && !el.hidden; };
+    // The status line too: "No answer", "Could not connect" are said to the
+    // caller who just pressed Call, and a feed in front of them hid it.
+    const said = $('statusText');
+    return cardMode() !== 'idle' || !!(card && card.classList.contains('oncall'))
+      || shownEl('guestGate') || shownEl('setupNudge')
+      || shownEl('endedBar') || shownEl('rateBar')
+      || !!(said && said.textContent.trim());
+  }
+  function wideTab() {
+    const busy = wideBusy();
+    let tab = wideTabPick && wideTabPick.forCall === busy ? wideTabPick.tab
+      : (busy ? 'mic' : 'feed');
+    if (tab === 'lyrics' && $('wdTabLyrics').hidden) tab = busy ? 'mic' : 'feed';
+    return tab;
+  }
+  function paintWideTabs() {
+    if (!wideOn) return;
+    const tab = wideTab();
+    [['feed', 'wdTabFeed', 'wdFeed'], ['next', 'wdTabNext', 'wdNext'], ['mic', 'wdTabMic', 'wdMic'],
+     ['lyrics', 'wdTabLyrics', 'wdLyrics']].forEach(([id, t, b]) => {
+      const on = tab === id;
+      $(t).classList.toggle('on', on);
+      $(t).setAttribute('aria-selected', on ? 'true' : 'false');
+      $(t).tabIndex = on ? 0 : -1;
+      $(b).hidden = !on;
+    });
+    $('wdFilters').hidden = tab !== 'feed';
+    const note = $('wdTabNote');
+    const onLine = cardMode() !== 'idle';
+    note.classList.toggle('live', tab === 'mic' && onLine);
+    note.textContent = tab === 'mic' && onLine ? 'On the line'
+      : tab === 'lyrics' && lyrHas() && lyr.synced ? 'Synced' : '';
+    note.hidden = !note.textContent;
+    const queued = ((shown || live || {}).upNext || []).length;
+    $('wdNextCount').textContent = queued ? String(queued) : '';
+    // The queue and the lyrics are the sheet's own bodies, driven by the sheet's tab state:
+    // picking one here picks it there, which is what shows it and starts the line clock.
+    const sheetTab = tab === 'lyrics' ? 'lyrics' : 'next';
+    if (plTab !== sheetTab) {
+      plTabWant = sheetTab;
+      plTabPicked = true;
+      paintQueueTabs();
+      if (tab === 'lyrics') { lyrLine = -2; tickLyrics(); }
+    }
+    $('wdLyricsEmpty').hidden = lyrHas();
+    // The booth log is read when its rows can be seen, and only by a key the
+    // server lets read it (the sheet's Requests tab, same gate).
+    if (tab === 'feed' && plAbilities && plAbilities.command
+        && Date.now() - wideLogAt > 15000) {
+      wideLogAt = Date.now();
+      refreshBoothLog();
+    }
+  }
+  function wideFollowLine() {
+    if (wideOn) { paintWideTabs(); paintWideMicLine(); paintWideLine(); }
+  }
+  [['wdTabFeed', 'feed'], ['wdTabNext', 'next'], ['wdTabMic', 'mic'], ['wdTabLyrics', 'lyrics']]
+    .forEach(([id, tab]) => {
+      $(id).onclick = () => { wideTabPick = { tab, forCall: wideBusy() }; paintWideTabs(); };
+    });
+  document.querySelector('.wdtabs').addEventListener('keydown', (e) => {
+    if (e.code !== 'ArrowLeft' && e.code !== 'ArrowRight') return;
+    const tabs = Array.from(document.querySelectorAll('.wdtabs [role="tab"]'))
+      .filter((t) => !t.hidden);
+    const i = tabs.indexOf(document.activeElement);
+    if (i < 0) return;
+    e.preventDefault();
+    const to = tabs[(i + (e.code === 'ArrowRight' ? 1 : -1) + tabs.length) % tabs.length];
+    to.focus(); to.click();
+  });
+  [['wdFltAll', 'all'], ['wdFltDj', 'dj'], ['wdFltTracks', 'tracks']].forEach(([id, f]) => {
+    $(id).onclick = () => { wideFilter = f; paintWideFeed(); };
+  });
+  // The door gate, the post-call strip and the status line change from a
+  // dozen places; watching them is one hook instead of a dozen.
+  if (window.MutationObserver) {
+    const mo = new MutationObserver(() => wideFollowLine());
+    ['guestGate', 'setupNudge', 'endedBar', 'rateBar'].forEach((id) => {
+      if ($(id)) mo.observe($(id), { attributes: true, attributeFilter: ['hidden'] });
+    });
+    if ($('statusText')) mo.observe($('statusText'), { childList: true, characterData: true, subtree: true });
+  }
+
+  // ---- The booth feed. The station keeps no public running order of what
+  // its booth said, so the console keeps one from what each poll already
+  // carries: a record arriving is a PLAY at the moment it started, a new
+  // booth line is the DJ speaking when it was first seen. The station's own
+  // day-log — queues, shoutouts, takeovers — joins it only for a key the
+  // server lets read it, exactly as the sheet's Requests tab does. What was
+  // played before the page opened comes from justPlayed, untimed.
+  function wideClock(t) {
+    return new Date(t).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', second: '2-digit' });
+  }
+  function wideNoteFeed(d) {
+    const np = d.nowPlaying || {};
+    const tkey = np.title ? np.title + '|' + (np.artist || '') : '';
+    if (tkey && tkey !== wideLastTrack) {
+      wideLastTrack = tkey;
+      const t = d.trackStartedAt ? d.trackStartedAt * 1000 : Date.now();
+      wideFeedLog.push({ t, kind: 'play',
+                         text: '\u201c' + np.title + '\u201d' + (np.artist ? ' by ' + np.artist : '') });
+    }
+    const said = d.booth && d.booth.text ? String(d.booth.text) : '';
+    if (said && said !== wideLastBooth) {
+      wideLastBooth = said;
+      wideFeedLog.push({ t: Date.now(), kind: 'dj', text: said, pick: d.booth.kind === 'pick' });
+    }
+    if (wideFeedLog.length > 60) wideFeedLog = wideFeedLog.slice(-60);
+  }
+  function paintWideFeed() {
+    const box = $('wdFeed');
+    if (!box || !wideOn) return;
+    const d = shown || live || {};
+    let rows = wideFeedLog.slice();
+    if (plAbilities && plAbilities.command) {
+      wideBoothLog.forEach((e) => {
+        if (!e || !e.t) return;
+        rows.push({ t: e.t * 1000, kind: 'booth', label: e.tier || 'Booth',
+                    text: [e.label, e.what].filter(Boolean).join(' \u00b7 ') });
+      });
+    }
+    rows.sort((a, b) => b.t - a.t);
+    const seen = new Set(rows.filter((r) => r.kind === 'play').map((r) => r.text));
+    (d.justPlayed || []).forEach((jp) => {
+      const text = '\u201c' + jp.title + '\u201d' + (jp.artist ? ' by ' + jp.artist : '');
+      if (!seen.has(text)) rows.push({ t: 0, kind: 'play', text });
+    });
+    rows = rows.filter((r) => wideFilter === 'all'
+      || (wideFilter === 'dj' && r.kind === 'dj')
+      || (wideFilter === 'tracks' && r.kind === 'play'));
+    [['wdFltAll', 'all'], ['wdFltDj', 'dj'], ['wdFltTracks', 'tracks']].forEach(([id, f]) => {
+      $(id).classList.toggle('on', wideFilter === f);
+      $(id).setAttribute('aria-pressed', wideFilter === f ? 'true' : 'false');
+    });
+    box.textContent = '';
+    rows.slice(0, 40).forEach((r, i) => {
+      const row = document.createElement('div');
+      row.className = 'wdfrow ' + r.kind + (i ? '' : ' first');
+      const when = document.createElement('span');
+      when.className = 'wdftime';
+      when.textContent = r.t ? wideClock(r.t) : 'Earlier';
+      const kind = document.createElement('span');
+      kind.className = 'wdfkind';
+      // A `pick` is the DJ's note on why a record was chosen, written and not spoken. Set as
+      // speech in quotes it told a listener the DJ had said it on air (2026-12-21).
+      kind.textContent = r.kind === 'play' ? 'Play' : r.pick ? 'DJ pick'
+        : r.kind === 'dj' ? 'DJ speak' : r.label;
+      const text = document.createElement('span');
+      text.className = 'wdftext';
+      text.textContent = r.kind === 'dj' && !r.pick ? '\u201c' + r.text + '\u201d' : r.text;
+      row.append(when, kind, text);
+      box.appendChild(row);
+    });
+    if (!rows.length) {
+      const p = document.createElement('p');
+      p.className = 'wdempty';
+      p.textContent = wideFilter === 'all' ? 'Nothing from the booth yet.'
+        : 'Nothing like that yet.';
+      box.appendChild(p);
+    }
+  }
+
+  // The mic between calls: the DJ's last word, large — the line box under it
+  // is empty then, and the stage is the booth's.
+  function paintWideMicLine() {
+    const el = $('wdMicLine');
+    if (!el) return;
+    const d = shown || live || {};
+    const said = d.booth && d.booth.text ? String(d.booth.text) : '';
+    const show = !!said && !wideBusy();
+    el.hidden = !show;
+    if (!show) return;
+    el.textContent = '';
+    const lab = document.createElement('span');
+    lab.className = 'wdlab wdspeak';
+    const last = wideFeedLog.filter((r) => r.kind === 'dj').slice(-1)[0];
+    lab.textContent = (d.booth.kind === 'pick' ? (d.name || 'The DJ') + "'s pick"
+      : d.name || 'The DJ') + (last ? ' \u00b7 ' + new Date(last.t)
+      .toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : '');
+    const p = document.createElement('p');
+    p.className = 'wdsaid';
+    p.textContent = said;
+    el.append(lab, p);
+  }
+
+  // A face for anybody: the guide's own portrait-or-initials, in a frame of
+  // this screen's sizes.
+  function wideFace(el, person, live) {
+    el.textContent = '';
+    el.className = 'wdface' + (live ? ' live' : '');
+    if (person && (person.name || person.avatar)) el.appendChild(guideFace(person));
+    return el;
+  }
+  function wideFaceEl(person, cls, live) {
+    const s = document.createElement('span');
+    wideFace(s, person, live);
+    if (cls) s.classList.add(cls);
+    return s;
+  }
+
+  // ---- Every poll: the top bar, the booth block, the mic, the feed.
+  function paintWide() {
+    if (!wideOn) return;
+    const d = shown || live || {};
+    const onAir = !!(d.reachable && d.onAir);
+    $('wdOnAir').hidden = false;
+    $('wdOnAir').classList.toggle('off', !onAir);
+    $('wdOnAirText').textContent = onAir ? 'On air' : d.reachable === false ? 'Offline' : 'Off air';
+    const line = $('wdShowLine');
+    line.textContent = d.show || '';
+    if (onAir && d.name) {
+      const w = document.createElement('span');
+      w.className = 'wdwith';
+      w.textContent = (d.show ? ' ' : '') + 'with ' + d.name;
+      line.appendChild(w);
+    }
+    const n = d.listeners;
+    $('wdListeners').hidden = n == null || !onAir;
+    $('wdListeners').textContent = n == null ? '' : n + ' listening';
+    $('wdNavGuide').hidden = !guideOffered();
+    $('wdTabLyrics').hidden = d.playerLyrics === false;
+
+    paintWideBooth();
+    wideNoteFeed(d);
+    paintWideFeed();
+    paintWideMicLine();
+    paintWideTabs();
+    paintWideLine();
+    wideRepaintDoors();
+    // A show change throws the week away, as an open guide face does. The change is only
+    // ticked off once the read is on its way: one already in flight was asked before it.
+    const name = d.show || '';
+    if (wideLastShow !== null && name !== wideLastShow && guideOffered()) {
+      if (!wideAsking) {
+        wideAsking = true;
+        wideLastShow = name;
+        loadGuide(true).finally(() => { wideAsking = false; });
+      }
+    } else {
+      wideEnsureGuide();
+      wideLastShow = name;
+    }
+    paintWideGuide();
+  }
+
+  // The booth block: who is on, how long they have left, and the open line. Its own painter
+  // because two reads feed it, /live and the week, and it was painted only on the first: the
+  // open line then promised the segment's own end past the end of its show.
+  function paintWideBooth() {
+    const d = shown || live || {};
+    const onAir = !!(d.reachable && d.onAir);
+    wideFace($('wdFace'), { name: d.name || '', avatar: d.avatar || '' }, onAir);
+    $('wdDj').textContent = onAir ? (d.name || '') : 'Nobody in the booth';
+    $('wdShow').textContent = onAir ? (d.show || '') : '';
+    $('wdTag').textContent = onAir ? (d.tagline || '') : '';
+    $('wdLeft').textContent = onAir ? minsLeft().replace(/^ · /, '') : '';
+    const ol = onAir ? openLine(d) : null;
+    $('wdOpen').hidden = !ol;
+    if (ol) {
+      $('wdOpenSubj').textContent = '\u201c' + ol.subject + '\u201d';
+      $('wdOpenUntil').textContent = ol.until ? 'until ' + ol.until : '';
+    }
+  }
+
+  // ---- The week, read once for all three of the guide's uses.
+  function wideWeek() {
+    const g = guideData || {};
+    const shows = g.shows || [], personas = {}, byId = {};
+    (g.personas || []).forEach((p) => { personas[p.id] = p; });
+    shows.forEach((s) => { byId[s.id] = s; });
+    const now = stationNow(g.timezone);
+    const runs = echoed(weekRuns(weekSlots(g.grid || {}))).filter((r) => byId[r.id]);
+    const clock = onAt(runs, now.abs);
+    const liveId = (g.onAir && g.onAir.id && byId[g.onAir.id]) ? g.onAir.id
+      : (clock ? clock.id : '');
+    const ahead = runs.filter((r) => r.start > now.abs).sort((a, b) => a.start - b.start);
+    return { g, shows, personas, byId, now, runs, clock, liveId, ahead };
+  }
+  function wideHost(w, show) {
+    return show ? w.personas[show.personaId] || null : null;
+  }
+  function wideWhen(w, r) {
+    const day = Math.floor(r.start / 24) - w.now.dayIndex;
+    // short: the weekday for a row's narrow time column, where 'Tomorrow' cut to 'Tom'.
+    const name = GUIDE_DAY_NAMES[((Math.floor(r.start / 24) % 7) + 7) % 7];
+    return { time: fmtHour(r.start), short: name,
+             day: day === 0 ? 'Today' : day === 1 ? 'Tomorrow' : name };
+  }
+  function wideDayLabel(now) {
+    return now.label.replace(/^(\w{3})\w*, /, '$1 \u00b7 ');
+  }
+  function wideEl(tag, cls, text) {
+    const el = document.createElement(tag);
+    if (cls) el.className = cls;
+    if (text != null) el.textContent = text;
+    return el;
+  }
+
+  function paintWideGuide() {
+    if (!wideOn) return;
+    const offered = guideOffered() && guideData && (guideData.shows || []).length;
+    $('wdLineup').hidden = !offered;
+    if (!offered) {
+      if (wideView !== 'player' && guideData && !wideAsking) {
+        $('wdGuideEmpty').hidden = false;
+        $('wdGuideEmpty').textContent = guideFailed
+          ? "Couldn't reach the station's schedule \u2014 trying again."
+          : "The station hasn't published its week yet.";
+      }
+      return;
+    }
+    $('wdGuideEmpty').hidden = true;
+    const w = wideWeek();
+    paintWideLineup(w);
+    if (wideView === 'guide') paintWideGuidePage(w);
+    if (wideView === 'dj') paintWideDjPage(w);
+  }
+
+  // The console's short lineup: the next three blocks, each a way into its
+  // DJ's page.
+  function paintWideLineup(w) {
+    const box = $('wdLineupRows');
+    box.textContent = '';
+    $('wdLineupDay').textContent = wideDayLabel(w.now);
+    const nextRun = w.ahead.find((r) => r.id !== w.liveId);
+    w.ahead.slice(0, 3).forEach((r) => {
+      const show = w.byId[r.id], host = wideHost(w, show), when = wideWhen(w, r);
+      const b = wideEl('button', 'wdlrow' + (r === nextRun ? ' next' : ''));
+      b.type = 'button';
+      b.setAttribute('aria-label', (show.title || show.name) + ', ' + when.day + ' ' + when.time
+        + (host ? ', with ' + host.name : ''));
+      const t = wideEl('span', 'wdltime', when.day === 'Today' ? when.time : when.short + ' ' + when.time);
+      const meta = wideEl('span', 'wdlmeta');
+      meta.append(wideEl('span', 'wdltitle', show.title || show.name),
+                  wideEl('span', 'wdlwho', host ? host.name : ''));
+      b.append(t, wideFaceEl(host, 'sm'), meta);
+      b.onclick = () => wideOpenDj(host ? host.id : '');
+      box.appendChild(b);
+    });
+    if (!w.ahead.length) box.appendChild(wideEl('p', 'wdempty', 'Nothing else on the schedule.'));
+  }
+
+  // A show's week as seven cells, today lit: the canvas's ON THE AIR THIS WEEK.
+  function wideWeekCells(w, id) {
+    const row = wideEl('div', 'wdweek');
+    GUIDE_DAY_NAMES.forEach((name, day) => {
+      const hours = w.runs.filter((r) => r.id === id && r.start >= day * 24
+                                   && r.start < day * 24 + 24 && r.start >= 0 && r.start < WEEK_H)
+        .sort((a, b) => a.start - b.start)
+        .map((r) => fmtRange(r.start, r.end)).join(', ');
+      const c = wideEl('div', 'wdday' + (day === w.now.dayIndex ? ' today' : '') + (hours ? '' : ' none'));
+      c.append(wideEl('span', 'wdlab', name), wideEl('span', 'wdhours', hours || '\u2014'));
+      row.appendChild(c);
+    });
+    return row;
+  }
+  function wideSection(label, text, cls) {
+    const s = wideEl('div', 'wdsect' + (cls ? ' ' + cls : ''));
+    s.append(wideEl('span', 'wdlab', label), wideEl('p', 'wdprose', text));
+    return s;
+  }
+  // The Call button on the guide is the console's own, pressed for the
+  // reader — its label, its state and whether it exists at all are that
+  // button's, never a guess here.
+  function wideCallMirror() {
+    const real = $('callBtn');
+    if (!real || real.hidden || cardMode() !== 'idle') return null;
+    // The route's colour comes with it: the caller's teal on a private line, coral on air.
+    const own = document.querySelector('.card.routed:not(.cta-live)') ? ' cool' : '';
+    const b = wideEl('button', 'wdprimary wdcallmirror' + own, real.textContent);
+    b.type = 'button';
+    b.disabled = real.disabled;
+    b.onclick = () => { wideShow('player'); if (!real.disabled) real.click(); };
+    return b;
+  }
+
+  // The show pinned over the schedule, or null. `showId` is '' for the station's own mix.
+  function widePin(w) {
+    const o = w.g.override;
+    return o && typeof o.showId === 'string' ? o : null;
+  }
+  // The way back out of a takeover, wherever the pin is named: the card had it and the wide
+  // screen did not, so a show put on air here could not be taken off here.
+  function wideHandBack(w) {
+    const pin = widePin(w);
+    return pin && takeoverOffered() ? takeoverBtn(pin.showId, true) : null;
+  }
+
+  function paintWideGuidePage(w) {
+    $('wdGuideDay').textContent = wideDayLabel(w.now);
+    $('wdRangeDay').classList.toggle('on', wideRange === 'day');
+    $('wdRangeDay').setAttribute('aria-checked', wideRange === 'day' ? 'true' : 'false');
+    $('wdRangeWeek').classList.toggle('on', wideRange === 'week');
+    $('wdRangeWeek').setAttribute('aria-checked', wideRange === 'week' ? 'true' : 'false');
+
+    // The show on air: most of the room goes to its words (operator's ask).
+    const air = $('wdGuideAir');
+    air.textContent = '';
+    const show = w.byId[w.liveId], host = wideHost(w, show);
+    const d = shown || live || {};
+    const top = wideEl('div', 'wdgtop');
+    top.appendChild(wideFaceEl(host || { name: d.name || '', avatar: d.avatar || '' }, 'lg', true));
+    const names = wideEl('div', 'wdgnames');
+    const cap = wideEl('div', 'wdcap');
+    cap.append(wideEl('span', 'wdcapon wdpip', 'On air now'),
+               wideEl('span', '', minsLeft().replace(/^ · /, '')));
+    names.append(cap, wideEl('div', 'wdgtitle', show ? (show.title || show.name) : (d.show || 'On air')));
+    const sub = [show ? (showGenre(show) || show.tagline) : '',
+                 (host || d.name) ? 'with ' + (host ? host.name : d.name) : '',
+                 host ? host.tagline : d.tagline].filter(Boolean).join(' \u00b7 ');
+    if (sub) names.appendChild(wideEl('div', 'wdgsub', sub));
+    top.appendChild(names);
+    const call = wideCallMirror();
+    if (call) top.appendChild(call);
+    air.appendChild(top);
+    const pin = widePin(w);
+    if (pin) {
+      const ps = w.byId[pin.showId], bar = wideEl('div', 'wdpin');
+      const nm = ps ? ps.title || ps.name : "The station's own mix";
+      bar.appendChild(wideEl('span', '', pin.showId === w.liveId
+        ? nm + ' was put on air ahead of the schedule.'
+        : nm + ' goes on air at the next break.'));
+      const back = wideHandBack(w);
+      if (back) bar.appendChild(back);
+      air.appendChild(bar);
+    }
+    const angle = guideData && guideData.onAir && guideData.onAir.id === w.liveId
+      ? guideData.onAir.angle : '';
+    if (show && show.description) air.appendChild(wideSection('About the show', show.description));
+    if (angle) air.appendChild(wideSection("Tonight's angle", angle));
+    if (host && host.soul) air.appendChild(wideSection('About ' + host.name, host.soul, 'soul'));
+    if (show) {
+      const wk = wideEl('div', 'wdsect');
+      wk.append(wideEl('span', 'wdlab', 'On the air this week'), wideWeekCells(w, show.id));
+      air.appendChild(wk);
+    }
+
+    // Next up fills what is left, so a short write-up above leaves no hole.
+    const nextBox = $('wdGuideNext');
+    nextBox.textContent = '';
+    const nr = w.ahead.find((r) => r.id !== w.liveId);
+    nextBox.hidden = !nr;
+    if (nr) {
+      const ns = w.byId[nr.id], nh = wideHost(w, ns), when = wideWhen(w, nr);
+      const head = wideEl('div', 'wdgntop');
+      head.appendChild(wideFaceEl(nh, 'md'));
+      const nm = wideEl('div', 'wdgnames');
+      nm.append(wideEl('span', 'wdlab wdcaptime', 'Next up \u00b7 ' + (when.day === 'Today' ? '' : when.day + ' ') + when.time),
+                wideEl('span', 'wdgntitle', ns.title || ns.name));
+      const nsub = [nh ? 'with ' + nh.name : '', nh ? nh.tagline : ns.tagline].filter(Boolean).join(' \u00b7 ');
+      if (nsub) nm.appendChild(wideEl('span', 'wdgsub', nsub));
+      head.appendChild(nm);
+      if (takeoverOffered() && !(pin && pin.showId === ns.id)) head.appendChild(takeoverBtn(ns.id, false));
+      if (nh) head.querySelector('.wdface').onclick = () => wideOpenDj(nh.id);
+      nextBox.appendChild(head);
+      // The same sections the show on air gets, so the room below is filled with what the
+      // listener would read next rather than left empty. The fade is drawn only when the
+      // words really are cut: drawn always, it greyed out a one-line write-up.
+      const words = wideEl('div', 'wdgnwords');
+      if (ns.description) words.appendChild(wideSection('About the show', ns.description));
+      if (nh && nh.soul) words.appendChild(wideSection('About ' + nh.name, nh.soul, 'soul'));
+      const nwk = wideEl('div', 'wdsect');
+      nwk.append(wideEl('span', 'wdlab', 'On the air this week'), wideWeekCells(w, ns.id));
+      words.appendChild(nwk);
+      nextBox.appendChild(words);
+      // Only what can be read is shown: a section that does not fit whole goes, last first,
+      // and the write-up that is left ends on a whole line. It used to fade out through the
+      // middle of one, which on a laptop was a single grey line nobody could read.
+      requestAnimationFrame(() => {
+        const over = () => words.scrollHeight > words.clientHeight;
+        while (words.children.length > 1 && over()) words.lastChild.remove();
+        const p = words.querySelector('.wdprose');
+        if (!p || !over()) return;
+        const line = parseFloat(getComputedStyle(p).lineHeight) || 21;
+        const lines = Math.floor((p.offsetHeight - (words.scrollHeight - words.clientHeight)) / line);
+        if (lines < 1) { words.remove(); return; }
+        p.classList.add('cut');
+        p.style.webkitLineClamp = String(lines);
+      });
+    }
+
+    // The lineup: what is ahead, today's or the week's, each row a way into its DJ. Put on air
+    // is not on the rows: eleven of them outshouted the listing they stood in, and the DJ's
+    // page each row opens has it (design review, 2026-12-21).
+    const rows = $('wdGuideRows');
+    rows.textContent = '';
+    const until = w.now.abs + (wideRange === 'day' ? 24 : WEEK_H);
+    const list = w.ahead.filter((r) => r.start < until);
+    // The flag and the Next up card name the same run. Flagging the first row
+    // instead named the show already on air, after a Put on air took it off
+    // its slot, while the card beside it named the one after.
+    const nextRun = w.ahead.find((r) => r.id !== w.liveId);
+    let lastDay = '';
+    list.forEach((r, i) => {
+      const s = w.byId[r.id], h = wideHost(w, s), when = wideWhen(w, r);
+      if (wideRange === 'week' && when.day !== lastDay) {
+        rows.appendChild(wideEl('div', 'wdgday', when.day));
+      }
+      lastDay = when.day;
+      const row = wideEl('div', 'wdgline' + (r === nextRun ? ' next' : ''));
+      row.setAttribute('role', 'button');
+      row.tabIndex = 0;
+      row.setAttribute('aria-label', (s.title || s.name) + ', ' + when.day + ' ' + when.time
+        + (h ? ' \u2014 open ' + h.name + "'s page" : ''));
+      const t = wideRange === 'day' && when.day !== 'Today' ? when.short + ' ' + when.time : when.time;
+      row.append(wideEl('span', 'wdgtime', t), wideFaceEl(h, 'sm'));
+      const meta = wideEl('div', 'wdgrmeta');
+      const tl = wideEl('div', 'wdgrtitle');
+      tl.appendChild(wideEl('span', 'wdgrname', s.title || s.name));
+      // No On air flag: every row here is still ahead, and the live show's next airings wore it.
+      if (r === nextRun) tl.appendChild(wideEl('span', 'wdflag', 'Next'));
+      meta.appendChild(tl);
+      const who = wideEl('div', 'wdgrwho');
+      if (h) who.appendChild(wideEl('b', '', h.name));
+      const genre = showGenre(s) || s.tagline;
+      if (genre) who.append((h ? ' \u00b7 ' : '') + genre);
+      meta.appendChild(who);
+      row.appendChild(meta);
+      row.appendChild(wideEl('span', 'wdchev', '\u203a'));
+      const go = () => wideOpenDj(h ? h.id : '');
+      row.onclick = go;
+      row.onkeydown = (e) => { if (e.code === 'Enter' || e.code === 'Space') { e.preventDefault(); go(); } };
+      rows.appendChild(row);
+    });
+    if (!list.length) rows.appendChild(wideEl('p', 'wdempty', 'Nothing else on the schedule.'));
+  }
+
+  // ---- A DJ's page: who they are, their week by the hour, the show they
+  // have on the schedule, and the shows they host that are not on it.
+  function paintWideDjPage(w) {
+    const p = w.personas[wideDjId];
+    const card = $('wdDjCard'), main = $('wdDjMain');
+    card.textContent = ''; main.textContent = '';
+    if (!p) { wideShow('guide', true); return; }
+    const hosted = w.shows.filter((s) => s.personaId === p.id);
+    const guesting = w.shows.filter((s) => (s.guestPersonaIds || []).includes(p.id));
+    const airs = new Set(w.runs.map((r) => r.id));
+    const scheduled = hosted.filter((s) => airs.has(s.id));
+    const shelved = hosted.filter((s) => !airs.has(s.id));
+
+    card.appendChild(wideFaceEl(p, 'xl', hosted.some((s) => s.id === w.liveId)));
+    const id = wideEl('div', 'wddjid');
+    id.append(wideEl('span', 'wdlab', 'DJ \u00b7 ' + hosted.length + (hosted.length === 1 ? ' show' : ' shows')),
+              wideEl('h2', 'wddjname', p.name));
+    if (p.tagline) id.appendChild(wideEl('span', 'wdgsub', p.tagline));
+    card.appendChild(id);
+    if (p.soul) card.appendChild(wideEl('p', 'wdprose', p.soul));
+    // Who shares the booth: the guests on their shows, and the hosts of the
+    // shows they guest on.
+    const mates = [];
+    hosted.forEach((s) => (s.guestPersonaIds || []).forEach((g) => {
+      const m = w.personas[g];
+      if (m && !mates.some((x) => x.id === m.id)) mates.push({ id: m.id, name: m.name, role: 'co-host' });
+    }));
+    guesting.forEach((s) => {
+      const m = w.personas[s.personaId];
+      if (m && !mates.some((x) => x.id === m.id)) mates.push({ id: m.id, name: m.name, role: 'host' });
+    });
+    if (mates.length) {
+      const sec = wideEl('div', 'wdsect');
+      sec.appendChild(wideEl('span', 'wdlab', 'In the booth with ' + p.name));
+      const chips = wideEl('div', 'wdmates');
+      mates.forEach((m) => {
+        const b = wideEl('button', 'wdmate', m.name + ' \u00b7 ' + m.role);
+        b.type = 'button';
+        b.onclick = () => wideOpenDj(m.id);
+        chips.appendChild(b);
+      });
+      sec.appendChild(chips);
+      card.appendChild(sec);
+    }
+    card.appendChild(wideEl('span', 'wdgrow'));
+    const mine = new Set(hosted.map((s) => s.id));
+    const onNow = mine.has(w.liveId);
+    const nextRun = w.ahead.find((r) => mine.has(r.id));
+    const foot = wideEl('div', 'wddjnext');
+    foot.appendChild(wideEl('span', 'wdlab wdcaptime', onNow ? 'On air' : 'Next on air'));
+    if (onNow) foot.appendChild(wideEl('span', '', 'Now \u00b7 ' + (w.byId[w.liveId].title || w.byId[w.liveId].name)));
+    else if (nextRun) {
+      const when = wideWhen(w, nextRun), s = w.byId[nextRun.id];
+      foot.appendChild(wideEl('span', '', when.day + ' \u00b7 ' + when.time + ' \u00b7 ' + (s.title || s.name)));
+    } else foot.appendChild(wideEl('span', '', 'Not on the schedule this week'));
+    card.appendChild(foot);
+    const pin = widePin(w);
+    const back = pin && mine.has(pin.showId) ? wideHandBack(w) : null;
+    if (back) { back.classList.add('wdprimary'); card.appendChild(back); }
+    const putShow = !onNow && !back && (nextRun ? w.byId[nextRun.id] : scheduled[0] || shelved[0]);
+    if (putShow && takeoverOffered()) {
+      const b = takeoverBtn(putShow.id, false);
+      b.classList.add('wdprimary');
+      b.textContent = 'Put ' + (putShow.title || putShow.name) + ' on air';
+      card.appendChild(b);
+    }
+
+    // The week by the hour.
+    const slots = weekSlots(w.g.grid || {});
+    let hours = 0;
+    slots.forEach((sid) => { if (sid && mine.has(sid)) hours++; });
+    const zone = String(w.g.timezone || '').split('/').pop().replace(/_/g, ' ');
+    const head = wideEl('div', 'wdghead');
+    head.append(wideEl('h2', 'wdh', p.name + "'s lineup"),
+                wideEl('span', 'wdlab', hours + (hours === 1 ? ' hour' : ' hours') + ' a week'
+                  + (zone ? ' \u00b7 times in ' + zone + ' time' : '')));
+    main.appendChild(head);
+    const gridBox = wideEl('div', 'wdbox wdhourbox');
+    const grid = wideEl('div', 'wdhgrid');
+    grid.appendChild(wideEl('span'));
+    for (let h = 0; h < 24; h++) {
+      grid.appendChild(wideEl('span', 'wdhh', h % 3 ? '' : (h % 12 || 12) + (h < 12 ? 'a' : 'p')));
+    }
+    const nextAbs = nextRun ? ((nextRun.start % WEEK_H) + WEEK_H) % WEEK_H : -1;
+    GUIDE_DAY_NAMES.forEach((name, day) => {
+      grid.appendChild(wideEl('span', 'wdlab' + (day === w.now.dayIndex ? ' today' : ''), name));
+      for (let h = 0; h < 24; h++) {
+        const abs = day * 24 + h, sid = slots[abs];
+        const cell = wideEl('span', 'wdcell');
+        if (sid && mine.has(sid)) {
+          cell.classList.add('on');
+          cell.title = GUIDE_DAY_NAMES[day] + ' ' + fmtHour(h) + ' \u00b7 ' + (w.byId[sid].title || w.byId[sid].name);
+          if (abs === nextAbs) cell.classList.add('next');
+        }
+        if (abs === w.now.abs % WEEK_H) cell.classList.add('now');
+        grid.appendChild(cell);
+      }
+    });
+    gridBox.appendChild(grid);
+    main.appendChild(gridBox);
+
+    // The shows on the schedule, in full.
+    scheduled.forEach((s) => {
+      const box = wideEl('div', 'wdbox wdshowcard');
+      const words = wideEl('div', 'wdshowwords');
+      const tl = wideEl('div', 'wdshowtitle');
+      tl.appendChild(wideEl('span', 'wdgntitle', s.title || s.name));
+      (s.moods || []).slice(0, 3).forEach((m) => tl.appendChild(wideEl('span', 'wdtagchip', m)));
+      words.appendChild(tl);
+      if (s.description) words.appendChild(wideEl('p', 'wdprose', s.description));
+      const when = wideEl('div', 'wdshowwhen');
+      when.appendChild(wideEl('span', 'wdlab', 'On the schedule'));
+      scheduleGroups(w.runs, s.id).forEach((g) => when.appendChild(wideEl('span', 'wdwhenrow', g.label + ' \u00b7 ' + g.times)));
+      // Every show can be put on from here except the one on air, the one already pinned and
+      // the one the big button beside the bio names.
+      if (takeoverOffered() && s.id !== w.liveId && s !== putShow && !(pin && pin.showId === s.id)) {
+        when.appendChild(takeoverBtn(s.id, false));
+      }
+      box.append(words, when);
+      main.appendChild(box);
+    });
+
+    // And the rest of what they host, for when somebody puts one on air.
+    if (shelved.length) {
+      const sh = wideEl('div', 'wdshelfhead');
+      sh.append(wideEl('span', 'wdlab', 'Not on the schedule right now'),
+                wideEl('span', 'wdshelfnote', 'Shows ' + p.name + " hosts when they're put on air"));
+      main.appendChild(sh);
+      const shelf = wideEl('div', 'wdshelf');
+      shelved.forEach((s) => {
+        const c = wideEl('div', 'wdshelfcard');
+        c.appendChild(wideEl('span', 'wdshelftitle', s.title || s.name));
+        if ((s.moods || []).length) {
+          const tags = wideEl('div', 'wdtags');
+          s.moods.slice(0, 3).forEach((m) => tags.appendChild(wideEl('span', 'wdtagchip dim', m)));
+          c.appendChild(tags);
+        }
+        if (s.description) c.appendChild(wideEl('p', 'wdprose small', s.description));
+        if (takeoverOffered() && s.id !== w.liveId && !(pin && pin.showId === s.id)) {
+          c.appendChild(takeoverBtn(s.id, false));
+        }
+        shelf.appendChild(c);
+      });
+      main.appendChild(shelf);
+    }
+  }
 
   // Before /live, not after it: the glyph (and the window's colour) are
   // painted from what this browser already knows — the stored theme, the

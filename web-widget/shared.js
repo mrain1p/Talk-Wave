@@ -572,6 +572,8 @@ window.Callin = (function () {
       why: 'The DJ picks a handful from the real shelves and lines them all up at once.' },
     { group: 'request', need: 'allow_cancel_queue', say: '“Actually, scrap that last one.”',
       why: 'Pulls it back out — if it hasn’t reached the air yet.' },
+    { group: 'request', need: 'allow_cancel_queue', say: '“Can mine go on next?”',
+      why: 'Moves their waiting track to the front of the queue, behind only what’s already cued.' },
     { group: 'request', need: 'allow_favorite', say: '“I love this one — give it a like.”',
       why: 'Adds your like to the track on air, the same heart a listener taps.' },
     { group: 'request', need: 'allow_unfavorite', say: '“Actually, take the like off this.”',

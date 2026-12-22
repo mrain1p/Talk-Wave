@@ -201,6 +201,10 @@ FACES = (
     ("guide", "faceGuide", "guideView",
      ("#guideScroll", "#guideScroll > .gdlist", "#guideScroll > .gdgrid")),
 )
+# A desktop window (>=1000x600) gets the full-screen player, not the card. The
+# checks below that are about the card at that size ask for it by name.
+_CARD = "?layout=card"
+
 SURFACES = (
     # (surface, viewport, the promise particular to it)
     ("phone", (390, 844), "bleed"),          # ≤500px wide: the card is the screen
@@ -263,7 +267,7 @@ def check_faces(browser, rep: Report, base: str) -> None:
         page = ctx.new_page()
         errors: list[str] = []
         page.on("pageerror", lambda e: errors.append(str(e)))
-        page.goto(f"{base}/", wait_until="networkidle")
+        page.goto(f"{base}/{_CARD if vw >= 1000 else ''}", wait_until="networkidle")
         page.wait_for_timeout(400)
         name = f"faces@{surface} {vw}x{vh}"
 
@@ -480,6 +484,11 @@ def check_controls(browser, rep: Report, base: str) -> None:
         portrait.get("big") and portrait.get("under") and not portrait.get("clipped") and shut,
         f"{portrait} shut={shut}")
     page.click(".gdtake:not(.back)")
+    page.wait_for_timeout(200)
+    asked = page.evaluate("() => !document.getElementById('confirmPop').hidden") \
+        and "POST /station/override" not in posted
+    row("put on air asks before it takes the station", asked)
+    page.click("#confirmYes")
     page.wait_for_timeout(700)
     took = "POST /station/override" in posted and page.evaluate(
         "() => !!document.querySelector('.gdtake.back')")
@@ -758,7 +767,7 @@ def _card_down(ctx, rep: Report, base: str) -> None:
     # Loaded WHILE /live is failing: call.js holds one failed poll for 90
     # seconds against a card that answered recently, so an outage the caller
     # arrives into is the only shape that paints immediately.
-    page.goto(f"{base}/", wait_until="load")
+    page.goto(f"{base}/{_CARD}", wait_until="load")
     page.wait_for_timeout(1500)
     got = page.evaluate(
         "() => ({ status: (document.getElementById('statusText')||{}).textContent,"
@@ -1269,7 +1278,7 @@ def check_hidden_controls(browser, rep: Report, base: str) -> None:
     ctx = browser.new_context(viewport={"width": 1100, "height": 800},
                               reduced_motion="reduce")
     page = ctx.new_page()
-    page.goto(f"{base}/", wait_until="networkidle")
+    page.goto(f"{base}/{_CARD}", wait_until="networkidle")
     page.wait_for_timeout(400)
     # The station row's heart is on the phone, which is the opening face.
     probe(page, "npHeart")
@@ -1320,7 +1329,7 @@ def check_refused_controls(browser, rep: Report, base: str) -> None:
             status=200, content_type="application/json", body=_json.dumps(like))
             if r.request.method == "GET" else r.continue_())
         try:
-            page.goto(f"{base}/", wait_until="networkidle")
+            page.goto(f"{base}/{_CARD}", wait_until="networkidle")
             page.wait_for_timeout(400)
             page.click("#facePlayer")
             page.wait_for_timeout(600)
@@ -1545,7 +1554,7 @@ def check_idle_line(browser, rep: Report, base: str) -> None:
     ctx = browser.new_context(viewport={"width": 1100, "height": 800},
                               reduced_motion="reduce")
     page = ctx.new_page()
-    page.goto(f"{base}/", wait_until="networkidle")
+    page.goto(f"{base}/{_CARD}", wait_until="networkidle")
     # The stub's own store answers /live, which is how its closed-line states
     # are driven in a browser at all. Ask for the machine-only line, put the
     # operator's setting back afterwards.
@@ -1576,6 +1585,124 @@ def check_idle_line(browser, rep: Report, base: str) -> None:
         "async (v) => { await fetch('/settings', { method: 'POST',"
         " headers: { 'Content-Type': 'application/json' },"
         " body: JSON.stringify({ voicemail_when: v }) }); }", was)
+    ctx.close()
+
+
+def check_wide(browser, rep: Report, base: str) -> None:
+    """A desktop window gets the full-screen player, and gives the card back.
+
+    The wide screen builds nothing of its own for the call: it MOVES the card's
+    live nodes (the rig, the line, the dock, the art) into its slots and puts
+    them back when the window narrows, so every painter and permission gate the
+    card has keeps working. The two ways that goes wrong are both silent: a
+    node left behind in the wrong parent after a resize, and a view that never
+    opens. Both are driven here, along with the guide and a DJ's page.
+    """
+    ctx = browser.new_context(viewport={"width": 1440, "height": 900},
+                              reduced_motion="reduce")
+    page = ctx.new_page()
+    errors: list[str] = []
+    page.on("pageerror", lambda e: errors.append(str(e)))
+    page.goto(f"{base}/", wait_until="networkidle")
+    page.wait_for_timeout(600)
+    where = ("() => { const w = document.getElementById('wideView'),"
+             " p = id => { const e = document.getElementById(id);"
+             " return e && e.parentElement ? e.parentElement.id"
+             " || e.parentElement.className : null; };"
+             " return { on: !!(w && !w.hidden), rig: p('rig'),"
+             " line: p('lineBox'), scroll: document.documentElement.scrollHeight"
+             " - document.documentElement.clientHeight,"
+             " guide: !document.getElementById('wdGuide').hidden,"
+             " dj: !document.getElementById('wdDjPage').hidden,"
+             " djName: (document.querySelector('#wdDjCard h1, #wdDjCard .wdname')"
+             " || {}).textContent || '' }; }")
+    got = page.evaluate(where)
+    if got["on"] and got["rig"] == "wdCall" and got["line"] == "wdMic" \
+            and got["scroll"] <= 0:
+        rep.add("ok", "wide: a 1440x900 window is the full-screen player, "
+                      "with the call controls in its right column")
+    else:
+        rep.add("FAIL", "wide: a desktop window opens the full-screen player",
+                f"{got} — expected #wideView shown, #rig in #wdCall, #lineBox "
+                "in #wdMic and a page that does not scroll")
+    # The three the first build shipped wrong: the clock ran over an empty bar
+    # (its width hung on a node left behind in the card), the idle stage was
+    # drawn under the DJ's words, and what is up next was nowhere.
+    seen = page.evaluate(
+        "() => { const f = document.querySelector('#plProg .plfill'),"
+        " s = document.getElementById('plProg');"
+        " s.style.setProperty('--pl-progress', '50%');"
+        " document.getElementById('wdTabMic').click();"
+        " const idle = document.getElementById('idleBoard').offsetHeight;"
+        " document.getElementById('wdTabNext').click();"
+        " const next = document.querySelectorAll('#wdNext .plrow').length;"
+        " document.getElementById('wdTabFeed').click();"
+        " return { fill: f.getBoundingClientRect().width, idle, next }; }")
+    if seen["fill"] <= 0:
+        rep.add("FAIL", "wide: the progress bar fills",
+                f"{seen['fill']}px wide with --pl-progress at 50%")
+    if seen["next"] and not seen["idle"]:
+        rep.add("ok", f"wide: Up next lists {seen['next']}, and the mic tab "
+                      "shows no idle stage")
+    else:
+        rep.add("FAIL", "wide: Up next is listed and the mic tab is the mic's",
+                f"{seen} - expected rows in #wdNext and #idleBoard hidden")
+    page.click("#wdNavGuide")
+    page.wait_for_timeout(400)
+    got = page.evaluate(where)
+    rows = page.locator("#wdGuideRows .wdgline").count()
+    if got["guide"] and rows:
+        rep.add("ok", f"wide: the guide opens from the nav, {rows} lineup rows")
+    else:
+        rep.add("FAIL", "wide: the guide opens from the nav",
+                f"guide shown {got['guide']}, {rows} lineup rows")
+    if rows:
+        page.locator("#wdGuideRows .wdgline").first.click()
+        page.wait_for_timeout(400)
+        got = page.evaluate(where)
+        if got["dj"]:
+            rep.add("ok", "wide: a lineup row opens its DJ's page")
+        else:
+            rep.add("FAIL", "wide: a lineup row opens its DJ's page",
+                    "#wdDjPage stayed hidden after a row was clicked")
+        # Back is how anybody leaves a page. It used to leave the site.
+        page.go_back()
+        page.wait_for_timeout(300)
+        one = page.evaluate(where)
+        page.go_back()
+        page.wait_for_timeout(300)
+        two = page.evaluate(where)
+        if one["guide"] and not one["dj"] and two["on"] and not two["guide"]:
+            rep.add("ok", "wide: Back goes DJ page, guide, player")
+        else:
+            rep.add("FAIL", "wide: Back goes DJ page, guide, player",
+                    f"after one Back {one}, after two {two}")
+        taking = page.locator("#wdGuideRows .gdtake").count()
+        if taking:
+            rep.add("FAIL", "wide: no takeover button on a lineup row",
+                    f"{taking} rows carry one")
+    page.set_viewport_size({"width": 1920, "height": 1080})
+    page.wait_for_timeout(300)
+    big = page.evaluate(
+        "() => ({ z: +getComputedStyle(document.getElementById('wideView')).zoom,"
+        " over: [document.documentElement.scrollWidth - innerWidth,"
+        " document.documentElement.scrollHeight - innerHeight] })")
+    if big["z"] > 1 and max(big["over"]) <= 0:
+        rep.add("ok", f"wide: a 1920x1080 screen is drawn {big['z']}x, no scroll")
+    else:
+        rep.add("FAIL", "wide: a big screen scales the console up", f"{big}")
+    page.set_viewport_size({"width": 800, "height": 900})
+    page.wait_for_timeout(400)
+    got = page.evaluate(where)
+    if not got["on"] and got["rig"] != "wdCall" and got["line"] == "rig":
+        rep.add("ok", "wide: narrowing the window gives the card its nodes back")
+    else:
+        rep.add("FAIL", "wide: narrowing the window gives the card its nodes back",
+                f"{got} — #rig and #lineBox should be back in the card")
+    if errors:
+        rep.add("FAIL", "wide: no JS exception", errors[0][:160])
+    else:
+        rep.add("ok", "wide: no JS exception")
     ctx.close()
 
 
@@ -1623,7 +1750,7 @@ def main() -> None:
                 # The caller's page, full mode.
                 page = browser.new_page()
                 check_page(
-                    page, rep, "call", f"{base}/index.html",
+                    page, rep, "call", f"{base}/index.html{_CARD}",
                     sheets={"style.css", "skins.css"},
                     scripts={"shared.js", "call.js"},
                     styles=[
@@ -1675,6 +1802,7 @@ def main() -> None:
                 check_backfill(browser, rep, base)
                 check_guide_gestures(browser, rep, base)
                 check_idle_line(browser, rep, base)
+                check_wide(browser, rep, base)
                 check_panel(browser, rep, base)
                 check_panel_controls(browser, rep, base)
                 check_update_flag(browser, rep, base)

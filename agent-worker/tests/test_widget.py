@@ -4518,8 +4518,13 @@ class TestThePanelKeepsItsOwnRules(unittest.TestCase):
         # to notice (spec review). The ladder there is now 25/22/19/17/15,
         # every rung a step on this scale, and the surface's own
         # --hero-title says which rung it starts on: 19 on this card.
+        # 40 is the WIDE SCREEN's headline step (2026-12-21): the record's
+        # title and a DJ's name on the desktop/tablet console, the canvas's
+        # board A — a 1440px frame, where 25 read as a caption. It reaches
+        # only rules under `.card.wide`, and fitTitle's ladder starts there
+        # only where --hero-title says 40.
         scale = {"9.5px", "10px", "11px", "12px", "13px", "14px", "15px",
-                 "17px", "19px", "22px", "25px", "44px", "46px"}
+                 "17px", "19px", "22px", "25px", "40px", "44px", "46px"}
         css = (REPO / "web-widget" / "style.css").read_text(encoding="utf-8")
         used = {m.group(1) for m in re.finditer(r"font-size:\s*([0-9.]+px)", css)}
         for m in re.finditer(r"font:\s*[^;]*?([0-9.]+px)", css):
@@ -4749,6 +4754,27 @@ class TestTheGuideCardRidesItsOwnSwitch(_TempStores):
         self.assertIsNone(guide._guide_cache["data"])
         self.assertIn("if (!r.ok) throw new Error('guide ' + r.status);",
                       self.js.split("async function loadGuide")[1][:900])
+
+    def test_a_new_show_on_air_drops_the_cached_week(self):
+        # The week is cached five minutes with `onAir` inside it, so for up to
+        # that long after a handover the guide named the show that had just
+        # finished, beside a header naming the new one (2026-12-21).
+        from api import guide
+
+        def air(sid):
+            return {"context": {"activeShow": {"id": sid, "name": sid}}}
+
+        was = dict(guide._guide_cache)
+        self.addCleanup(guide._guide_cache.update, was)
+        week = guide.shape({}, air("late"))
+        self.assertEqual(week["onAir"]["id"], "late")
+        guide._guide_cache.update(data=week, at=1.0)
+        guide.follow_the_air(air("late"))
+        self.assertIs(guide._guide_cache["data"], week)
+        guide.follow_the_air(None)   # a read that failed is not a handover
+        self.assertIs(guide._guide_cache["data"], week)
+        guide.follow_the_air(air("early"))
+        self.assertIsNone(guide._guide_cache["data"])
 
     def test_the_card_has_its_frames_and_its_tab(self):
         for el in ('id="guideView"', 'id="guideToday"', 'id="guideList"',
@@ -5984,8 +6010,9 @@ class TestAShowHasALinkOfItsOwn(unittest.TestCase):
         # On the first good /live, after the operator's starting face — the
         # link outranks it — and never over a call in progress.
         first = self.js.split("if (first) {")[1].split("} else {")[0]
-        self.assertIn("if (guideWanted && guideOffered() && !inConversation()) "
-                      "showFace('guide');", first)
+        # Nor on the full-screen player, which reads the address itself.
+        self.assertIn("if (guideWanted && guideOffered() && !inConversation() "
+                      "&& !wideWanted()) showFace('guide');", first)
         self.assertLess(first.index("playerStartApplied = true"),
                         first.index("guideWanted && guideOffered()"))
         # The row opens once the week is painted, and only once: a poll must
@@ -6770,7 +6797,11 @@ class TestBackPeelsALayerInsteadOfClosingTheApp(unittest.TestCase):
     def test_only_the_installed_app_spends_history(self):
         # In a tab Back is the browser's; an embed has no history to spend.
         self.assertIn("if (framed || !history.pushState) return;", self.block)
-        self.assertIn("if (!installed) return;", self.block)
+        self.assertIn("if (!installedApp()) return;", self.block)
+        # The full-screen player's addresses are the other way round: a tab
+        # only, so the two never spend the same history.
+        wide = widget_js()["call.js"].split("function wideAddress()")[1][:200]
+        self.assertIn("if (installedApp() || !history.pushState) return;", wide)
 
     def test_the_layers_come_off_in_order(self):
         order = [self.block.index(s) for s in (

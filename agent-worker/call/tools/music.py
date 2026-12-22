@@ -27,6 +27,7 @@ from .late_match import _surface_late_match
 from .next_move import a_lookup_is_not_a_request
 from .registry import library_search_needs_mcp
 from .removal import build_removal_tools
+from .reorder import build_reorder_tools
 # Re-exported, not merely used: `music._fmt_track` is a name several tests and
 # call sites already reach for, and moving the helpers to their own module is
 # not a reason to make every one of them move too.
@@ -730,9 +731,11 @@ def build_library_tools(cfg: dict, station: StationClient, actions: CallActions,
     # Deliberately NOT tied to exact_queue: a caller who can only request can
     # still change their mind, and the thing they want undone is usually the
     # request, not a pick from a search page. Both un-queue tools — the
-    # single cancel and its batch — live in removal.py.
+    # single cancel and its batch — live in removal.py; the move (SUB/WAVE
+    # 1.36's Play next) rides the same switch, in reorder.py.
     if cfg.get("allow_cancel_queue") and not library_search_needs_mcp():
         tools += build_removal_tools(cfg, station, actions)
+        tools += build_reorder_tools(cfg, station, actions)
 
     if cfg.get("allow_requests"):
         @lk_llm.function_tool(name="subwave_request_song")

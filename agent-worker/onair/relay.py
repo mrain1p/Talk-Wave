@@ -55,7 +55,7 @@ import time
 from pathlib import Path
 
 import settings as settings_store
-from onair import chunks, transport
+from onair import chunks, micpath, transport
 
 log = logging.getLogger("callin.onair")
 
@@ -89,7 +89,7 @@ def on_air_window_secs(cfg) -> float:
     was written inline in three places (both here and the session's prompt);
     this is its one home (Batch 3). Callers that display it as whole minutes
     cast to int themselves."""
-    return float(cfg.get("on_air_max_seconds") or 0) or 240.0
+    return float(cfg.get("on_air_max_seconds") or 0) or 300.0
 
 
 class CallRelay:
@@ -147,6 +147,9 @@ class CallRelay:
         self._deadline = 0.0
         self._lock = asyncio.Lock()
         self.pushed = 0
+        # The station's live mic, when this call airs through it (onair/micpath.py) rather
+        # than the mixer's telnet. Chosen at open().
+        self.mic: micpath.MicPath | None = None
 
     # -- lifecycle ---------------------------------------------------------
     async def open(self) -> bool:
@@ -163,8 +166,20 @@ class CallRelay:
         then a thank-you to nobody. A broadcast that never has a first clip
         now never says a word.
         """
-        reachable, why = await asyncio.to_thread(
-            transport.probe_and_record, self.cfg)
+        self.mic, no_mic = await micpath.choose(
+            self.station, self.cfg, self.room, on_air_window_secs(self.cfg))
+        if self.mic:
+            reachable, why = True, ""
+        elif micpath.wanted(self.cfg) == "mic":
+            reachable, why = False, no_mic
+        else:
+            # A PAIRED line falling back is worth a line in the record: the first on-air test
+            # of this path went out over the mixer with nothing saying the mic was skipped.
+            if micpath.paired():
+                self._tool(f"on air: the station's mic was not used ({no_mic}) — "
+                           "using the mixer path")
+            reachable, why = await asyncio.to_thread(
+                transport.probe_and_record, self.cfg)
         if not reachable:
             why = "on-air call fell back to a private call: " + why
             log.warning("%s (room=%s)", why, self.room)
@@ -179,7 +194,7 @@ class CallRelay:
         # it: the clip that would prove it is deleted the moment it airs, so
         # a soak reading the record needs the claim written down here.
         sound = str(self.cfg.get("on_air_caller_sound") or "clean")
-        self._tool(("on air: armed — taping; the broadcast plays when the "
+        self._tool(("on air: through the station's live mic — " if self.mic else "") + ("on air: armed — taping; the broadcast plays when the "
                     "call ends" if self.tape else
                     "on air: armed — the broadcast opens at the caller's "
                     "first word" if self.wait_for_heard else
@@ -191,6 +206,9 @@ class CallRelay:
         """The intro, and the window clock — at the FIRST clip, holding the
         feed lock. The clip that triggered this is then HELD by lag-by-one,
         so the intro precedes any caller audio by at least one full turn."""
+        if self.mic:
+            await self._arm_mic()
+            return
         ok = await self._say(
             "A listener is coming on the air, live, right now. In one short "
             "sentence, tell the audience a caller is on the line and hand "
@@ -206,6 +224,28 @@ class CallRelay:
         self._deadline = time.time() + window
         self._live = True
         self._tool(f"on air: window open ({window:.0f}s max)")
+
+    async def _arm_mic(self) -> bool:
+        """The mic path's go-live: ask the station for its mic, lock held. The intro and the
+        outro are asked for with it (micpath.INTROS), and the web process has the station's DJ
+        say them around the break, where this path's own _say would be minutes early. The clock
+        is not the window here: the mic opens at a track change and the turns wait for it, so
+        the window counts audio handed over (micpath.MicPath.fits)."""
+        ok, said = await self.mic.begin(tape=self.tape)
+        if not ok:
+            self._problem("the station's mic was not available: " + said)
+            await self._close_locked("the station's mic was not available",
+                                     say_outro=False)
+            return False
+        self._deadline = time.time() + 6 * 3600
+        self._live = True
+        self._tool(f"on air: mic armed — opens {said} ({self.mic.window:.0f}s max"
+                   + (", fading the song out now)" if self.mic.start == "fade" else ")"))
+        return True
+
+    def wait_note(self) -> str:
+        """The DJ's extra briefing line when this call waits for a song change to air."""
+        return self.mic.wait_note(self.tape) if self.mic else ""
 
     async def feed(self, wav: Path, kind: str, seconds: float) -> None:
         """One finished clip, in conversation order. kind is 'caller' or
@@ -242,7 +282,7 @@ class CallRelay:
                 # reel in both uses, so a marathon call cannot tape an hour
                 # of broadcast; what falls off the end is reported the same
                 # way every unaired turn is.
-                window = on_air_window_secs(self.cfg)
+                window = self.mic.window if self.mic else on_air_window_secs(self.cfg)
                 if self._reel_secs + seconds > window:
                     wav.unlink(missing_ok=True)
                     self.dropped(kind, ("the tape is full " if self.tape else
@@ -282,7 +322,8 @@ class CallRelay:
         """The live dance for one clip, lock held: the deadline check, the
         lag-by-one swap, the hold timer. Split from feed() when "heard" mode
         needed to run a parked reel through exactly this and nothing else."""
-        if time.time() > self._deadline:
+        if time.time() > self._deadline or (
+                self.mic and not self.mic.fits(chunk["seconds"])):
             chunk["wav"].unlink(missing_ok=True)
             await self._close_locked(
                 "the on-air window closed", say_outro=True)
@@ -374,6 +415,12 @@ class CallRelay:
             chunk["wav"].unlink(missing_ok=True)
         self._reel = []
         self._tool(f"off air: {reason} ({self.pushed} clips aired)")
+        if self.mic:
+            # Stop now for a dump or a switch thrown; otherwise what was handed over plays
+            # out and the mic closes behind it — after this call's worker has gone.
+            self.mic.finish(reason, kill=self.dumped or "operator" in reason)
+            chunks.sweep()
+            return
         # The outro only follows a broadcast that happened: with zero clips
         # aired there is nobody on the stream to thank, and the first
         # deployed test proved a thank-you to nobody is worse than silence.
@@ -381,10 +428,7 @@ class CallRelay:
         # tape soak lost both brackets to the same closed client and only
         # the intro left a trace (callin-ol-cd4e089a2eb0, 2026-08-19).
         if say_outro and self.pushed > 0:
-            ok = await self._say(
-                "The live caller segment on air just ended. In one short "
-                "sentence, thank the caller and carry the show on — do not "
-                "summarise the conversation.")
+            ok = await self._say(micpath.OUTRO)
             if not ok:
                 self._problem("the on-air outro failed; the broadcast ended "
                               "without a sign-off")
@@ -401,12 +445,14 @@ class CallRelay:
         the un-pushed remainder of a tape is still killable, though once a
         clip is in the mixer's queue it is the mixer's.
         """
-        ok = await self._say(
-            "A call with a listener just wrapped, and the recording is about "
-            "to play on the air. In one short sentence, set it up — a caller "
-            "was on the line and here's how it went — without inventing "
-            "their name or what they wanted.")
-        if ok:
+        if self.mic:
+            if not await self._arm_mic():
+                return
+        elif await self._say(
+                "A call with a listener just wrapped, and the recording is about "
+                "to play on the air. In one short sentence, set it up — a caller "
+                "was on the line and here's how it went — without inventing "
+                "their name or what they wanted."):
             await asyncio.sleep(SAY_POLL_SECS)
         else:
             self._problem("the tape's intro failed; the conversation aired "
@@ -444,6 +490,30 @@ class CallRelay:
             await self._close_locked(
                 "the operator switched on-air calls off", say_outro=False)
             return
+        if self.mic:
+            if not await asyncio.to_thread(self.mic.send, chunk):
+                chunk["wav"].unlink(missing_ok=True)
+                await self._close_locked(self.mic.why_closed(), say_outro=False)
+                return
+            rid = "mic"
+        else:
+            rid = await self._push_to_mixer(chunk)
+            if rid is None:
+                return
+        self._failures = 0
+        self.pushed += 1
+        # The held time is the instrument the next latency question reads —
+        # the same reason the pickup grew its leg stamps. "held 6.0s" on every
+        # line means the timer is doing the releasing; "held 14s" means it is
+        # broken; small varying numbers mean the conversation is flowing.
+        held_for = time.time() - float(chunk.get("heldAt") or time.time())
+        self._tool(
+            f"aired turn {chunk['seq']} ({chunk['kind']}, "
+            f"{chunk['seconds']:.1f}s, RID {rid}, held {held_for:.1f}s)")
+
+    async def _push_to_mixer(self, chunk: dict) -> str | None:
+        """The telnet path's push: the RID the mixer minted, or None with the failure
+        already counted and said."""
         token = await asyncio.to_thread(chunks.adopt, chunk["wav"])
         if token:
             base = transport.air_base_url(self.cfg)
@@ -465,17 +535,7 @@ class CallRelay:
             if self._failures >= MAX_CONSECUTIVE_FAILURES:
                 await self._close_locked(
                     "the mixer stopped answering", say_outro=False)
-            return
-        self._failures = 0
-        self.pushed += 1
-        # The held time is the instrument the next latency question reads —
-        # the same reason the pickup grew its leg stamps. "held 6.0s" on every
-        # line means the timer is doing the releasing; "held 14s" means it is
-        # broken; small varying numbers mean the conversation is flowing.
-        held_for = time.time() - float(chunk.get("heldAt") or time.time())
-        self._tool(
-            f"aired turn {chunk['seq']} ({chunk['kind']}, "
-            f"{chunk['seconds']:.1f}s, RID {rid}, held {held_for:.1f}s)")
+        return rid
 
     async def _say(self, instruction: str) -> bool:
         try:
@@ -497,6 +557,8 @@ class CallRelay:
         """
         if not (self.active and self._live and self._deadline):
             return 0.0
+        if self.mic:
+            return self.mic.left()
         return max(0.0, self._deadline - time.time())
 
     def dropped(self, kind: str, why: str) -> None:

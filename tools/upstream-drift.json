@@ -1,8 +1,9 @@
 {
-  "sha": "8601d8a580789858807547c9e5163a22582b5461",
-  "date": "2026-12-12T21:33:48Z",
+  "sha": "59a1fa7f5602c33c2ce3db7d95ac5722b40c6857",
+  "date": "2026-12-20T10:50:30Z",
   "drifted": 0,
   "catalog": [
+    "DELETE /dj/queue/:p",
     "DELETE /dj/queue/block/:p",
     "GET /alexa/connection",
     "GET /cover/:p",
@@ -26,6 +27,7 @@
     "GET /listeners/connections",
     "GET /lyrics/current",
     "GET /now-playing",
+    "GET /now-playing/peaks",
     "GET /personas",
     "GET /request/:p",
     "GET /schedule",
@@ -37,6 +39,8 @@
     "POST /alexa/connection/test",
     "POST /dj/queue-block",
     "POST /dj/queue-track",
+    "POST /dj/queue/clear",
+    "POST /dj/queue/move",
     "POST /dj/refresh-playlist",
     "POST /dj/say",
     "POST /dj/segment",

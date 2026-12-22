@@ -127,6 +127,11 @@ def _run_one(module: str) -> tuple[str, int, str]:
             # 0 disables the sampler: a test that builds the real app must
             # not poll the station over the network.
             LISTENER_SAMPLE_INTERVAL="0",
+            # The on-air store (clips, and the mic sessions under it) and the loop that
+            # watches it for a call asking for the station's mic (api/mic_air.py): a temp
+            # dir, and no watcher, for the same reason.
+            ONAIR_PATH=str(Path(tmp) / "onair"),
+            MIC_AIR_INTERVAL="0",
         )
         env.pop("RUN_TESTS_DEADLINE", None)
         # Checked and registered under one lock, so a worker can never start

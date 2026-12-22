@@ -387,9 +387,56 @@ class TestAQuizTheDJCanActuallyMark(_OnDisk):
     def test_the_invitation_asks_the_question_rather_than_naming_it(self):
         # "I want to hear about <question>" announces that a question exists.
         asked = air.open_direction("who am I named after?", {}, quiz=True)
-        self.assertIn("Here is the question: who am I named after?", asked)
+        self.assertIn("quiz question plainly; never give or hint at the answer: who am I named after?", asked)
         plain = air.open_direction("the best B-side", {}, quiz=False)
-        self.assertIn("I want to hear about the best B-side", plain)
+        self.assertIn("between records: the best B-side.", plain)
+        self.assertNotIn("named after?.", asked, "a question took a full stop after its mark")
+
+    def test_the_subject_is_raised_as_a_thought_not_announced(self):
+        # The operator's verdict on "The lines are open - I want to hear about X. Come and find
+        # me at ..." (2026-12-17): bossy - the DJ started up and told you to call in. The DJ now
+        # gives its own take first and asks once, lightly, with the address last; the barker's
+        # phrases appear only as things it must not say.
+        cfg = {"open_lines_address": "caller.example.test"}
+        plain = air.open_direction("the record you're embarrassed to love", cfg)
+        self.assertIn("Your own take first", plain)
+        self.assertIn("No \u201cthe lines are open\u201d", plain)
+        self.assertEqual(plain.count("caller.example.test"), 1)
+        self.assertGreater(plain.index("caller.example.test"), plain.index("take first"),
+                           "the address left the end, where the station's rewrite keeps it")
+        # A quiz still asks plainly - and must never be told to give its own answer first.
+        quiz = air.open_direction("who am I named after?", cfg, quiz=True)
+        self.assertNotIn("take first", quiz)
+        self.assertIn("never give or hint at the answer", quiz)
+        remind = air.remind_direction("s", cfg, aired="earlier words")
+        self.assertIn("not a re-announcement", remind)
+
+    def test_every_direction_fits_what_the_station_will_read(self):
+        # The station cuts /dj/say text at 500 characters, silently, styled or raw. Every
+        # direction used to run 680-1,040, so the booth lost the tail - the guard against reading
+        # the instruction out among it. Long inputs give way; the address never does.
+        long = "a remarkably long subject that just keeps going " * 20
+        for cfg in ({}, {"open_lines_address": "caller.example.test"}):
+            built = {
+                "open": air.open_direction(long, cfg),
+                "quiz": air.open_direction(long, cfg, quiz=True),
+                "remind": air.remind_direction(long, cfg, aired=long),
+                "followup": air.followup_direction(long, long, cfg),
+                "close-none": air.close_direction(long, 0),
+                "close-blind": air.close_direction(long, 3),
+                "close-heard": air.close_direction(long, 2, [long, long]),
+            }
+            for name, d in built.items():
+                with self.subTest(name=name, address=bool(cfg)):
+                    self.assertLessEqual(len(d), air.SAY_LIMIT)
+                    self.assertTrue(d.startswith("[Off air, never read this out."))
+                    self.assertTrue(d.endswith("]"), "the closing bracket was cut")
+            if cfg:
+                for name in ("open", "quiz", "remind", "followup"):
+                    self.assertIn("caller.example.test", built[name], name)
+        # A subject of ordinary length is never touched.
+        ordinary = "one song for a drive after midnight, windows down, nowhere to be"
+        self.assertIn(ordinary, air.open_direction(ordinary, {"open_lines_address": "x.test"}))
 
     def test_the_model_is_told_to_ask_about_its_own_world(self):
         # General trivia is a question the DJ would be guessing at too, and a
@@ -1028,7 +1075,7 @@ class TestTheStationIsNeverReconfigured(_OnDisk):
         # And it must not then ask for the one thing it just forbade: the
         # model line has no address in it, so neither does what it keeps.
         self.assertNotIn("where to reach you", direction)
-        self.assertIn("Keep both", direction)
+        self.assertNotIn(" and where.", direction)
         aimed = air.open_direction("s", {"open_lines_address": "the usual place"})
         self.assertIn("the usual place", aimed)
 

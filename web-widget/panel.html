@@ -1387,6 +1387,24 @@
           <label for="on_air_call_mode">When the call airs</label>
           <select id="on_air_call_mode"></select>
         </div>
+        <div class="row">
+          <label for="on_air_path">How the call reaches the air</label>
+          <select id="on_air_path"></select>
+        </div>
+        <div class="row">
+          <label for="on_air_mic_start">When the mic opens</label>
+          <select id="on_air_mic_start"></select>
+        </div>
+        <label class="check"><input type="checkbox" id="on_air_mic_bed" /> Play the station's bed under a call on the mic</label>
+        <!-- The station's live mic (SUB/WAVE 1.37): pairing and the limit are one press
+             from here; switching the mic on is the operator's, in SUB/WAVE. -->
+        <div class="testrow">
+          <button type="button" id="micSetupBtn">Set up the live mic</button>
+          <button type="button" id="micCheckBtn" class="btnquiet">Check the mic</button>
+          <span class="hint" style="margin:0">Pairs this line with the station and
+            raises the station's mic limit to 5 minutes.</span>
+        </div>
+        <div class="result" id="micSetupResult"></div>
         <div class="row narrow">
           <label for="on_air_max_seconds">On-air window</label>
           <input type="number" id="on_air_max_seconds" min="30" max="1800" step="30" />
@@ -2405,6 +2423,22 @@
           as the station's own admin shows them. Never shown to a caller.
           Needs the station admin login.</p>
         <div class="result" id="listenersResult"></div>
+      </div>
+    </details>
+
+    <!-- The station's own AI: the providers it paused after a refusal or repeated failures
+         (SUB/WAVE 1.38, #2616). A paused station brain was invisible from here for six days
+         in November. -->
+    <details class="sec diag" data-diag="brain">
+      <summary><span class="chev">▶</span><span class="secname">The station's AI</span><em class="secblurb"></em><span class="tag">paused providers</span>
+        <button class="runbtn" id="viewBrainBtn">Load</button></summary>
+      <div class="body">
+        <p class="hint wide" style="margin-top:0">What the station's own AI is
+          running on, whether it has switched to its backup, and any provider it
+          has paused after a refusal (a spent cap, a rejected key) or repeated
+          failures, with when it tries again. This is the station's brain, not
+          the phone line's. Needs the station admin login.</p>
+        <div class="result" id="brainResult"></div>
       </div>
     </details>
 

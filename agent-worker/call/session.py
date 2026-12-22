@@ -180,6 +180,7 @@ class CallSession:
             door=self.door, stuck=self.stuck, withheld=self.withheld,
             arc=self.arc, asks=self.asks, actions=self.actions,
             landed=landed_guard)
+        self.state.ahead.can_move = bool(self.cfg.get("allow_cancel_queue"))  # reorder.py
         # The come-back line consults these the way it consults the arc: a
         # hold that cut into an open task must return TO the task.
         self.air.asks = self.asks
@@ -564,6 +565,7 @@ class CallSession:
                         f"{window // 60} minute(s) — pace it so it lands "
                         "rather than stops, and you will be told when you "
                         "are near the end.")
+                self.instructions += self.relay.wait_note()
             # A failed open already wrote why to the record; the call simply
             # proceeds as a private one.
 

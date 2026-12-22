@@ -15,8 +15,9 @@ the moment the caller says it. Same shape as door.py: a note on the NEXT
 reply, costing nothing on every turn that doesn't say it.
 
 What the note asks for is the honest answer the tools support: their picks
-stay, the line can't reorder or clear the shared queue in their favour, and
-the DJ says where theirs sit. A caller who then says "fine, drop mine" has
+stay, nothing of anyone else's is pulled, and the DJ says where theirs sit —
+or, on a line whose queue editing is on (SUB/WAVE 1.36's Play next), moves
+THEIRS up, which is the version of the wish the shared queue can grant. A caller who then says "fine, drop mine" has
 made a separate, explicit ask, and the removal rules handle that one.
 """
 
@@ -72,6 +73,20 @@ HINT = (
     "drop their own picks is that a cancel.]"
 )
 
+# The same note on a line whose queue editing is on, so subwave_move_in_queue exists (SUB/WAVE
+# 1.36's Play next, call/tools/reorder.py). The honest answer to "get mine on sooner" is then
+# to MOVE theirs, not to pull anyone else's; still never a clear-out of their own picks.
+HINT_CAN_MOVE = (
+    "[Note to you, not from the caller: they want their picks to play sooner "
+    "— they are NOT asking you to remove their own picks. Do not pull, "
+    "cancel or clear anything this call queued for them, and nothing of "
+    "anyone else's comes out to make room: the queue is shared. What you CAN "
+    "do is move THEIR pick up with subwave_move_in_queue (to \"next\"), "
+    "once per pick they name. Tell them where it lands from the tool's "
+    "answer. Only if they then say to drop their own picks is that a "
+    "cancel.]"
+)
+
 
 def asks_to_clear_ahead(text: str) -> bool:
     """Does this caller line ask to clear (or jump) what's in front of theirs?"""
@@ -86,11 +101,14 @@ class Ahead:
     Door.corrections.
     """
 
-    def __init__(self) -> None:
+    def __init__(self, can_move: bool = False) -> None:
         self.fired = 0
+        # Whether this line serves the move tool (the cancel switch is on). Set per message on
+        # the text line, whose cfg is re-resolved every message.
+        self.can_move = bool(can_move)
 
     def hint_for(self, caller_text: str) -> str:
         if not asks_to_clear_ahead(caller_text):
             return ""
         self.fired += 1
-        return HINT
+        return HINT_CAN_MOVE if self.can_move else HINT
