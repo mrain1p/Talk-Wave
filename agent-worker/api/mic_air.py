@@ -83,9 +83,11 @@ INTRO_WAIT_SECS = 30.0
 NO_PUSH_SECS = 12.0
 
 # A talk-over is refused while the station's own voice is on air ("try again in a few
-# seconds", perminder-klair/subwave#2684). Asked again this often, this many times.
+# seconds", perminder-klair/subwave#2684). Asked again this often, this many times: a minute
+# in all. Eight tries (24 s) was the first guess and the first live test outlasted it — the
+# station's links run about 30 s, and that clip never aired (2026-12-23).
 SPEECH_RETRY_SECS = 3.0
-SPEECH_TRIES = 8
+SPEECH_TRIES = 20
 
 _ready = {"at": 0.0, "ok": False, "why": "", "limit": 0}
 _READY_TTL = 30.0
