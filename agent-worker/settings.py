@@ -277,7 +277,13 @@ FIELDS: dict[str, tuple[str | tuple[str, ...] | None, Any]] = {
     "on_air_path": (None, "auto"),
     # How a mic break starts: "change" waits for the song on air to end; "fade" ends it with
     # the station's own fade so the call is on within seconds, at the cost of the song.
+    # "over" is the station's talk-over (SUB/WAVE 1.39): the mic opens at once with no hold,
+    # the song keeps playing underneath, turned down — the sound a call on the mixer path has
+    # always had, on the station's official door.
     "on_air_mic_start": (None, "change"),
+    # How far the station turns the song down under a talk-over. The station's three named
+    # steps (mic-policy.ts MIC_DEPTHS), never a number of ours.
+    "on_air_mic_duck": (None, "normal"),
     # The station's own bed, quietly, under a call that airs through the mic: the mic holds
     # the music, and two voices over nothing is a different sound from a call over a record.
     "on_air_mic_bed": (None, True),

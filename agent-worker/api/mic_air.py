@@ -20,6 +20,14 @@ One session, start to finish:
     END and nothing left, or the      {type:'close'}: the hold ends and the next track
     budget spent, or KILL             starts
 
+A talk-over (SUB/WAVE 1.39, start == 'over') is the same socket with no hold:
+
+    {type:'arm', over:true, depth}    the station turns the song down to that depth and
+                                      answers 'open' at once; no 'armed', no waiting
+    refused as 'speech'               the station's own voice is on air: asked again in a
+                                      few seconds, a handful of times
+    {type:'close'}                    the music comes back up
+
 Around the break the STATION's DJ brackets it, as it always has on the mixer path: an intro
 before (said now and waited out when the song is faded; a "coming up after this song" tease
 when the break waits for the change) and a thank-you after the mic closes. And under the
@@ -73,6 +81,11 @@ _bed = {"at": 0.0, "pcm": b""}
 # voice push at all before giving up on hearing one (a station that sends us no webhooks).
 INTRO_WAIT_SECS = 30.0
 NO_PUSH_SECS = 12.0
+
+# A talk-over is refused while the station's own voice is on air ("try again in a few
+# seconds", perminder-klair/subwave#2684). Asked again this often, this many times.
+SPEECH_RETRY_SECS = 3.0
+SPEECH_TRIES = 8
 
 _ready = {"at": 0.0, "ok": False, "why": "", "limit": 0}
 _READY_TTL = 30.0
@@ -166,7 +179,39 @@ _WHY = {
     "disconnected": "the connection to the station's mic dropped",
     "expired": "the station waited too long for a track change",
     "closed": "closed",
+    "speech": "the station's own DJ was talking, and stayed on too long to wait for",
+    "break": "the station has a talk break on air or due, so the mic could not go over the music",
 }
+# A talk-over refused as `mixer` is a different fault from a mic refused as `mixer`: the mic
+# works, the mixer is from before 1.39.
+_WHY_OVER = {"mixer": "the station's mixer cannot put the mic over the music yet (update "
+                      "SUB/WAVE's broadcast image and restart the mixer)"}
+
+
+def _why(mic: "_Mic", over: bool, default: str) -> str:
+    key = mic.reason or mic.state
+    return (over and _WHY_OVER.get(key)) or _WHY.get(key, mic.reason or default)
+
+
+async def _arm(name: str, ws, mic: "_Mic", sess: dict) -> str:
+    """Ask for the mic. '' when the station took the ask (armed, or open at once for a
+    talk-over), else why not."""
+    over = sess.get("start") == "over"
+    ask = {"type": "arm", **({"over": True, "depth": str(sess.get("depth") or "normal")}
+                             if over else {})}
+    for attempt in range(SPEECH_TRIES if over else 1):
+        mic.state, mic.reason = "", ""
+        await ws.send_json(ask)
+        if not await mic.wait_for(("armed", "open", "closed", "busy"), ANSWER_SECS):
+            return "the station did not answer the arm"
+        if mic.state not in ("closed", "busy"):
+            return ""
+        if not (over and mic.reason == "speech") or attempt == SPEECH_TRIES - 1:
+            break
+        if _stop_asked(name):
+            return "pulled off air"
+        await asyncio.sleep(SPEECH_RETRY_SECS)
+    return _why(mic, over, "refused")
 
 
 def _stop_asked(name: str) -> str:
@@ -315,18 +360,18 @@ async def _break(name: str, sess: dict, ws, bed_task) -> tuple[str, int, float]:
     hand the mic back. Returns (why it ended, last turn aired, seconds on air)."""
     from station import StationClient
 
-    fade = sess.get("start") == "fade"
+    start = sess.get("start")
     mic = _Mic(ws)
     reader = asyncio.create_task(mic.read())
     try:
-        await ws.send_json({"type": "arm"})
-        if not await mic.wait_for(("armed", "open", "closed", "busy"), ANSWER_SECS):
-            return "the station did not answer the arm", 0, 0.0
-        if mic.state in ("closed", "busy"):
-            return _WHY.get(mic.reason or mic.state, mic.reason or "refused"), 0, 0.0
+        refused = await _arm(name, ws, mic, sess)
+        if refused:
+            return refused, 0, 0.0
         micspool.write_status(name, state="armed", before=mic.before)
-        log.info("live mic armed for %s (before %r)", name, mic.before)
-        if fade:
+        log.info("live mic armed for %s (%s, before %r)", name, start, mic.before)
+        if start == "over":
+            pass                    # open already: nothing to fade, nothing to tease
+        elif start == "fade":
             st = StationClient()
             try:
                 await st.fade_out_now()
@@ -364,9 +409,10 @@ async def air(name: str) -> None:
     intro, outro = str(sess.get("intro") or ""), str(sess.get("outro") or "")
     bed_task = asyncio.create_task(_load_bed()) if sess.get("bed") else None
     try:
-        if intro and sess.get("start") == "fade":
-            # Said and heard out BEFORE the mic is asked for: the fade would cut it, and an
-            # armed mic that opened under it would put two voices on air at once.
+        if intro and sess.get("start") in ("fade", "over"):
+            # Said and heard out BEFORE the mic is asked for: the fade would cut it, an armed
+            # mic that opened under it would put two voices on air at once, and a talk-over
+            # asked for under it is refused as `speech`.
             asked = time.time()
             if await _station_says(intro):
                 await _voice_done(asked)

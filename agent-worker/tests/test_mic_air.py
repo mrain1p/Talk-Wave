@@ -167,6 +167,21 @@ class TestWhichDoorACallTakes(_Store):
             self.assertIsNone(path)
             self.assertIn(said, why)
 
+    def test_a_call_over_the_song_needs_a_station_that_can_do_it(self):
+        # SUB/WAVE 1.39's talk-over. A station without it must not get a break that stops
+        # the music instead: the operator asked for the call over the record (2026-12-21).
+        secrets_store.save({"subwave_mic_token": "tok"})
+        mic = {"enabled": True, "limitSec": 300, "state": "idle"}
+        path, why = self._choose(_MicStation(mic), on_air_mic_start="over")
+        self.assertIsNone(path)
+        self.assertIn("over the music", why)
+        path, _ = self._choose(_MicStation({**mic, "talkOver": True}),
+                               on_air_mic_start="over", on_air_mic_duck="deep")
+        self.assertEqual(("over", "deep", False), (path.start, path.depth, path.bed))
+        self.assertEqual("", path.wait_note(False))
+        self.assertEqual("normal", micpath.depth_of({"on_air_mic_duck": "0.5"}))
+        self.assertEqual("change", settings_store.FIELDS["on_air_mic_start"][1])
+
     def test_the_mixer_setting_never_asks_the_station(self):
         secrets_store.save({"subwave_mic_token": "tok"})
         path, _ = self._choose(None, on_air_path="mixer")
@@ -406,12 +421,12 @@ class TestAWholeBreakAgainstAStandInMic(_Store):
     the upgrade, the arm, the open, audio that starts with the stream's own headers, the close.
     The stand-in speaks routes/mic.ts's messages (SUB/WAVE 1.38)."""
 
-    def _run(self, refuse: str = "", start: str = "change", **ask):
+    def _run(self, refuse: str = "", start: str = "change", speech: int = 0, **ask):
         from aiohttp import WSMsgType, web
 
         from api import mic_air
 
-        seen = {"auth": "", "audio": b"", "text": [], "said": []}
+        seen = {"auth": "", "audio": b"", "text": [], "said": [], "arms": []}
 
         async def mic(request):
             seen["auth"] = request.headers.get("Authorization", "")
@@ -424,7 +439,13 @@ class TestAWholeBreakAgainstAStandInMic(_Store):
                     continue
                 kind = msg.json().get("type")
                 seen["text"].append(kind)
-                if kind == "arm" and refuse:
+                if kind == "arm":
+                    seen["arms"].append(msg.json())
+                if kind == "arm" and len(seen["arms"]) <= speech:
+                    await ws.send_json({"type": "state", "state": "closed", "reason": "speech"})
+                elif kind == "arm" and msg.json().get("over") and not refuse:
+                    await ws.send_json({"type": "state", "state": "open", "over": True})
+                elif kind == "arm" and refuse:
                     await ws.send_json({"type": "state", "state": "closed", "reason": refuse})
                 elif kind == "arm":
                     await ws.send_json({"type": "state", "state": "armed", "before": "Easy"})
@@ -452,6 +473,7 @@ class TestAWholeBreakAgainstAStandInMic(_Store):
                                        lambda: f"ws://127.0.0.1:{port}/dj/mic"), \
                         mock.patch.object(mic_air, "_station_says", says), \
                         mock.patch.object(mic_air, "_voice_done", mock.AsyncMock()), \
+                        mock.patch.object(mic_air, "SPEECH_RETRY_SECS", 0.01), \
                         mock.patch.object(mic_air, "mic_ready",
                                           mock.AsyncMock(return_value={"limit": 300})):
                     await asyncio.wait_for(mic_air.air("room-1"), 20)
@@ -475,6 +497,30 @@ class TestAWholeBreakAgainstAStandInMic(_Store):
         seen, _ = self._run(start="change", intro="coming up", outro="say thanks")
         self.assertEqual(["coming up", "say thanks"], [s for s, _ in seen["said"]])
         self.assertIn("arm", seen["said"][0][1])
+
+    def test_a_call_over_the_song_asks_for_the_depth_and_opens_at_once(self):
+        seen, status = self._run(start="over", depth="light", intro="say hello", outro="thanks")
+        self.assertEqual([{"type": "arm", "over": True, "depth": "light"}], seen["arms"])
+        # The intro first: a talk-over asked for under the station's voice is refused.
+        self.assertEqual(("say hello", []), seen["said"][0])
+        self.assertEqual("the call ended", status["reason"])
+        self.assertEqual(1, status["aired"])
+
+    def test_a_station_dj_still_talking_is_waited_out_not_taken_as_a_no(self):
+        seen, status = self._run(start="over", speech=2)
+        self.assertEqual(3, len(seen["arms"]))
+        self.assertEqual(1, status["aired"])
+
+    def test_each_refusal_of_a_talk_over_is_said_in_words(self):
+        for refuse, said in (("break", "talk break"), ("mixer", "over the music")):
+            _, status = self._run(refuse=refuse, start="over")
+            self.assertIn(said, status["reason"])
+        _, status = self._run(start="over", speech=99)
+        self.assertIn("DJ was talking", status["reason"])
+
+    def test_a_plain_arm_still_carries_nothing_extra(self):
+        seen, _ = self._run()
+        self.assertEqual([{"type": "arm"}], seen["arms"])
 
     def test_a_refused_mic_gets_no_thank_you_to_nobody(self):
         seen, _ = self._run(refuse="mixer", start="change", intro="coming up", outro="thanks")

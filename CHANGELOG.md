@@ -4,6 +4,10 @@ Release notes for operators. One entry per release to `main`; work in flight on
 `dev` sits under Unreleased until then, and the version bumps once at release
 (the full commit-by-commit detail is in git history).
 
+## Unreleased
+
+- **A call on the station's mic can now air over the song, with the music turned down.** Until now the mic stopped the music for the call. Pick **Now — over the song** under "When the mic opens" on the On air page, and how far the song is turned down. Needs SUB/WAVE 1.39; on an older station the call airs through the mixer path, as before.
+
 ## 1.0.18
 
 A full-screen player for computers and TVs, and calls that can go to air through the station's own live mic.
