@@ -14,6 +14,7 @@ import math
 import os
 import struct
 import tempfile
+import threading
 import unittest
 import wave
 from pathlib import Path
@@ -427,7 +428,7 @@ class TestAWholeBreakAgainstAStandInMic(_Store):
 
         from api import mic_air
 
-        seen = {"auth": "", "audio": b"", "text": [], "said": [], "arms": []}
+        seen = {"auth": "", "audio": b"", "text": [], "said": [], "arms": [], "threads": {}}
 
         async def mic(request):
             seen["auth"] = request.headers.get("Authorization", "")
@@ -468,6 +469,7 @@ class TestAWholeBreakAgainstAStandInMic(_Store):
             try:
                 async def says(text):
                     seen["said"].append((text, list(seen["text"])))
+                    seen["threads"][text] = threading.current_thread() is threading.main_thread()
                     return True
 
                 with mock.patch.object(mic_air, "mic_ws_url",
@@ -527,6 +529,9 @@ class TestAWholeBreakAgainstAStandInMic(_Store):
         said = [s for s, _ in seen["said"]]
         self.assertEqual(1, said.count("thanks"))
         self.assertNotIn("close", dict(seen["said"])["thanks"])
+        # And not on the loop that is streaming: asked there it held the audio still past the
+        # station's 300 ms, and the mic closed with the call's last seconds unplayed.
+        self.assertFalse(seen["threads"]["thanks"])
         # No measured lead: asked at the close, as it always was.
         seen, _ = self._run(start="over", intro="say hello", outro="thanks")
         self.assertIn("close", dict(seen["said"])["thanks"])

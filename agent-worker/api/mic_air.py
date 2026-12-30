@@ -217,6 +217,9 @@ async def _arm(name: str, ws, mic: "_Mic", sess: dict) -> str:
         if not await mic.wait_for(("armed", "open", "closed", "busy"), ANSWER_SECS):
             return "the station did not answer the arm"
         if mic.state not in ("closed", "busy"):
+            if attempt:
+                log.info("live mic for %s waited out the station's DJ: asked %d times",
+                         name, attempt + 1)
             return ""
         if not (over and mic.reason == "speech") or attempt == SPEECH_TRIES - 1:
             break
@@ -345,7 +348,7 @@ async def _stream(name: str, mic: _Mic, budget_secs: float, bed: bytes = b"",
             return "the on-air window closed", seq, aired
         if nearly_done and seq and frames % 12 == 0 and micspool.ended(name):
             left = (len(pcm) - pos) / oggopus.FRAME_BYTES * oggopus.FRAME_SECS
-            if left + micspool.waiting_secs(name, seq) <= lead_secs:
+            if left + await asyncio.to_thread(micspool.waiting_secs, name, seq) <= lead_secs:
                 nearly_done()
                 nearly_done = None
         frame = oggopus.SILENCE
@@ -434,7 +437,10 @@ async def air(name: str) -> None:
     lead, thanked = 0.0, []
 
     def thank_early() -> None:
-        thanked.append(asyncio.create_task(_station_says(outro)))
+        # On a loop of its own, in a thread. Asked on this one, building the station client
+        # held the stream still for longer than the 300 ms the station allows, and the mic
+        # closed as `audio-stopped` with the call's last eight seconds unplayed (2026-12-30).
+        thanked.append(asyncio.create_task(asyncio.to_thread(asyncio.run, _station_says(outro))))
 
     try:
         if intro and sess.get("start") in ("fade", "over"):
