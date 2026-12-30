@@ -85,9 +85,19 @@ NO_PUSH_SECS = 12.0
 # A talk-over is refused while the station's own voice is on air ("try again in a few
 # seconds", perminder-klair/subwave#2684). Asked again this often, this many times: a minute
 # in all. Eight tries (24 s) was the first guess and the first live test outlasted it — the
-# station's links run about 30 s, and that clip never aired (2026-12-23).
-SPEECH_RETRY_SECS = 3.0
-SPEECH_TRIES = 20
+# station's links run about 30 s, and that clip never aired (2026-12-23). And asked every
+# second, not every three: the station still answers `speech` for a few seconds after its
+# voice.end push, and at 3 s a try the first real call sat through two refusals, six seconds
+# of bare song between the DJ's intro and the caller ("dead air", operator, 2026-12-30).
+SPEECH_RETRY_SECS = 1.0
+SPEECH_TRIES = 60
+# The thank-you is ASKED FOR before the break ends, by about as long as the station took to
+# get the intro on air (its model and its TTS: 23 s and 25 s on the operator's station, which
+# was 26 s of song between a call's last word and the DJ's thanks). Only a share of that
+# lead is taken, so a station that answers faster the second time talks into the call's tail
+# by nothing or by a breath, and one with no measured lead asks at the close, as before.
+OUTRO_LEAD_SHARE = 0.7
+OUTRO_LEAD_MAX_SECS = 30.0
 
 _ready = {"at": 0.0, "ok": False, "why": "", "limit": 0}
 _READY_TTL = 30.0
@@ -280,21 +290,25 @@ def _last_voice() -> tuple[str, float]:
     return str(d.get("phase") or ""), float(d.get("at") or 0)
 
 
-async def _voice_done(since: float) -> None:
+async def _voice_done(since: float) -> float:
     """Wait for the DJ line asked for at `since` to finish airing, so a fade does not cut it
     and the mic does not open under it. The station's voice.end push says when; a station that
-    pushes nothing is given a fixed while."""
-    t0, heard = time.monotonic(), False
-    while time.monotonic() - t0 < INTRO_WAIT_SECS:
+    pushes nothing is given a fixed while. Returns how long the station took to START
+    speaking, or 0 when no push said: the lead the thank-you is later asked with."""
+    t0, heard, lead = time.monotonic(), False, 0.0
+    while time.monotonic() - t0 < INTRO_WAIT_SECS + lead:
         phase, at = _last_voice()
         if at >= since:
-            if phase == "end":
-                await asyncio.sleep(0.5)
-                return
             heard = True
+            if phase == "start" and not lead:
+                lead = max(0.0, at - since)
+            if phase == "end":
+                await asyncio.sleep(0.2)
+                return lead
         elif not heard and time.monotonic() - t0 > NO_PUSH_SECS:
-            return
-        await asyncio.sleep(0.4)
+            return 0.0
+        await asyncio.sleep(0.2)
+    return lead
 
 
 async def _wait_open(name: str, mic: _Mic) -> str:
@@ -311,10 +325,11 @@ async def _wait_open(name: str, mic: _Mic) -> str:
     return ""
 
 
-async def _stream(name: str, mic: _Mic, budget_secs: float,
-                  bed: bytes = b"") -> tuple[str, int, float]:
+async def _stream(name: str, mic: _Mic, budget_secs: float, bed: bytes = b"",
+                  nearly_done=None, lead_secs: float = 0.0) -> tuple[str, int, float]:
     """The mic is open: play the turns, over `bed` when there is one. Returns (why it
-    stopped, last turn aired, seconds)."""
+    stopped, last turn aired, seconds). `nearly_done` is called once, when no more turns are
+    coming and `lead_secs` or less of audio is left: the thank-you's early ask."""
     enc = oggopus.OpusOggStream()
     await mic.ws.send_bytes(enc.headers())
     t0 = time.monotonic()
@@ -328,6 +343,11 @@ async def _stream(name: str, mic: _Mic, budget_secs: float,
             return why, seq, aired
         if frames >= budget_frames:
             return "the on-air window closed", seq, aired
+        if nearly_done and seq and frames % 12 == 0 and micspool.ended(name):
+            left = (len(pcm) - pos) / oggopus.FRAME_BYTES * oggopus.FRAME_SECS
+            if left + micspool.waiting_secs(name, seq) <= lead_secs:
+                nearly_done()
+                nearly_done = None
         frame = oggopus.SILENCE
         if pos >= len(pcm):
             clip = micspool.next_clip(name, seq)
@@ -357,7 +377,8 @@ async def _stream(name: str, mic: _Mic, budget_secs: float,
             await asyncio.sleep(ahead)
 
 
-async def _break(name: str, sess: dict, ws, bed_task) -> tuple[str, int, float]:
+async def _break(name: str, sess: dict, ws, bed_task, nearly_done=None,
+                 lead_secs: float = 0.0) -> tuple[str, int, float]:
     """One break on an open socket: arm, wait for the station to open the mic, play the turns,
     hand the mic back. Returns (why it ended, last turn aired, seconds on air)."""
     from station import StationClient
@@ -394,7 +415,7 @@ async def _break(name: str, sess: dict, ws, bed_task) -> tuple[str, int, float]:
             if bed_task:
                 with contextlib.suppress(Exception):
                     bed = await asyncio.wait_for(bed_task, 5.0)
-            reason, seq, aired = await _stream(name, mic, budget, bed)
+            reason, seq, aired = await _stream(name, mic, budget, bed, nearly_done, lead_secs)
         if mic.state != "closed":
             await ws.send_json({"type": "close"})
             await mic.wait_for(("closed",), ANSWER_SECS)
@@ -410,6 +431,11 @@ async def air(name: str) -> None:
     reason, seq, aired = "the mic could not be reached", 0, 0.0
     intro, outro = str(sess.get("intro") or ""), str(sess.get("outro") or "")
     bed_task = asyncio.create_task(_load_bed()) if sess.get("bed") else None
+    lead, thanked = 0.0, []
+
+    def thank_early() -> None:
+        thanked.append(asyncio.create_task(_station_says(outro)))
+
     try:
         if intro and sess.get("start") in ("fade", "over"):
             # Said and heard out BEFORE the mic is asked for: the fade would cut it, an armed
@@ -417,11 +443,13 @@ async def air(name: str) -> None:
             # asked for under it is refused as `speech`.
             asked = time.time()
             if await _station_says(intro):
-                await _voice_done(asked)
+                lead = min(OUTRO_LEAD_MAX_SECS,
+                           OUTRO_LEAD_SHARE * float(await _voice_done(asked) or 0))
         async with ClientSession() as http, http.ws_connect(
                 mic_ws_url(), headers={"Authorization": f"Bearer {token}"},
                 max_msg_size=64 * 1024) as ws:
-            reason, seq, aired = await _break(name, sess, ws, bed_task)
+            reason, seq, aired = await _break(name, sess, ws, bed_task,
+                                              thank_early if outro and lead > 3 else None, lead)
     except Exception as e:                                         # noqa: BLE001
         reason = f"the mic could not be reached ({describe(e)})"
         log.warning("live mic session %s failed: %s", name, describe(e))
@@ -432,7 +460,7 @@ async def air(name: str) -> None:
         log.info("live mic closed for %s: %s (%.0fs on air)", name, reason, aired)
     # The thank-you, only after a break that put a caller on air: an outro to nobody is the
     # relay's own first lesson (onair/relay.py).
-    if outro and seq > 0:
+    if outro and seq > 0 and not thanked:
         await _station_says(outro)
 
 

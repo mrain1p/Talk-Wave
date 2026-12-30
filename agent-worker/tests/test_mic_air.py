@@ -421,7 +421,8 @@ class TestAWholeBreakAgainstAStandInMic(_Store):
     the upgrade, the arm, the open, audio that starts with the stream's own headers, the close.
     The stand-in speaks routes/mic.ts's messages (SUB/WAVE 1.38)."""
 
-    def _run(self, refuse: str = "", start: str = "change", speech: int = 0, **ask):
+    def _run(self, refuse: str = "", start: str = "change", speech: int = 0,
+             lead: float = 0.0, **ask):
         from aiohttp import WSMsgType, web
 
         from api import mic_air
@@ -472,7 +473,7 @@ class TestAWholeBreakAgainstAStandInMic(_Store):
                 with mock.patch.object(mic_air, "mic_ws_url",
                                        lambda: f"ws://127.0.0.1:{port}/dj/mic"), \
                         mock.patch.object(mic_air, "_station_says", says), \
-                        mock.patch.object(mic_air, "_voice_done", mock.AsyncMock()), \
+                        mock.patch.object(mic_air, "_voice_done", mock.AsyncMock(return_value=lead)), \
                         mock.patch.object(mic_air, "SPEECH_RETRY_SECS", 0.01), \
                         mock.patch.object(mic_air, "mic_ready",
                                           mock.AsyncMock(return_value={"limit": 300})):
@@ -517,6 +518,18 @@ class TestAWholeBreakAgainstAStandInMic(_Store):
             self.assertIn(said, status["reason"])
         _, status = self._run(start="over", speech=99)
         self.assertIn("DJ was talking", status["reason"])
+
+    def test_the_thank_you_is_asked_for_before_the_last_word_when_the_station_is_slow(self):
+        # 26 s of bare song sat between a call's last word and the DJ's thanks on the first
+        # real call over a song (2026-12-30): the ask went out only after the mic had closed,
+        # and the station takes that long to get a line on air.
+        seen, _ = self._run(start="over", intro="say hello", outro="thanks", lead=20.0)
+        said = [s for s, _ in seen["said"]]
+        self.assertEqual(1, said.count("thanks"))
+        self.assertNotIn("close", dict(seen["said"])["thanks"])
+        # No measured lead: asked at the close, as it always was.
+        seen, _ = self._run(start="over", intro="say hello", outro="thanks")
+        self.assertIn("close", dict(seen["said"])["thanks"])
 
     def test_a_plain_arm_still_carries_nothing_extra(self):
         seen, _ = self._run()

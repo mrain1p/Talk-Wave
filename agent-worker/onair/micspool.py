@@ -150,6 +150,16 @@ def next_clip(name: str, after_seq: int) -> dict | None:
     return None
 
 
+def waiting_secs(name: str, after_seq: int) -> float:
+    """Seconds of finished turns still to play after `after_seq`, by their tickets."""
+    try:
+        tickets = list((root() / name).glob("[0-9]*.json"))
+    except OSError:
+        return 0.0
+    return sum(float(d.get("seconds") or 0) for d in map(_read, tickets)
+               if int(d.get("seq") or 0) > after_seq)
+
+
 def ended(name: str) -> bool:
     return (root() / name / "END").exists()
 
