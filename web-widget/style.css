@@ -3727,6 +3727,13 @@
       height: 100dvh; width: 100%; max-width: none;
       border: 0; border-radius: 0;
     }
+    /* The "calls need a secure page" note gives way, not the buttons under it. At its full
+       height it pushed Call and voicemail off the bottom of a 390px-tall screen and the page
+       scrolled (found by the WebKit pass, 2026-12-31, whose browser has no microphone; the
+       same note shows on any phone that opened the page over plain http). The way out stays,
+       the LAN aside goes, and what is left scrolls inside its own box. */
+    .card .michelp { flex: 0 1 auto; min-height: 0; overflow-y: auto; }
+    .card .michelp .alt { display: none; }
     /* One header grammar, both faces (operator's phone, 2026-08-31): the
        card's top padding made the ON AIR row read taller than the player's
        flush NOW PLAYING band. Same 38px strip now, bled to the card's

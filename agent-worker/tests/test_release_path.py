@@ -181,6 +181,10 @@ class TestTheWorkflowStillGatesTheImage(unittest.TestCase):
         self.assertIn("ruff check agent-worker tools", self.test)
         self.assertIn("python run_tests.py", self.test)
         self.assertIn("python tools/widget_check.py", self.widget)
+        # Both engines: a job that installs one makes the other half of the check red, and
+        # one narrowed with --browser would stop running Safari's without saying so.
+        self.assertIn("playwright install --with-deps chromium webkit", self.widget)
+        self.assertNotIn("--browser", self.widget)
 
     def test_the_contributor_guide_installs_the_versions_ci_runs(self):
         import re

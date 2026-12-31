@@ -125,6 +125,8 @@ jobs:
   # 2026-09-17, and five releases of card work shipped past it that month
   # — 0.9.128 had already shipped every embed frozen at "Checking…" with the
   # suite green. Playwright lives in this job only; the image needs nothing.
+  # Two engines since 2026-12-31: WebKit is Safari's, and the card's iPhone
+  # workarounds had never been run by anything.
   widget:
     runs-on: ubuntu-latest
     steps:
@@ -137,7 +139,7 @@ jobs:
       # released, so the browser check could go red, or quietly measure something else, with no
       # change of ours (and it ran 1.66 here while contributors' machines had 1.62).
       - run: pip install -r agent-worker/requirements.txt -c agent-worker/constraints.txt playwright==1.66.0
-      - run: python -m playwright install --with-deps chromium
+      - run: python -m playwright install --with-deps chromium webkit
       - name: Widget check (headless browser)
         env:
           LOG_TO_FILE: "0"

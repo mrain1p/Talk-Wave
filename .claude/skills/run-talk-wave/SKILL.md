@@ -25,7 +25,7 @@ The venv already has the app's deps. The driver additionally needs Playwright
 
 ```bash
 .venv/Scripts/python.exe -m pip install playwright
-.venv/Scripts/python.exe -m playwright install chromium
+.venv/Scripts/python.exe -m playwright install chromium webkit
 ```
 
 ## Run (agent path) — the driver

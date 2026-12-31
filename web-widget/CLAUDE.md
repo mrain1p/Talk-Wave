@@ -112,6 +112,14 @@ So: **if you rename a DOM id or add a `fetch()`, run the Python suite.** That is
   (`wideFit()`, `--wd-zoom`), so size things for a laptop and measure with the zoom in mind.
   The guide, a DJ and a show each have an address (`#guide`, `#dj/<id>`, `#show/<id>`). `?layout=card` keeps the card at any width, which
   is how `tools/widget_check.py` still drives the card at 1100px.
+- **The guide's facts are worked out once, in `guideFacts()`.** What is on air, what is next and
+  whether a takeover stands: the card's guide and the wide screen draw different things from
+  that one answer. Read it, never the grid or `/guide` again (`TestTheGuideHasOneSetOfFacts`;
+  `check_guide_agrees` in `tools/widget_check.py` compares the two on screen).
+- **The wide screen is driven by four arrows and OK as well as a mouse.** Focus moves to the
+  nearest control by where it is on screen, so a new one needs no wiring, only to be a real
+  button (or `tabindex="0"`) with a visible focus ring. `check_wide_arrows` fails on a control
+  the arrows cannot reach.
 - **`?cards=player,guide` is how an embed gets more than the phone** (embed.js's
   `data-cards`). No param: the page offers every card the operator switched on, an embed
   none. With it, only the cards named, and the operator's switches still decide whether

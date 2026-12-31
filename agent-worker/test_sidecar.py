@@ -109,6 +109,7 @@ from tests.test_widget import (
     TestTheFacesSitSideBySide,
     TestTheGuideCardRidesItsOwnSwitch,
     TestTheGuideOffersTheTakeover,
+    TestTheGuideHasOneSetOfFacts,
     TestTheCardWearsOneSurfaceFamily,
     TestThePlayersDockIsTwoBandsThatLineUp,
     TestTheStageSpeaksInOneVoice,

@@ -1056,15 +1056,9 @@
   // own schedule (an override, a takeover) has no scheduled end to report,
   // and saying one would be worse than saying none.
   function scheduledShowEnd() {
-    const g = guideData;
-    if (!g || !g.grid) return 0;
-    if (g.override && g.override.showId) return 0;
-    const now = stationNow(g.timezone);
-    const runs = echoed(weekRuns(weekSlots(g.grid)));
-    const on = onAt(runs, now.abs);
-    if (!on) return 0;
-    const stationId = (g.onAir && g.onAir.id) || '';
-    if (stationId && on.id !== stationId) return 0;      // off schedule
+    if (!guideData || !guideData.grid) return 0;
+    const f = guideFacts(), on = f.clock, now = f.now;
+    if (!on || f.pin || f.offSchedule) return 0;
     // The grid is hour-granular — `now.abs` is the hour of the week, not the
     // minute — so the gap is counted from the TOP of the current hour, which
     // is where the run's own boundary sits. Counting from `Date.now()` would
@@ -2042,7 +2036,12 @@
 
   if (framed) {
     if (window.ResizeObserver) {
-      new ResizeObserver(notifyHeight).observe(document.querySelector('.card'));
+      // On the next frame, not inside the observer's own callback: measuring toggles a class
+      // on the body, which resizes the card again within the same frame, and Safari reports
+      // that as an error ("ResizeObserver loop completed with undelivered notifications") in
+      // the console of every page that embeds the card (WebKit pass, 2026-12-31).
+      new ResizeObserver(() => requestAnimationFrame(notifyHeight))
+        .observe(document.querySelector('.card'));
     }
     addEventListener('load', notifyHeight);
     notifyHeight();
@@ -7606,6 +7605,65 @@
     return out;
   }
   function onAt(runs, abs) { return runs.find((r) => r.start <= abs && abs < r.end) || null; }
+  // The show pinned over the schedule, or null. `showId` is '' for the station's own mix, which
+  // is a real takeover with no show to name (api/guide.py). The card used to read a pin as
+  // "names a show" and the wide screen as "is a pin", so an own-mix takeover was one on the
+  // desktop and not on the phone.
+  function guidePin() {
+    const o = guideData && guideData.override;
+    return o && typeof o.showId === 'string' ? o : null;
+  }
+  // Today, Tomorrow or the weekday a run starts on, from the station's now. Three painters
+  // each had a copy of this, and the wide one had already been cut to 'Tom'.
+  function dayWord(start, now) {
+    const days = Math.floor(start / 24) - now.dayIndex;
+    return days === 0 ? 'Today' : days === 1 ? 'Tomorrow'
+      : GUIDE_DAY_NAMES[((Math.floor(start / 24) % 7) + 7) % 7];
+  }
+  // THE GUIDE'S FACTS, WORKED OUT ONCE: what is on air, what is next, whether a pin is up, and
+  // the week they are read off. The card's guide and the wide screen's lineup, guide page and DJ
+  // page all draw from this and may not work any of it out again
+  // (TestTheGuideHasOneSetOfFacts). They each had their own copy, and the copies parted twice
+  // in a day (2026-12-21): the wide lineup flagged the show already on air as Next while the
+  // card beside it named the one after, and a later airing of the live show wore On air.
+  //
+  // WHAT IS ON is the station's answer, not the clock's. The grid says what is SCHEDULED, and
+  // the two part company the moment the booth takes the air: a takeover pins a show outside its
+  // slot, and reading the clock alone would name the scheduled show while a different one is
+  // playing (operator, 2026-09-03). The clock is the fallback for a station that will not say.
+  // A show the station names and the week does not list is still what is on: `liveId` keeps
+  // it, `byId[liveId]` is empty, and each painter says so in its own way rather than falling
+  // back to the scheduled show.
+  function guideFacts() {
+    const g = guideData || {};
+    const shows = g.shows || [], personas = {}, byId = {};
+    (g.personas || []).forEach((x) => { personas[x.id] = x; });
+    shows.forEach((x) => { byId[x.id] = x; });
+    const now = stationNow(g.timezone);
+    const runs = echoed(weekRuns(weekSlots(g.grid || {}))).filter((r) => byId[r.id]);
+    const clock = onAt(runs, now.abs);
+    const pin = guidePin();
+    const stationId = (g.onAir && g.onAir.id) || '';
+    // The station's own mix, pinned, with no show named on air: nothing on the week is on.
+    const ownMix = !!(pin && !pin.showId && !stationId);
+    const liveId = stationId || (ownMix || !clock ? '' : clock.id);
+    // Off schedule: the station is running something this hour does not hold.
+    const offSchedule = ownMix || !!(stationId && (!clock || clock.id !== stationId));
+    const ahead = runs.filter((r) => r.start > now.abs).sort((a, b) => a.start - b.start);
+    // NEXT is the first run ahead that is not the live show. The first run ahead alone named
+    // the show already on air, after a Put on air took it off its slot.
+    const nextRun = ahead.find((r) => r.id !== liveId) || null;
+    const angle = (g.onAir && g.onAir.angle) || '';
+    return { g, shows, personas, byId, now, runs, clock, pin, liveId, offSchedule, ahead,
+             nextRun, angleOf: (id) => (angle && id && id === stationId ? angle : '') };
+  }
+  // The one sentence for a week that is not there, on the card and on the wide screen. It has
+  // to be true: a read that failed says so, and says the card is trying, which the next poll does.
+  function guideEmptyWords() {
+    return guideFailed && !((guideData || {}).shows || []).length
+      ? "Couldn't reach the station's schedule \u2014 trying again."
+      : "The station hasn't published its week yet.";
+  }
   // The next time this show starts, from the station's now: "On air now",
   // "Today 6 PM", "Tomorrow 6 AM", "Fri 7 AM".
   // The show's next slot, as PARTS: the guide's rows want the time over the
@@ -7627,10 +7685,7 @@
       const n = nextSlot(runs, s.id, now);
       return n && typeof n.start === 'number' ? n.start : Infinity;
     };
-    const rows = shows.slice().sort((a, b) => slotOf(a) - slotOf(b));
-    const next = (rows.find(
-      (s) => s.id !== liveId && slotOf(s) !== Infinity) || {}).id;
-    return { rows, next };
+    return shows.slice().sort((a, b) => slotOf(a) - slotOf(b));
   }
   function nextSlot(runs, id, now) {
     const mine = runs.filter((r) => r.id === id);
@@ -7639,13 +7694,7 @@
     const ahead = mine.filter((r) => r.start > now.abs)
       .sort((a, b) => a.start - b.start)[0];
     if (!ahead) return null;
-    const days = Math.floor(ahead.start / 24) - now.dayIndex;
-    return {
-      time: fmtHour(ahead.start),
-      day: days === 0 ? 'Today' : days === 1 ? 'Tomorrow'
-        : GUIDE_DAY_NAMES[((Math.floor(ahead.start / 24) % 7) + 7) % 7],
-      start: ahead.start,
-    };
+    return { time: fmtHour(ahead.start), day: dayWord(ahead.start, now), start: ahead.start };
   }
   // The half of a show's full name that is not its title — "THE PIAZZA ·
   // Golden-Era Pop" gives "Golden-Era Pop". The station writes them as one
@@ -7661,10 +7710,7 @@
     if (onAt(mine, now.abs)) return 'On air now';
     const ahead = mine.filter((r) => r.start > now.abs).sort((a, b) => a.start - b.start)[0];
     if (!ahead) return '';
-    const days = Math.floor(ahead.start / 24) - now.dayIndex;
-    const when = days === 0 ? 'Today' : days === 1 ? 'Tomorrow'
-      : GUIDE_DAY_NAMES[((Math.floor(ahead.start / 24) % 7) + 7) % 7];
-    return when + ' ' + fmtHour(ahead.start);
+    return dayWord(ahead.start, now) + ' ' + fmtHour(ahead.start);
   }
   // Which days a show airs, grouped by an identical day's pattern:
   // "Mon–Thu 6 AM – 9 AM", "Sat–Sun 6 AM – 10 AM", the way the
@@ -8030,12 +8076,8 @@
     // header was the one without it (operator's phone, 2026-09-05). Painted
     // here because this runs on open and on every poll the guide is up.
     paintListeners('gdListeners', 'gdListenersN', shown || live || {});
-    const d = guideData || {};
-    const shows = d.shows || [], grid = d.grid || {}, personas = {}, byId = {};
-    (d.personas || []).forEach((x) => { personas[x.id] = x; });
-    shows.forEach((x) => { byId[x.id] = x; });
-    const now = stationNow(d.timezone);
-    const runs = echoed(weekRuns(weekSlots(grid))).filter((r) => byId[r.id]);
+    const f = guideFacts();
+    const { shows, personas, byId, now, runs, liveId, offSchedule } = f;
     setToneOrder(airingOrder(runs, shows));
     const today = $('guideToday'), list = $('guideList');
     const empty = $('guideEmpty');
@@ -8051,12 +8093,14 @@
     today.textContent = '';
     today.hidden = !todays.length;
     if (head) head.hidden = !todays.length;
-    let onAir = null;
+    // The block the clock holds is lit only while the station is running the schedule: off
+    // schedule it is not what is playing, and lighting it would be the lie the facts fix.
+    const onAir = f.clock;
     todays.forEach((r) => {
       const show = byId[r.id];
       const b = document.createElement('button');
       b.type = 'button'; b.className = 'gdslot';
-      if (r.start <= now.abs && now.abs < r.end) { b.classList.add('on'); onAir = r; }
+      if (r === onAir && !offSchedule) b.classList.add('on');
       const n = document.createElement('span'); n.className = 'gdname';
       n.textContent = show.title || show.name;
       const t = document.createElement('span'); t.className = 'gdtime';
@@ -8086,32 +8130,15 @@
       sec.textContent = 'Programming';
       sc.insertBefore(sec, head);
     }
-    const angle = d.onAir && d.onAir.angle ? d.onAir : null;
-    // WHAT IS ON is the station's answer, not the clock's. The grid says
-    // what is SCHEDULED, and the two part company the moment the booth
-    // takes the air: a takeover pins a show outside its slot, and reading
-    // the clock alone would name the scheduled show while a different one
-    // is playing — a show listed for a different time, shown as current
-    // (operator, 2026-09-03). The clock is the fallback for a station
-    // that will not say.
-    const stationId = (d.onAir && d.onAir.id) || '';
-    const liveId = stationId || (onAir ? onAir.id : '');
+    // What is on, and whether it is off schedule, are guideFacts' answers. Off schedule is
+    // named a takeover when the station says a pin is up.
     const liveShow = byId[liveId];
-    // Off schedule: the station is running something this hour does not
-    // hold. Named a takeover when the station says a pin is up.
-    const offSchedule = !!(stationId && byId[stationId]
-                           && (!onAir || onAir.id !== stationId));
-    const pinned = !!(d.override && d.override.showId);
-    if (offSchedule) {
-      // Nothing in the strip is lit: the scheduled block is not what is
-      // playing, and lighting it would be the lie this fixes.
-      today.querySelectorAll('.gdslot.on').forEach((b) => b.classList.remove('on'));
-    }
     // The show on air, open, under the strip: the angle, the show, the DJ
     // and their soul, and where it sits on the week.
     if (hero) {
       hero.textContent = '';
       hero.hidden = !liveShow;
+      hero.dataset.show = liveShow ? liveShow.id : '';
       // FOLDED FIRST, on every surface. This used to open the hero when the
       // scroller had 420px of room, which was written for a 300px hero; a
       // real show's hero is 908px — taller than a phone's whole scroller —
@@ -8124,11 +8151,11 @@
       if (liveShow) {
         hero.appendChild(guideHero(
           liveShow, castOf(liveShow, personas), runs, now,
-          angle && angle.id === liveShow.id ? angle.angle : '',
+          f.angleOf(liveShow.id),
           // The "until" is the SCHEDULE's, so it is only true while the
           // station is running the schedule.
           offSchedule ? '' : (onAir ? fmtHour(onAir.end) : ''),
-          offSchedule ? (pinned ? 'Takeover' : 'Off schedule') : ''));
+          offSchedule ? (f.pin ? 'Takeover' : 'Off schedule') : ''));
       }
     }
     // Then the week: every show, the one on air outlined, each opening
@@ -8144,18 +8171,13 @@
     list.textContent = '';
     if (empty) {
       empty.hidden = shows.length > 0;
-      // The sentence has to be true: a read that failed says so, and says
-      // the card is trying — which the next poll does.
-      empty.textContent = guideFailed && !shows.length
-        ? "Couldn't reach the station's schedule \u2014 trying again."
-        : "The station hasn't published its week yet.";
+      empty.textContent = guideEmptyWords();
     }
-    const ordered = upToday(onAirThisWeek, runs, now, liveId);
-    ordered.rows.forEach((show) => {
+    const nextId = f.nextRun ? f.nextRun.id : '';
+    upToday(onAirThisWeek, runs, now, liveId).forEach((show) => {
       const row = guideRow(
-        show, personas, runs, now,
-        angle && angle.id === show.id ? angle.angle : '', show.id === liveId);
-      if (show.id === ordered.next) {
+        show, personas, runs, now, f.angleOf(show.id), show.id === liveId);
+      if (show.id === nextId) {
         const f = row.querySelector('.gdflag');
         if (f && !f.textContent) f.textContent = 'Next';
         row.classList.add('next');
@@ -8702,8 +8724,8 @@
     // nothing to offer: it is already the answer to the question the button
     // asks.
     if (takeoverOffered()) {
-      const pinned = !!(guideData && guideData.override
-                        && guideData.override.showId === show.id);
+      const pin = guidePin();
+      const pinned = !!(pin && pin.showId === show.id);
       if (pinned) sub.appendChild(takeoverBtn(show.id, true));
       else if (!live) sub.appendChild(takeoverBtn(show.id, false));
     }
@@ -9783,6 +9805,10 @@
   var wideFilter = 'all', wideRange = 'day', wideFeedLog = [], wideBoothLog = [];
   var wideLastTrack = '', wideLastBooth = '', wideLastShow = null, wideAsking = false;
   var wideMarks = [], wideLogAt = 0, wideDoorsFor = null;
+  // What an arrow key may land on (see "The wide screen by arrow keys"). Up here with the
+  // rest of the wide state, and a `var` for the same reason: a repaint reads it.
+  var WIDE_REACH = 'button, a[href], input, select, textarea, [role="button"], [role="tab"], '
+    + '[tabindex="0"]';
   // Desktop and a landscape tablet; a portrait tablet keeps the card, which
   // is what it was drawn for. The height floor keeps a short laptop window
   // from cramming the console into a letterbox.
@@ -10083,6 +10109,103 @@
     const to = tabs[(i + (e.code === 'ArrowRight' ? 1 : -1) + tabs.length) % tabs.length];
     to.focus(); to.click();
   });
+
+  // ---- The wide screen by arrow keys. The release that brought this screen said it was for
+  // computers and TVs, and a TV has four arrows and OK: nothing here answered Up or Down, and
+  // Left and Right only walked a tab strip, so a remote could not reach Call, the guide or a
+  // DJ's page (review, 2026-12-31). An arrow moves the focus to the nearest control that way,
+  // by where the controls ARE on screen, so a control added to any page of the console is
+  // reachable without a map to keep. OK is Enter, which every control here already answers,
+  // and Back is the browser's, which the pages' addresses already answer.
+  //
+  // `e.key`, not `e.code`: a remote sends the key's name and often no code at all.
+  // The nearest ancestor that scrolls, or null. A row scrolled out of its list still has a
+  // place on the page, under whatever is drawn there, and must not be landed on from outside.
+  function wideScroller(el) {
+    for (let p = el.parentElement; p && p !== document.body; p = p.parentElement) {
+      if (p.scrollHeight <= p.clientHeight + 1) continue;
+      const o = getComputedStyle(p).overflowY;
+      if (o === 'auto' || o === 'scroll') return p;
+    }
+    return null;
+  }
+  function wideReachable() {
+    // A question that must be answered keeps the arrows to its own buttons.
+    const modal = Array.from(document.querySelectorAll('[aria-modal="true"]'))
+      .find((m) => !m.hidden);
+    return Array.from((modal || $('wideView')).querySelectorAll(WIDE_REACH)).filter((el) => {
+      if (el.disabled || el.closest('[hidden]')) return false;
+      // Out of the Tab order is out of reach, except a tab: its strip keeps one stop on purpose.
+      if (el.tabIndex < 0 && el.getAttribute('role') !== 'tab') return false;
+      const r = el.getBoundingClientRect();
+      return r.width > 0 && r.height > 0 && getComputedStyle(el).visibility !== 'hidden';
+    });
+  }
+  function wideStep(from, dir) {
+    const f = from.getBoundingClientRect();
+    const across = dir === 'left' || dir === 'right', fwd = dir === 'right' || dir === 'down';
+    const mid = (r) => (across ? r.left + r.width / 2 : r.top + r.height / 2);
+    const home = wideScroller(from);
+    let best = null, least = Infinity;
+    wideReachable().forEach((el) => {
+      if (el === from || el.contains(from)) return;
+      const r = el.getBoundingClientRect();
+      // Ahead: its middle lies past this control's middle, the way the arrow points.
+      if (fwd ? mid(r) <= mid(f) + 1 : mid(r) >= mid(f) - 1) return;
+      const sc = wideScroller(el);
+      if (sc && sc !== home && sc !== from) {
+        const s = sc.getBoundingClientRect();
+        if (r.bottom <= s.top + 1 || r.top >= s.bottom - 1) return;
+      }
+      // How far that way, and how far off the line: a control straight ahead beats a nearer
+      // one off to the side, which is what makes Down from a column stay in the column.
+      const gap = Math.max(0, across ? (fwd ? r.left - f.right : f.left - r.right)
+                                     : (fwd ? r.top - f.bottom : f.top - r.bottom));
+      const off = across ? Math.max(0, r.top - f.bottom, f.top - r.bottom)
+                         : Math.max(0, r.left - f.right, f.left - r.right);
+      const tie = Math.abs(across ? (r.top + r.height / 2) - (f.top + f.height / 2)
+                                  : (r.left + r.width / 2) - (f.left + f.width / 2));
+      const score = gap + off * 3 + tie * 0.05;
+      if (score < least) { least = score; best = el; }
+    });
+    return best;
+  }
+  window.addEventListener('keydown', (e) => {
+    if (!wideOn || e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+    const dir = { ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'up', ArrowDown: 'down' }[e.key];
+    if (!dir) return;
+    const t = document.activeElement, tag = t ? t.tagName : '';
+    const across = dir === 'left' || dir === 'right';
+    // A field keeps the arrows it needs: the caret or a fader's value across, a menu's choice
+    // up and down, and all four in a box of several lines.
+    if (tag === 'TEXTAREA' || (tag === 'SELECT' && !across)) return;
+    if (tag === 'INPUT' && across && !/^(checkbox|radio|button|submit)$/.test(t.type)) {
+      // A fader always, and a line of text while the caret still has somewhere to go. With
+      // the caret at the end the arrow leaves: an empty request box otherwise walled off the
+      // transport on its left from the Send on its right.
+      let at = null;
+      try { at = t.selectionStart === t.selectionEnd ? t.selectionStart : null; } catch (err) {}
+      if (t.type === 'range' || at === null
+          || at !== (dir === 'left' ? 0 : t.value.length)) return;
+    }
+    // A focused list scrolls while there is more of it that way. Asked of its style and not
+    // only its size: a button whose label is a pixel taller than its box "scrolls" by size
+    // alone, and Down from Put on air went nowhere.
+    if (!across && t && t.scrollHeight > t.clientHeight + 1
+        && /^(auto|scroll)$/.test(getComputedStyle(t).overflowY)
+        && (dir === 'down' ? t.scrollTop + t.clientHeight < t.scrollHeight - 1 : t.scrollTop > 0)) {
+      return;
+    }
+    const all = wideReachable();
+    // Nothing held yet (a page just opened, or a press on bare background): start at Call,
+    // the reason the page exists, or at the first control there is.
+    const to = all.includes(t) ? wideStep(t, dir)
+      : (all.includes($('callBtn')) ? $('callBtn') : all[0]);
+    if (!to) return;
+    e.preventDefault();
+    to.focus({ preventScroll: true });
+    to.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  });
   [['wdFltAll', 'all'], ['wdFltDj', 'dj'], ['wdFltTracks', 'tracks']].forEach(([id, f]) => {
     $(id).onclick = () => { wideFilter = f; paintWideFeed(); };
   });
@@ -10277,29 +10400,14 @@
     }
   }
 
-  // ---- The week, read once for all three of the guide's uses.
-  function wideWeek() {
-    const g = guideData || {};
-    const shows = g.shows || [], personas = {}, byId = {};
-    (g.personas || []).forEach((p) => { personas[p.id] = p; });
-    shows.forEach((s) => { byId[s.id] = s; });
-    const now = stationNow(g.timezone);
-    const runs = echoed(weekRuns(weekSlots(g.grid || {}))).filter((r) => byId[r.id]);
-    const clock = onAt(runs, now.abs);
-    const liveId = (g.onAir && g.onAir.id && byId[g.onAir.id]) ? g.onAir.id
-      : (clock ? clock.id : '');
-    const ahead = runs.filter((r) => r.start > now.abs).sort((a, b) => a.start - b.start);
-    return { g, shows, personas, byId, now, runs, clock, liveId, ahead };
-  }
+  // ---- The week: `w` below is guideFacts(), the same answers the card's guide paints from.
   function wideHost(w, show) {
     return show ? w.personas[show.personaId] || null : null;
   }
   function wideWhen(w, r) {
-    const day = Math.floor(r.start / 24) - w.now.dayIndex;
-    // short: the weekday for a row's narrow time column, where 'Tomorrow' cut to 'Tom'.
+    // short: the weekday for a row's narrow time column, where Tomorrow was cut to Tom.
     const name = GUIDE_DAY_NAMES[((Math.floor(r.start / 24) % 7) + 7) % 7];
-    return { time: fmtHour(r.start), short: name,
-             day: day === 0 ? 'Today' : day === 1 ? 'Tomorrow' : name };
+    return { time: fmtHour(r.start), short: name, day: dayWord(r.start, w.now) };
   }
   function wideDayLabel(now) {
     return now.label.replace(/^(\w{3})\w*, /, '$1 \u00b7 ');
@@ -10318,17 +10426,31 @@
     if (!offered) {
       if (wideView !== 'player' && guideData && !wideAsking) {
         $('wdGuideEmpty').hidden = false;
-        $('wdGuideEmpty').textContent = guideFailed
-          ? "Couldn't reach the station's schedule \u2014 trying again."
-          : "The station hasn't published its week yet.";
+        $('wdGuideEmpty').textContent = guideEmptyWords();
       }
       return;
     }
     $('wdGuideEmpty').hidden = true;
-    const w = wideWeek();
-    paintWideLineup(w);
-    if (wideView === 'guide') paintWideGuidePage(w);
-    if (wideView === 'dj') paintWideDjPage(w);
+    const w = guideFacts();
+    wideKeepFocus(() => {
+      paintWideLineup(w);
+      if (wideView === 'guide') paintWideGuidePage(w);
+      if (wideView === 'dj') paintWideDjPage(w);
+    });
+  }
+  // The guide is rebuilt on every poll, and the row the arrows were resting on went with the
+  // old rows: every twenty seconds a remote was back at the top of the page. The control in
+  // the same place in the same box takes the focus the rebuilt one lost.
+  function wideKeepFocus(paint) {
+    const a = document.activeElement;
+    if (!a || !$('wideView').contains(a)) { paint(); return; }
+    let box = a.parentElement;
+    while (box && !box.id) box = box.parentElement;
+    const i = box ? Array.from(box.querySelectorAll(WIDE_REACH)).indexOf(a) : -1;
+    paint();
+    if (a.isConnected || i < 0 || !box.isConnected) return;
+    const again = box.querySelectorAll(WIDE_REACH)[i];
+    if (again) again.focus({ preventScroll: true });
   }
 
   // The console's short lineup: the next three blocks, each a way into its
@@ -10337,11 +10459,12 @@
     const box = $('wdLineupRows');
     box.textContent = '';
     $('wdLineupDay').textContent = wideDayLabel(w.now);
-    const nextRun = w.ahead.find((r) => r.id !== w.liveId);
+    const nextRun = w.nextRun;
     w.ahead.slice(0, 3).forEach((r) => {
       const show = w.byId[r.id], host = wideHost(w, show), when = wideWhen(w, r);
       const b = wideEl('button', 'wdlrow' + (r === nextRun ? ' next' : ''));
       b.type = 'button';
+      b.dataset.show = r.id;
       b.setAttribute('aria-label', (show.title || show.name) + ', ' + when.day + ' ' + when.time
         + (host ? ', with ' + host.name : ''));
       const t = wideEl('span', 'wdltime', when.day === 'Today' ? when.time : when.short + ' ' + when.time);
@@ -10389,15 +10512,10 @@
     return b;
   }
 
-  // The show pinned over the schedule, or null. `showId` is '' for the station's own mix.
-  function widePin(w) {
-    const o = w.g.override;
-    return o && typeof o.showId === 'string' ? o : null;
-  }
   // The way back out of a takeover, wherever the pin is named: the card had it and the wide
   // screen did not, so a show put on air here could not be taken off here.
   function wideHandBack(w) {
-    const pin = widePin(w);
+    const pin = w.pin;
     return pin && takeoverOffered() ? takeoverBtn(pin.showId, true) : null;
   }
 
@@ -10412,6 +10530,9 @@
     const air = $('wdGuideAir');
     air.textContent = '';
     const show = w.byId[w.liveId], host = wideHost(w, show);
+    // Which show each box names, as the card's rows already say: the browser check compares
+    // the two surfaces by it (check_guide_agrees).
+    air.dataset.show = show ? show.id : '';
     const d = shown || live || {};
     const top = wideEl('div', 'wdgtop');
     top.appendChild(wideFaceEl(host || { name: d.name || '', avatar: d.avatar || '' }, 'lg', true));
@@ -10428,7 +10549,7 @@
     const call = wideCallMirror();
     if (call) top.appendChild(call);
     air.appendChild(top);
-    const pin = widePin(w);
+    const pin = w.pin;
     if (pin) {
       const ps = w.byId[pin.showId], bar = wideEl('div', 'wdpin');
       const nm = ps ? ps.title || ps.name : "The station's own mix";
@@ -10439,8 +10560,7 @@
       if (back) bar.appendChild(back);
       air.appendChild(bar);
     }
-    const angle = guideData && guideData.onAir && guideData.onAir.id === w.liveId
-      ? guideData.onAir.angle : '';
+    const angle = w.angleOf(w.liveId);
     if (show && show.description) air.appendChild(wideSection('About the show', show.description));
     if (angle) air.appendChild(wideSection("Tonight's angle", angle));
     if (host && host.soul) air.appendChild(wideSection('About ' + host.name, host.soul, 'soul'));
@@ -10453,8 +10573,9 @@
     // Next up fills what is left, so a short write-up above leaves no hole.
     const nextBox = $('wdGuideNext');
     nextBox.textContent = '';
-    const nr = w.ahead.find((r) => r.id !== w.liveId);
+    const nr = w.nextRun;
     nextBox.hidden = !nr;
+    nextBox.dataset.show = nr ? nr.id : '';
     if (nr) {
       const ns = w.byId[nr.id], nh = wideHost(w, ns), when = wideWhen(w, nr);
       const head = wideEl('div', 'wdgntop');
@@ -10501,10 +10622,8 @@
     rows.textContent = '';
     const until = w.now.abs + (wideRange === 'day' ? 24 : WEEK_H);
     const list = w.ahead.filter((r) => r.start < until);
-    // The flag and the Next up card name the same run. Flagging the first row
-    // instead named the show already on air, after a Put on air took it off
-    // its slot, while the card beside it named the one after.
-    const nextRun = w.ahead.find((r) => r.id !== w.liveId);
+    // The flag and the Next up card name the same run: guideFacts' one.
+    const nextRun = w.nextRun;
     let lastDay = '';
     list.forEach((r, i) => {
       const s = w.byId[r.id], h = wideHost(w, s), when = wideWhen(w, r);
@@ -10513,6 +10632,7 @@
       }
       lastDay = when.day;
       const row = wideEl('div', 'wdgline' + (r === nextRun ? ' next' : ''));
+      row.dataset.show = r.id;
       row.setAttribute('role', 'button');
       row.tabIndex = 0;
       row.setAttribute('aria-label', (s.title || s.name) + ', ' + when.day + ' ' + when.time
@@ -10596,7 +10716,7 @@
       foot.appendChild(wideEl('span', '', when.day + ' \u00b7 ' + when.time + ' \u00b7 ' + (s.title || s.name)));
     } else foot.appendChild(wideEl('span', '', 'Not on the schedule this week'));
     card.appendChild(foot);
-    const pin = widePin(w);
+    const pin = w.pin;
     const back = pin && mine.has(pin.showId) ? wideHandBack(w) : null;
     if (back) { back.classList.add('wdprimary'); card.appendChild(back); }
     const putShow = !onNow && !back && (nextRun ? w.byId[nextRun.id] : scheduled[0] || shelved[0]);
