@@ -297,15 +297,20 @@ async def _voice_done(since: float) -> float:
     """Wait for the DJ line asked for at `since` to finish airing, so a fade does not cut it
     and the mic does not open under it. The station's voice.end push says when; a station that
     pushes nothing is given a fixed while. Returns how long the station took to START
-    speaking, or 0 when no push said: the lead the thank-you is later asked with."""
+    speaking, or 0 when no push said: the lead the thank-you is later asked with.
+
+    The phases are the receiver's words (`speaking`, `clear`), not the station's event names.
+    This asked for `start` and `end` from the day the path was built, never matched, and so
+    always sat out the whole fixed while: 5 to 16 s of bare song after the intro on every
+    call, and no lead at all for the thank-you (found on air 2026-12-30)."""
     t0, heard, lead = time.monotonic(), False, 0.0
     while time.monotonic() - t0 < INTRO_WAIT_SECS + lead:
         phase, at = _last_voice()
         if at >= since:
             heard = True
-            if phase == "start" and not lead:
+            if phase == "speaking" and not lead:
                 lead = max(0.0, at - since)
-            if phase == "end":
+            if phase == "clear":
                 await asyncio.sleep(0.2)
                 return lead
         elif not heard and time.monotonic() - t0 > NO_PUSH_SECS:
