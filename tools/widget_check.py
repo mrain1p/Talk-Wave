@@ -11,10 +11,20 @@ browser JS have no other executable check.
 This is Playwright for PYTHON, deliberately: no npm, no node_modules, no
 package.json — web-widget/CLAUDE.md's no-build rule stands. It is a DEV
 TOOL, not part of the suite: it needs `pip install playwright` +
-`playwright install chromium` in the venv, so the image and CI need nothing
+`playwright install chromium webkit` in the venv, so the image needs nothing
 new. Run it after any change to web-widget/, before a release:
 
     python tools/widget_check.py
+
+TWO ENGINES, since 2026-12-31. Every check runs in Chromium and then again in
+WebKit, Safari's engine: the card's home is a phone, half of those are iPhones,
+and the workarounds recorded in call.js and style.css for Safari had no
+executable check at all. The first WebKit run found the Call button pushed off
+a rotated phone's screen and an error in the console of every embed.
+`--browser chromium` (or `webkit`) runs one. Playwright's WebKit is the engine,
+not an iPhone: it has no URL bar that retracts and no real microphone, so a
+green row here is not a phone in the hand. ENGINE_GAPS is what it cannot do,
+and a row it cannot run prints `skip` with the reason, never `ok`.
 
 It boots its own stub (tools/panel_dev_server.py) on a scratch port, drives
 BOTH pages plus the embed's compact mode headlessly, and checks the things
@@ -110,14 +120,59 @@ def boot_stub(port: int) -> subprocess.Popen:
 class Report:
     def __init__(self) -> None:
         self.rows: list[tuple[str, str, str]] = []
+        self.engine = ""
 
     def add(self, verdict: str, name: str, detail: str = "") -> None:
         self.rows.append((verdict, name, detail))
-        print(f"  {verdict:<5} {name}" + (f" — {detail}" if detail else ""))
+        tag = f"[{self.engine}] " if self.engine else ""
+        print(f"  {verdict:<5} {tag}{name}" + (f" — {detail}" if detail else ""))
 
     @property
     def failed(self) -> bool:
         return any(v == "FAIL" for v, _, _ in self.rows)
+
+
+ENGINES = ("chromium", "webkit")
+
+# What an engine's TEST BUILD cannot do, each a reason somebody can check. The first is the
+# only one that costs rows: they are reported as `skip`, by name, never silently passed, and
+# they are decided by asking the page (_CAN_CALL), so a build that has a microphone runs them.
+ENGINE_GAPS = {
+    "webkit": (
+        "Playwright's WebKit on Windows ships no navigator.mediaDevices and no AudioContext, "
+        "which Safari has: the two rows that place a call (to its honest failure) are skipped "
+        "there. Faking both would test the fake",
+        "requests from a page a service worker controls never reach a route handler: the "
+        "stale-page check, which stages /live per answer, opens its page with service "
+        "workers blocked",
+        "new Touch() is an illegal constructor: the drag helper falls back to a plain "
+        "event carrying the same touch lists",
+    ),
+}
+_CAN_CALL = ("() => !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia"
+             " && (window.AudioContext || window.webkitAudioContext))")
+_NO_CALL = "this browser build has no microphone or audio engine to place a call with"
+
+
+class _Browser:
+    """One engine's browser, as the checks use it: new_context, new_page, close.
+
+    The checks were written against Playwright's own object and still read that way; this
+    adds the engine's name, for the check that must open its page differently (ENGINE_GAPS).
+    """
+
+    def __init__(self, browser, name: str) -> None:
+        self._browser = browser
+        self.name = name
+
+    def new_context(self, **kw):
+        return self._browser.new_context(**kw)
+
+    def new_page(self, **kw):
+        return self.new_context(**kw).new_page()
+
+    def close(self) -> None:
+        self._browser.close()
 
 
 def check_page(page, rep: Report, name: str, url: str,
@@ -402,19 +457,23 @@ def check_controls(browser, rep: Report, base: str) -> None:
 
     # The call: minted, refused by the stand-in, and the card back to idle
     # with the slot released — the 0.9.117-era teardown, walked.
-    page.click("#callBtn")
-    failed = _wait_for(page, "() => /could not connect/i.test("
-                             "document.getElementById('statusText').textContent)")
-    page.wait_for_timeout(300)
-    idle = page.evaluate(
-        "() => document.querySelector('.card').dataset.mode === 'idle'"
-        " && document.getElementById('hangBtn').hidden"
-        " && !document.getElementById('callBtn').hidden")
-    minted = "POST /token" in posted
-    released = "POST /call-ended" in posted
-    row("call reaches 'Could not connect' and the card comes back",
-        failed and idle and minted and released,
-        f"failed={failed} idle={idle} minted={minted} released={released}")
+    if page.evaluate(_CAN_CALL):
+        page.click("#callBtn")
+        failed = _wait_for(page, "() => /could not connect/i.test("
+                                 "document.getElementById('statusText').textContent)")
+        page.wait_for_timeout(300)
+        idle = page.evaluate(
+            "() => document.querySelector('.card').dataset.mode === 'idle'"
+            " && document.getElementById('hangBtn').hidden"
+            " && !document.getElementById('callBtn').hidden")
+        minted = "POST /token" in posted
+        released = "POST /call-ended" in posted
+        row("call reaches 'Could not connect' and the card comes back",
+            failed and idle and minted and released,
+            f"failed={failed} idle={idle} minted={minted} released={released}")
+    else:
+        rep.add("skip", "controls: call reaches 'Could not connect' and the card comes back",
+                _NO_CALL)
 
     # The player: its tabs, the skip, a request, and play.
     page.click("#facePlayer")
@@ -980,12 +1039,24 @@ _DRAG = """(sel) => {
   if (r.width < 40 || r.height < 10) return sel + ' is not on screen';
   const y = r.top + Math.min(40, r.height / 2);
   const fire = (type, x) => {
-    const t = new Touch({ identifier: 1, target: el, clientX: x, clientY: y });
     const none = type === 'touchend';
-    el.dispatchEvent(new TouchEvent(type, {
-      bubbles: true, cancelable: true,
-      touches: none ? [] : [t], targetTouches: none ? [] : [t],
-      changedTouches: [t] }));
+    let t = null, ev = null;
+    try {
+      t = new Touch({ identifier: 1, target: el, clientX: x, clientY: y });
+      ev = new TouchEvent(type, {
+        bubbles: true, cancelable: true,
+        touches: none ? [] : [t], targetTouches: none ? [] : [t],
+        changedTouches: [t] });
+    } catch (e) {
+      // WebKit will not let a script build a Touch. The pager reads the lists off the
+      // event and nothing else, so a plain event carrying them reaches it the same way.
+      t = { identifier: 1, target: el, clientX: x, clientY: y, pageX: x, pageY: y };
+      ev = new Event(type, { bubbles: true, cancelable: true });
+      Object.defineProperty(ev, 'touches', { value: none ? [] : [t] });
+      Object.defineProperty(ev, 'targetTouches', { value: none ? [] : [t] });
+      Object.defineProperty(ev, 'changedTouches', { value: [t] });
+    }
+    el.dispatchEvent(ev);
   };
   const x0 = r.left + 30;
   fire('touchstart', x0);
@@ -1113,7 +1184,10 @@ def check_stale_page(browser, rep: Report, base: str) -> None:
     no version, so the build is staged per answer here, and the poll is
     poked through the same visibilitychange hook a phone unlock fires.
     """
-    ctx = browser.new_context(viewport={"width": 420, "height": 800})
+    # ENGINE_GAPS: under WebKit a controlled page's fetches skip the route below.
+    ctx = browser.new_context(
+        viewport={"width": 420, "height": 800},
+        **({"service_workers": "block"} if browser.name == "webkit" else {}))
     build = {"v": "1.0.0"}
 
     def live(route) -> None:
@@ -1459,16 +1533,20 @@ def check_backfill(browser, rep: Report, base: str) -> None:
             rail["clock"] == "" and rail["total"], str(rail))
 
         # 676e40a: a call that never connects leaves no on-air badge behind.
-        page.click("#routeOn")
-        page.wait_for_timeout(200)
-        page.click("#callBtn")
-        failed = _wait_for(page, "() => /could not connect/i.test("
-                                 "document.getElementById('statusText').textContent)")
-        page.wait_for_timeout(300)
-        badge = page.evaluate("document.getElementById('onAirBadge').hidden")
-        page.click("#routeOff")
-        row("a failed on-air call leaves no badge behind (676e40a)", failed and badge,
-            f"failed={failed} badgeHidden={badge}")
+        if page.evaluate(_CAN_CALL):
+            page.click("#routeOn")
+            page.wait_for_timeout(200)
+            page.click("#callBtn")
+            failed = _wait_for(page, "() => /could not connect/i.test("
+                                     "document.getElementById('statusText').textContent)")
+            page.wait_for_timeout(300)
+            badge = page.evaluate("document.getElementById('onAirBadge').hidden")
+            page.click("#routeOff")
+            row("a failed on-air call leaves no badge behind (676e40a)", failed and badge,
+                f"failed={failed} badgeHidden={badge}")
+        else:
+            rep.add("skip", "backfill: a failed on-air call leaves no badge behind (676e40a)",
+                    _NO_CALL)
     finally:
         ctx.close()
 
@@ -1706,122 +1784,409 @@ def check_wide(browser, rep: Report, base: str) -> None:
     ctx.close()
 
 
+# --- the wide screen by arrow keys, and the two guides on one week -----------
+_REACH = ('button, a[href], input, select, textarea, [role="button"], [role="tab"], '
+          '[tabindex="0"]')
+# Every control an arrow may land on, numbered, as call.js's wideReachable() defines them.
+_TAG = """(sel) => {
+  const all = Array.from(document.getElementById('wideView').querySelectorAll(sel)).filter(el => {
+    if (el.disabled || el.closest('[hidden]')) return false;
+    if (el.tabIndex < 0) return false;
+    const r = el.getBoundingClientRect();
+    return r.width > 0 && r.height > 0 && getComputedStyle(el).visibility !== 'hidden';
+  });
+  all.forEach((el, i) => { el.dataset.walk = String(i); });
+  return all.map(el => (el.id || String(el.className) || el.tagName).slice(0, 32));
+}"""
+_HELD = """() => { const a = document.activeElement;
+  if (!a || a === document.body) return { i: -1, name: '', ring: true };
+  const cs = getComputedStyle(a);
+  // A ring is an outline, or (a guide row, a fader) the border or thumb its own rule lights.
+  const ring = a.matches(':focus-visible')
+    && (cs.outlineStyle !== 'none' || a.matches('.wdgline, input[type=range]'));
+  return { i: a.dataset.walk === undefined ? -2 : +a.dataset.walk,
+           name: (a.id || String(a.className) || a.tagName).slice(0, 32), ring,
+           tab: a.getAttribute('role') === 'tab' }; }"""
+_GRAB = """(i) => { const el = document.querySelector('[data-walk="' + i + '"]');
+  if (!el || el.closest('[hidden]') || !el.getBoundingClientRect().width) return 'gone';
+  el.focus(); return el.getAttribute('role') === 'tab' ? 'tab' : 'ok'; }"""
+
+
+def check_wide_arrows(browser, rep: Report, base: str) -> None:
+    """The full-screen player can be driven with four arrows and OK.
+
+    The release that brought it said "for computers and TVs", and a remote has nothing
+    else: until 2026-12-31 Up and Down did nothing and Left and Right only walked a tab
+    strip. Two promises: a walk a listener would make (Call, the lineup, the guide, a
+    DJ's page) lands where it should with a ring showing where it is, and on each of
+    the three pages EVERY control can be reached from the first one, so a control
+    added later cannot be stranded without this failing.
+    """
+    ctx = browser.new_context(viewport={"width": 1440, "height": 900},
+                              reduced_motion="reduce")
+    page = ctx.new_page()
+    errors: list[str] = []
+    page.on("pageerror", lambda e: errors.append(str(e)))
+
+    def row(ok: bool, name: str, detail: str = "") -> None:
+        rep.add("ok" if ok else "FAIL", name, "" if ok else detail)
+
+    def press(key: str) -> dict:
+        page.keyboard.press(key)
+        return page.evaluate(_HELD)
+
+    page.goto(f"{base}/", wait_until="networkidle")
+    page.wait_for_timeout(600)
+    ringless: list[str] = []
+
+    def step(key: str) -> dict:
+        got = press(key)
+        if not got["ring"]:
+            ringless.append(got["name"])
+        return got
+
+    first = step("ArrowDown")
+    row(first["name"] == "callBtn", "arrows: the first press lands on Call",
+        f"landed on {first['name']!r}")
+    second = step("ArrowDown")
+    row(second["name"] == "vmBtn", "arrows: Down from Call is voicemail",
+        f"landed on {second['name']!r}")
+    seen = []
+    for _ in range(8):
+        got = step("ArrowDown")
+        seen.append(got["name"])
+        if got["name"] == "wdGuideBtn":
+            break
+    row(seen and seen[-1] == "wdGuideBtn" and any(n.startswith("wdlrow") for n in seen),
+        "arrows: Down walks the lineup to the guide's door", f"passed {seen}")
+    page.keyboard.press("Enter")
+    page.wait_for_timeout(400)
+    on_guide = page.evaluate("() => location.hash === '#guide'"
+                             " && !document.getElementById('wdGuideRows').closest('[hidden]')")
+    row(on_guide, "arrows: OK on it opens the guide")
+    seen = []
+    for _ in range(10):
+        got = step("ArrowRight" if seen else "ArrowDown")
+        seen.append(got["name"])
+        if got["name"].startswith("wdgline"):
+            break
+    row(bool(seen) and seen[-1].startswith("wdgline"),
+        "arrows: the guide's rows can be walked to", f"passed {seen}")
+    # A poll rebuilds the rows; the arrows must not be thrown back to the top of the page.
+    page.evaluate("() => { document.activeElement.dataset.old = '1';"
+                  " document.dispatchEvent(new Event('visibilitychange')); }")
+    page.wait_for_timeout(1200)
+    kept = page.evaluate("() => { const a = document.activeElement;"
+                         " return [a.classList.contains('wdgline'), a.dataset.old === '1']; }")
+    row(kept[0], "arrows: a repaint of the guide leaves the focus on its row",
+        "the focus was dropped" + ("" if kept[1] else " after the rows were rebuilt"))
+    page.keyboard.press("Enter")
+    page.wait_for_timeout(400)
+    row(page.evaluate("() => location.hash.startsWith('#dj/')"),
+        "arrows: OK on a row opens its DJ's page")
+    row(not ringless, "arrows: every landing shows where the focus is",
+        f"no ring on {sorted(set(ringless))}")
+
+    # Every control, on every page: walk outward from the first landing, four ways from each.
+    for where, url in (("player", "/"), ("guide", "/#guide"), ("DJ", "/#dj/fr")):
+        page.goto("about:blank")
+        page.goto(f"{base}{url}", wait_until="networkidle")
+        page.wait_for_timeout(600)
+        names = page.evaluate(_TAG, _REACH)
+        start = press("ArrowDown")["i"]
+        seen_i, todo = {start}, [start]
+        while todo:
+            i = todo.pop()
+            for key in ("ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"):
+                kind = page.evaluate(_GRAB, i)
+                # Across a tab strip the strip's own handler picks the next tab and swaps
+                # the panel under it, which is its job and not what is measured here.
+                if kind == "gone" or (kind == "tab" and key in ("ArrowLeft", "ArrowRight")):
+                    continue
+                j = press(key)["i"]
+                if j >= 0 and j not in seen_i:
+                    seen_i.add(j)
+                    todo.append(j)
+        lost = [n for i, n in enumerate(names) if i not in seen_i]
+        row(start >= 0 and not lost,
+            f"arrows: all {len(names)} controls on the {where} page can be reached",
+            f"never reached: {lost}")
+    row(not errors, "arrows: no JS exception", (errors or [""])[0][:160])
+    ctx.close()
+
+
+_CARD_SAYS = """() => { const q = (s) => document.querySelector(s);
+  const hero = q('#guideHero');
+  return { air: hero && !hero.hidden ? hero.dataset.show || '' : '',
+           live: (q('#guideList .gdrow.live') || { dataset: {} }).dataset.show || '',
+           next: (q('#guideList .gdrow.next') || { dataset: {} }).dataset.show || '' }; }"""
+_WIDE_SAYS = """() => { const q = (s) => document.querySelector(s);
+  const of = (el) => (el && !el.hidden ? el.dataset.show || '' : '');
+  return { air: of(q('#wdGuideAir')), next: of(q('#wdGuideNext')),
+           flagged: of(q('#wdGuideRows .wdgline.next')),
+           pin: !!q('#wdGuideAir .wdpin') }; }"""
+_LINEUP_SAYS = ("() => { const el = document.querySelector('#wdLineupRows .wdlrow.next');"
+                " return el ? el.dataset.show || '' : ''; }")
+
+
+def check_guide_agrees(browser, rep: Report, base: str) -> None:
+    """The card's guide and the wide screen's name the same show on air and the same next.
+
+    They draw different things and read one set of facts (guideFacts in call.js). Before
+    that they each worked the facts out, and parted: the wide lineup flagged the show
+    already on air as Next while the card named the one after (2026-12-21). Each week
+    below is one of the ways they parted or could: the schedule as served, a takeover
+    that pins a show off its slot, the station's own mix pinned with nothing named on
+    air, and a show the station names that the week does not list.
+    """
+    # Read once, here, and served from memory: asking the stub again from inside the route
+    # handler, while the page's own first requests are in flight, was refused a connection.
+    from urllib.request import urlopen
+    with urlopen(f"{base}/guide", timeout=10) as r:
+        week = r.read().decode("utf-8")
+
+    def staged(change):
+        def handler(route) -> None:
+            body = json.loads(week)
+            change(body)
+            route.fulfill(status=200, content_type="application/json",
+                          body=json.dumps(body))
+        return handler
+
+    def as_served(body) -> None:
+        pass
+
+    # Two shows split the day at noon and each is pinned in turn, so whatever the hour is
+    # here, one of the two takeovers is a show put on air outside its own slot.
+    def takeover(show):
+        def change(body) -> None:
+            body["onAir"] = {"id": show, "angle": ""}
+            body["override"] = {"showId": show}
+            body["grid"] = {d: ["piazza"] * 12 + ["overlook"] * 12 for d in body["grid"]}
+        return change
+
+    def own_mix(body) -> None:
+        body["onAir"] = {}
+        body["override"] = {"showId": "", "default": True}
+
+    def unlisted(body) -> None:
+        body["onAir"] = {"id": "not-on-the-week", "angle": ""}
+
+    for name, change in (("as served", as_served),
+                         ("a takeover by the morning's show", takeover("piazza")),
+                         ("a takeover by the evening's show", takeover("overlook")),
+                         ("the station's own mix", own_mix),
+                         ("an unlisted show", unlisted)):
+        said = {}
+        errors: list[str] = []
+        for surface, size, url in (("card", (1100, 900), f"/{_CARD}"),
+                                   ("wide", (1440, 900), "/")):
+            # Service workers blocked for the reason ENGINE_GAPS gives: /guide is staged.
+            ctx = browser.new_context(viewport={"width": size[0], "height": size[1]},
+                                      reduced_motion="reduce", service_workers="block")
+            ctx.route(re.compile(r"/guide$"), staged(change))
+            page = ctx.new_page()
+            page.on("pageerror", lambda e: errors.append(str(e)))
+            page.goto(f"{base}{url}", wait_until="networkidle")
+            page.wait_for_timeout(500)
+            if surface == "card":
+                page.click("#faceGuide")
+                page.wait_for_timeout(500)
+                said["card"] = page.evaluate(_CARD_SAYS)
+            else:
+                said["lineup"] = page.evaluate(_LINEUP_SAYS)
+                page.click("#wdNavGuide")
+                page.wait_for_timeout(300)
+                # The week's list: Day stops at 24 hours, and next can be further off.
+                page.click("#wdRangeWeek")
+                page.wait_for_timeout(500)
+                said["wide"] = page.evaluate(_WIDE_SAYS)
+            ctx.close()
+        card, wide = said["card"], said["wide"]
+        same = (card["air"] == wide["air"] and card["air"] == card["live"]
+                and card["next"] == wide["next"] == wide["flagged"] == said["lineup"]
+                and card["next"] != "" and card["next"] != card["air"])
+        if name == "the station's own mix":
+            same = same and card["air"] == "" and wide["pin"]
+        if name == "an unlisted show":
+            same = same and card["air"] == ""
+        if name.startswith("a takeover"):
+            same = same and card["air"] in ("piazza", "overlook") and wide["pin"]
+        rep.add("ok" if same and not errors else "FAIL",
+                f"guide: the card and the wide screen agree, {name}",
+                "" if same and not errors else f"{said}, errors {errors[:1]}")
+
+
+def check_mic_note_rotated(browser, rep: Report, base: str) -> None:
+    """The "calls need a secure page" note never pushes Call off a rotated phone.
+
+    Found by the first WebKit pass (2026-12-31): the note shows wherever the browser
+    has no microphone to offer, and at its full height on a 390px-tall screen the Call
+    and voicemail buttons sat 26px below the bottom edge. No check had ever drawn the
+    note on a rotated phone, in any engine.
+    """
+    for vw, vh in ((844, 390), (720, 360)):
+        ctx = browser.new_context(viewport={"width": vw, "height": vh},
+                                  reduced_motion="reduce")
+        ctx.add_init_script("Object.defineProperty(navigator, 'mediaDevices',"
+                            " { configurable: true, value: undefined });")
+        page = ctx.new_page()
+        page.goto(f"{base}/", wait_until="networkidle")
+        page.wait_for_timeout(400)
+        got = page.evaluate(
+            "() => { const n = document.getElementById('micHelp'),"
+            " c = document.getElementById('callBtn').getBoundingClientRect(),"
+            " d = document.documentElement;"
+            " return { note: !n.hidden && n.getBoundingClientRect().height > 0,"
+            " call: Math.round(c.bottom), tall: innerHeight,"
+            " scroll: d.scrollHeight - d.clientHeight }; }")
+        ok = got["note"] and got["call"] <= got["tall"] and got["scroll"] <= 0
+        rep.add("ok" if ok else "FAIL",
+                f"mic note@{vw}x{vh}: the note shows and Call stays on screen",
+                "" if ok else f"{got}")
+        ctx.close()
+
+
+def run_engine(pw, engine: str, rep: Report, base: str, proc) -> None:
+    """Every check, in one engine, against one stub."""
+    try:
+        browser = _Browser(getattr(pw, engine).launch(), engine)
+    except Exception as e:  # noqa: BLE001 - a missing browser build is the usual cause
+        rep.add("FAIL", "the browser starts",
+                f"{str(e).splitlines()[0][:140]} - `playwright install {engine}`")
+        return
+    try:
+        # The operator's page: both sheets, the panel scripts, and
+        # one load-bearing computed style from EACH sheet it loads.
+        page = browser.new_page()
+        check_page(
+            page, rep, "panel", f"{base}/settings",
+            sheets={"style.css", "panel.css"},
+            scripts={"shared.js", "panel.js", "panel-sounds.js",
+                     "panel-viewers.js", "panel-charts.js"},
+            styles=[
+                (".row label", "flexBasis", "168px"),   # panel.css
+                ("body", "fontFamily", ""),             # style.css base
+            ])
+        page.close()
+
+        # The caller's page, full mode.
+        page = browser.new_page()
+        check_page(
+            page, rep, "call", f"{base}/index.html{_CARD}",
+            sheets={"style.css", "skins.css"},
+            scripts={"shared.js", "call.js"},
+            styles=[
+                (".card", "borderRadius", "16px"),      # style.css
+                ("#callBtn", "display", "flex"),
+                # The whole surface never scrolls — only the sheet's
+                # middle may (operator's rule, 2026-09-01). The
+                # sheet clips; the panels inside carry the bars.
+                (".player", "overflowY", "hidden"),
+            ])
+        page.close()
+
+        # The embed's view: same page, compact, in an iframe-sized
+        # viewport — the mode whose CSS silently died in the
+        # incident this tool exists for. The card fills its frame
+        # by design, so the re-inflation signal is the card (or the
+        # page) growing PAST the frame, not any absolute width.
+        page = browser.new_page(viewport={"width": 360,
+                                          "height": 640})
+        page.goto(f"{base}/index.html?compact=1", wait_until="load")
+        page.wait_for_timeout(400)
+        compact = page.evaluate(
+            "document.body.classList.contains('compact')")
+        if compact:
+            rep.add("ok", "embed: body.compact set from ?compact=1")
+        else:
+            rep.add("FAIL", "embed: body.compact",
+                    "?compact=1 did not compact the card")
+        width = page.evaluate(
+            "(() => { const c = document.querySelector('.card');"
+            " return c ? c.getBoundingClientRect().width : 0; })()")
+        overflow = page.evaluate(
+            "document.documentElement.scrollWidth"
+            " - document.documentElement.clientWidth")
+        if 0 < width <= 360 and overflow <= 0:
+            rep.add("ok", f"embed: card {width:.0f}px fits its "
+                          "360px frame, no sideways overflow")
+        else:
+            rep.add("FAIL", "embed: card containment",
+                    f"card {width:.0f}px, horizontal overflow "
+                    f"{overflow}px in a 360px frame — the "
+                    "re-inflated-embed shape")
+        page.close()
+
+        check_faces(browser, rep, base)
+        check_controls(browser, rep, base)
+        check_hidden_controls(browser, rep, base)
+        check_refused_controls(browser, rep, base)
+        check_backfill(browser, rep, base)
+        check_guide_gestures(browser, rep, base)
+        check_idle_line(browser, rep, base)
+        check_wide(browser, rep, base)
+        check_wide_arrows(browser, rep, base)
+        check_guide_agrees(browser, rep, base)
+        check_mic_note_rotated(browser, rep, base)
+        check_panel(browser, rep, base)
+        check_panel_controls(browser, rep, base)
+        check_update_flag(browser, rep, base)
+        check_save_while_signed_out(browser, rep, base)
+        check_stale_page(browser, rep, base)
+        check_error_paths(browser, rep, base)
+        # Last: it takes the server away.
+        check_offline(browser, rep, base, proc)
+    finally:
+        browser.close()
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--base", default="",
                     help="drive an already-running LOCAL stub instead of "
                          "booting one (e.g. http://localhost:8123)")
+    ap.add_argument("--browser", default="all", choices=("all",) + ENGINES,
+                    help="which engine to drive; the default is each in turn")
     args = ap.parse_args()
 
     try:
         from playwright.sync_api import sync_playwright
     except ImportError:
         sys.exit("playwright is not installed in this venv — "
-                 "`pip install playwright && playwright install chromium` "
+                 "`pip install playwright && playwright install chromium webkit` "
                  "(dev box only; the image never needs it)")
 
-    proc = None
-    if args.base:
-        base = refuse_remote(args.base)
-    else:
-        port = free_port()
-        proc = boot_stub(port)
-        base = f"http://127.0.0.1:{port}"
+    engines = ENGINES if args.browser == "all" else (args.browser,)
+    if args.base and len(engines) > 1:
+        # The last check takes the server away, so a stub can serve one pass.
+        sys.exit("--base drives one engine: add --browser chromium or --browser webkit")
 
     rep = Report()
-    try:
-        with sync_playwright() as pw:
-            browser = pw.chromium.launch()
+    with sync_playwright() as pw:
+        for engine in engines:
+            rep.engine = engine
+            proc = None
+            if args.base:
+                base = refuse_remote(args.base)
+            else:
+                port = free_port()
+                proc = boot_stub(port)
+                base = f"http://127.0.0.1:{port}"
+            print(f"\n{engine}")
             try:
-                # The operator's page: both sheets, the panel scripts, and
-                # one load-bearing computed style from EACH sheet it loads.
-                page = browser.new_page()
-                check_page(
-                    page, rep, "panel", f"{base}/settings",
-                    sheets={"style.css", "panel.css"},
-                    scripts={"shared.js", "panel.js", "panel-sounds.js",
-                             "panel-viewers.js", "panel-charts.js"},
-                    styles=[
-                        (".row label", "flexBasis", "168px"),   # panel.css
-                        ("body", "fontFamily", ""),             # style.css base
-                    ])
-                page.close()
-
-                # The caller's page, full mode.
-                page = browser.new_page()
-                check_page(
-                    page, rep, "call", f"{base}/index.html{_CARD}",
-                    sheets={"style.css", "skins.css"},
-                    scripts={"shared.js", "call.js"},
-                    styles=[
-                        (".card", "borderRadius", "16px"),      # style.css
-                        ("#callBtn", "display", "flex"),
-                        # The whole surface never scrolls — only the sheet's
-                        # middle may (operator's rule, 2026-09-01). The
-                        # sheet clips; the panels inside carry the bars.
-                        (".player", "overflowY", "hidden"),
-                    ])
-                page.close()
-
-                # The embed's view: same page, compact, in an iframe-sized
-                # viewport — the mode whose CSS silently died in the
-                # incident this tool exists for. The card fills its frame
-                # by design, so the re-inflation signal is the card (or the
-                # page) growing PAST the frame, not any absolute width.
-                page = browser.new_page(viewport={"width": 360,
-                                                  "height": 640})
-                page.goto(f"{base}/index.html?compact=1", wait_until="load")
-                page.wait_for_timeout(400)
-                compact = page.evaluate(
-                    "document.body.classList.contains('compact')")
-                if compact:
-                    rep.add("ok", "embed: body.compact set from ?compact=1")
-                else:
-                    rep.add("FAIL", "embed: body.compact",
-                            "?compact=1 did not compact the card")
-                width = page.evaluate(
-                    "(() => { const c = document.querySelector('.card');"
-                    " return c ? c.getBoundingClientRect().width : 0; })()")
-                overflow = page.evaluate(
-                    "document.documentElement.scrollWidth"
-                    " - document.documentElement.clientWidth")
-                if 0 < width <= 360 and overflow <= 0:
-                    rep.add("ok", f"embed: card {width:.0f}px fits its "
-                                  "360px frame, no sideways overflow")
-                else:
-                    rep.add("FAIL", "embed: card containment",
-                            f"card {width:.0f}px, horizontal overflow "
-                            f"{overflow}px in a 360px frame — the "
-                            "re-inflated-embed shape")
-                page.close()
-
-                check_faces(browser, rep, base)
-                check_controls(browser, rep, base)
-                check_hidden_controls(browser, rep, base)
-                check_refused_controls(browser, rep, base)
-                check_backfill(browser, rep, base)
-                check_guide_gestures(browser, rep, base)
-                check_idle_line(browser, rep, base)
-                check_wide(browser, rep, base)
-                check_panel(browser, rep, base)
-                check_panel_controls(browser, rep, base)
-                check_update_flag(browser, rep, base)
-                check_save_while_signed_out(browser, rep, base)
-                check_stale_page(browser, rep, base)
-                check_error_paths(browser, rep, base)
-                # Last: it takes the server away.
-                check_offline(browser, rep, base, proc)
+                run_engine(pw, engine, rep, base, proc)
             finally:
-                browser.close()
-    finally:
-        if proc is not None:
-            proc.kill()
+                if proc is not None:
+                    proc.kill()
 
     print()
     if rep.failed:
         sys.exit("WIDGET CHECK FAILED — see FAIL rows above")
+    skipped = sum(1 for v, _, _ in rep.rows if v == "skip")
     print("widget check: all checks passed "
-          f"({sum(1 for v, _, _ in rep.rows if v == 'ok')} ok)")
+          f"({sum(1 for v, _, _ in rep.rows if v == 'ok')} ok"
+          + (f", {skipped} skipped for a reason given above" if skipped else "") + ")")
 
 
 if __name__ == "__main__":

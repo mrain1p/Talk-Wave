@@ -23,7 +23,7 @@
 ```bash
 python -m venv .venv
 .venv/Scripts/pip install -r agent-worker/requirements.txt -c agent-worker/constraints.txt playwright==1.66.0 ruff==0.16.5   # bin/ instead of Scripts/ off Windows
-.venv/Scripts/python -m playwright install chromium
+.venv/Scripts/python -m playwright install chromium webkit
 ```
 
 Use the virtual environment's Python for everything below. The system one has none of the dependencies and fails at the first import, which looks nothing like a test failure.
@@ -35,7 +35,7 @@ Run all three before every commit. CI runs the same three and builds no image un
 ```bash
 .venv/Scripts/ruff check agent-worker tools                 # lint: bug classes only, not taste
 cd agent-worker && ../.venv/Scripts/python run_tests.py     # the suite, a few minutes
-.venv/Scripts/python tools/widget_check.py                  # both pages in a headless browser (from the repo root)
+.venv/Scripts/python tools/widget_check.py                  # both pages in Chromium and WebKit (from the repo root)
 ```
 
 A fourth, `python tools/release_check.py`, runs in CI on anything headed for `main`: a change that ships code must carry a higher version and its changelog heading. That is the maintainer's step at release, not yours.

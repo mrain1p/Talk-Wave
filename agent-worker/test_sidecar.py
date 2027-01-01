@@ -109,6 +109,7 @@ from tests.test_widget import (
     TestTheFacesSitSideBySide,
     TestTheGuideCardRidesItsOwnSwitch,
     TestTheGuideOffersTheTakeover,
+    TestTheGuideHasOneSetOfFacts,
     TestTheCardWearsOneSurfaceFamily,
     TestThePlayersDockIsTwoBandsThatLineUp,
     TestTheStageSpeaksInOneVoice,
@@ -857,4 +858,5 @@ from tests.test_mic_air import (  # noqa: F401
 )
 from tests.test_mic_brackets import (  # noqa: F401
     TestTheCallKeepsItsBracketsAndItsBed,
+    TestTheIntroIsHeardOutByTheStationsOwnPush,
 )

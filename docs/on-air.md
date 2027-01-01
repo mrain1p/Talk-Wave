@@ -40,6 +40,7 @@ The station's mic opens between two songs. **When the mic opens** chooses how so
 
 - **At the next song change**: the song on air finishes first, which can be a few minutes. Nothing said meanwhile is lost; the turns wait in order and air once the mic opens, so the call airs whole, later.
 - **Now — fade the song out**: the station's own fade ends the song, and the call is on within seconds. Everyone listening hears that song end early.
+- **Now — over the song, music turned down**: the song keeps playing under the voices and the call starts at once, the sound the mixer path has. **How far the song is turned down** picks light, normal or deep. It needs a station whose mic can talk over the music (SUB/WAVE 1.39, mixer restarted); on a station that cannot, Automatic sends the call by the mixer path. If the station's own DJ is mid-sentence the call waits a few seconds for them to finish.
 
 A taped call (**After the call**) asks for the mic at hangup and plays through it the same way, as one continuous piece.
 

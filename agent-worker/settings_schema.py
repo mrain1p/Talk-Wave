@@ -555,7 +555,16 @@ SCHEMA: dict[str, dict] = {
         help="The station's mic opens between two songs. Waiting lets the "
              "song on air finish, which can be a few minutes; nothing said "
              "meanwhile is lost, it airs in order once the mic opens. Fading "
-             "ends the song early so the call is on within seconds."),
+             "ends the song early so the call is on within seconds. Over the "
+             "song keeps the record playing, turned down under the voices, "
+             "and starts at once; it needs SUB/WAVE 1.39, and a station "
+             "without it sends the call by the mixer path instead."),
+    "on_air_mic_duck": dict(group="airdoors", kind="select", admin=True,
+        label="How far the song is turned down",
+        needs=("allow_on_air", TIERS),
+        help="Only for a call that airs over the song through the station's "
+             "mic. The station sets the level: light leaves the most music, "
+             "deep the least."),
     "on_air_mic_bed": dict(group="airdoors", kind="check", admin=True,
         label="Play the station's bed under a call on the mic",
         needs=("allow_on_air", TIERS),
@@ -1606,6 +1615,12 @@ STATIC_CHOICES = {
     "on_air_mic_start": [
         ("change", "At the next song change — the song finishes first (default)"),
         ("fade", "Now — fade the song out"),
+        ("over", "Now — over the song, music turned down"),
+    ],
+    "on_air_mic_duck": [
+        ("light", "Light — the music stays well up"),
+        ("normal", "Normal — as under the station's own DJ (default)"),
+        ("deep", "Deep — the music well down"),
     ],
     "quiet_station_on_calls": [
         ("off", "Off — the station talks as usual (default)"),

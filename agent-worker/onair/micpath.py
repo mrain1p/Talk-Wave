@@ -17,6 +17,12 @@ and a station whose mic is switched on. The station's own limit on one break
 (`mic.maxSeconds`) caps the on-air window, because the station ends a break at its limit
 whatever we meant to say.
 
+How the break starts (`on_air_mic_start`): at the next song change, by fading the song now,
+or — on a station with talk-over (SUB/WAVE 1.39, `talkOver` on `GET /dj/mic`) — OVER the
+song, at once, the music turned down under the voices. A line set to talk-over on a station
+that cannot do it does not get a break that stops the music instead: it falls to the mixer
+path, which is the same sound.
+
 The window here counts AUDIO handed over, not the clock. The mic opens at a track change,
 which may be minutes after the call armed it, and the turns wait in order until then: the
 call airs whole, later, rather than losing whatever was said while a song finished.
@@ -47,14 +53,17 @@ ARM_WAIT_SECS = 6.0
 # the line airs now, over the record, and the call airs minutes later; one that fades the
 # song is introduced as happening now.
 _SHAPE = (" In one short sentence — do not invent their name or what they want.")
+_NOW_LIVE = ("A listener is coming on the air, live, right now. Tell the audience a caller "
+             "is on the line and hand over." + _SHAPE)
+_NOW_TAPE = ("A call with a listener just wrapped, and the recording is about to play on the "
+             "air. Set it up: a caller was on the line and here is how it went." + _SHAPE)
 INTROS = {
-    ("live", "fade"): "A listener is coming on the air, live, right now. Tell the audience a "
-                      "caller is on the line and hand over." + _SHAPE,
+    ("live", "over"): _NOW_LIVE,
+    ("tape", "over"): _NOW_TAPE,
+    ("live", "fade"): _NOW_LIVE,
     ("live", "change"): "A listener is on the line, and their call goes out on the air right "
                         "after this song. Tell the audience a caller is coming up next." + _SHAPE,
-    ("tape", "fade"): "A call with a listener just wrapped, and the recording is about to play "
-                      "on the air. Set it up: a caller was on the line and here is how it "
-                      "went." + _SHAPE,
+    ("tape", "fade"): _NOW_TAPE,
     ("tape", "change"): "A call with a listener just wrapped, and the recording plays on the "
                         "air right after this song. Tell the audience it is coming up "
                         "next." + _SHAPE,
@@ -68,6 +77,17 @@ def wanted(cfg: dict) -> str:
     return path if path in ("auto", "mic", "mixer") else "auto"
 
 
+def start_of(cfg: dict) -> str:
+    """How a mic break starts: 'change', 'fade' or 'over'. Read here and nowhere else."""
+    start = str(cfg.get("on_air_mic_start") or "change").strip().lower()
+    return start if start in ("change", "fade", "over") else "change"
+
+
+def depth_of(cfg: dict) -> str:
+    depth = str(cfg.get("on_air_mic_duck") or "normal").strip().lower()
+    return depth if depth in ("light", "normal", "deep") else "normal"
+
+
 def paired() -> bool:
     return bool(secrets_store.get("subwave_mic_token"))
 
@@ -75,13 +95,14 @@ def paired() -> bool:
 class MicPath:
     def __init__(self, room: str, cfg: dict, limit_secs: float, window_secs: float) -> None:
         self.room = room
-        self.start = ("fade" if str(cfg.get("on_air_mic_start") or "change") == "fade"
-                      else "change")
+        self.start = start_of(cfg)
+        self.depth = depth_of(cfg)
         self.window = (min(window_secs, limit_secs - LIMIT_MARGIN_SECS)
                        if limit_secs > 0 else window_secs)
         self.begun = False
         self.sent_secs = 0.0
-        self.bed = bool(cfg.get("on_air_mic_bed", True))
+        # No bed under a talk-over: the song itself is under the voices.
+        self.bed = bool(cfg.get("on_air_mic_bed", True)) and self.start != "over"
         # Seconds until the song on air ends, when the station said: what "after this song"
         # means in minutes, for the DJ (wait_note).
         self.eta_secs: float | None = None
@@ -112,7 +133,7 @@ class MicPath:
         if not await asyncio.to_thread(
                 micspool.begin, self.room, start=self.start, budget_secs=self.window,
                 intro=INTROS[("tape" if tape else "live", self.start)], outro=OUTRO,
-                bed=self.bed):
+                bed=self.bed, depth=self.depth):
             return False, "the on-air store could not be written"
         self.begun = True
         waited = 0.0
@@ -123,11 +144,13 @@ class MicPath:
                 return False, str(st.get("reason") or "the station refused the mic")
             if st.get("state") in ("armed", "open"):
                 before = str(st.get("before") or "")
-                return True, (f"at the change into \"{before}\"" if before
+                return True, ("over the song on air" if self.start == "over"
+                              else f"at the change into \"{before}\"" if before
                               else "at the next track change")
             await asyncio.sleep(0.25)
             waited += 0.25
-        return True, "at the next track change"
+        return True, ("over the song on air" if self.start == "over"
+                      else "at the next track change")
 
     def fits(self, seconds: float) -> bool:
         return self.sent_secs + float(seconds or 0) <= self.window
@@ -178,6 +201,11 @@ async def choose(station, cfg: dict, room: str, window_secs: float) -> tuple[Mic
         return None, "the live mic is switched off in SUB/WAVE"
     if str(got.get("state") or "idle") != "idle":
         return None, "somebody else has the station's mic"
+    if start_of(cfg) == "over" and got.get("talkOver") is not True:
+        # Never quietly a break that stops the music: the operator asked for the call over
+        # the song, and the mixer path is that sound.
+        return None, ("this station cannot put the mic over the music yet (SUB/WAVE 1.39, "
+                      "with its mixer restarted)")
     path = MicPath(room, cfg, float(got.get("limitSec") or 0), window_secs)
     if path.start == "change":
         path.eta_secs = await _song_left(station)

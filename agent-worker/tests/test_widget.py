@@ -4899,15 +4899,15 @@ class TestTheGuideCardRidesItsOwnSwitch(_TempStores):
         # show listed for a different time, shown as current (operator,
         # 2026-09-03). The clock is the fallback for a station that will
         # not say.
-        self.assertIn("const stationId = (d.onAir && d.onAir.id) || '';", self.js)
-        self.assertIn("const liveId = stationId || (onAir ? onAir.id : '');", self.js)
-        block = self.js.split("const offSchedule =")[1][:900]
-        self.assertIn("!onAir || onAir.id !== stationId", block)
+        facts = self.js.split("function guideFacts()")[1].split("\n  }\n")[0]
+        self.assertIn("const stationId = (g.onAir && g.onAir.id) || '';", facts)
+        self.assertIn("const liveId = stationId || (ownMix || !clock ? '' : clock.id);", facts)
+        self.assertIn("stationId && (!clock || clock.id !== stationId)", facts)
         # Nothing in the strip is lit then: lighting the scheduled block
         # would be the lie this fixes.
-        self.assertIn("today.querySelectorAll('.gdslot.on').forEach", block)
+        self.assertIn("if (r === onAir && !offSchedule) b.classList.add('on');", self.js)
         # Named a takeover when the station says a pin is up.
-        self.assertIn("pinned ? 'Takeover' : 'Off schedule'", self.js)
+        self.assertIn("f.pin ? 'Takeover' : 'Off schedule'", self.js)
         self.assertIn('"override": _override(raw)',
                       (AGENT_WORKER / "api" / "guide.py").read_text(encoding="utf-8"))
 
@@ -5842,7 +5842,8 @@ class TestTheGuideOffersTheTakeover(_TempStores):
         # next track boundary, and until then the thing just done would have
         # no row to be undone from.
         row = self.js.split("function guideRow")[1][:4200]
-        self.assertIn("guideData.override.showId === show.id", row)
+        self.assertIn("const pin = guidePin();", row)
+        self.assertIn("pin.showId === show.id", row)
         self.assertIn("if (pinned) sub.appendChild(takeoverBtn(show.id, true));", row)
         self.assertIn("else if (!live) sub.appendChild("
                       "takeoverBtn(show.id, false));", row)
@@ -6953,3 +6954,65 @@ class TestTheBoothNoteSitsUnderItsRecord(unittest.TestCase):
 
     def test_an_empty_queue_with_a_note_is_not_centred_beside_it(self):
         self.assertIn(":not(:has(.plrow)):not(:has(.plnote))", self.css)
+
+
+class TestTheGuideHasOneSetOfFacts(unittest.TestCase):
+    """The card's guide and the wide screen's lineup, guide page and DJ page draw different
+    things on purpose, and used to work out the same facts twice: what is on air, what is next,
+    whether a pin is up. The copies parted twice in one day (2026-12-21) - the wide lineup
+    flagged the show already on air as Next while the card beside it named the one after, and a
+    later airing of the live show wore On air - and a read on 2026-12-31 found three more places
+    they still disagreed (a show the station names and the week does not list, an own-mix
+    takeover, a show taken off its slot). `guideFacts()` is the one place those are answered.
+
+    tools/widget_check.py (check_guide_agrees) DRIVES both surfaces on one week and compares
+    what they name; this holds the source, so a second derivation fails before a browser runs.
+    """
+
+    @classmethod
+    def setUpClass(cls):
+        cls.js = widget_js()["call.js"]
+        cls.facts = cls.js.split("  function guideFacts() {")[1].split("\n  }\n")[0]
+        cls.rest = cls.js.replace(cls.facts, "")
+
+    def test_what_is_on_air_is_read_in_one_place(self):
+        # The station's own answer for the guide. `g.onAir` and `guideData.onAir` are the two
+        # spellings the copies used; /live's `d.onAir` (is anybody in the booth) is another fact.
+        for spelling in ("g.onAir", "guideData.onAir"):
+            self.assertNotIn(spelling, self.rest,
+                             "the show on air is being read outside guideFacts() again")
+        self.assertIn("g.onAir", self.facts)
+
+    def test_the_pin_is_read_in_one_place(self):
+        pin = self.js.split("  function guidePin() {")[1].split("\n  }\n")[0]
+        self.assertIn("typeof o.showId === 'string'", pin)
+        self.assertEqual(self.js.count(".override"), 1,
+                         "the takeover pin is read outside guidePin() again - the card once "
+                         "read it as 'names a show' and the wide screen as 'is a pin'")
+        self.assertIn("const pin = guidePin();", self.facts)
+
+    def test_the_clock_and_the_week_are_worked_out_once(self):
+        # The schedule turned into runs, and the run the clock holds: guideFacts, and the DJ
+        # page's hour grid, which reads slots and never runs.
+        self.assertEqual(self.js.count("echoed(weekRuns("), 1)
+        self.assertEqual(self.js.count("onAt(runs, now.abs)"), 1)
+        self.assertIn("echoed(weekRuns(weekSlots(g.grid || {})))", self.facts)
+
+    def test_next_is_decided_once_and_both_surfaces_read_it(self):
+        self.assertIn("const nextRun = ahead.find((r) => r.id !== liveId) || null;", self.facts)
+        self.assertNotIn("ahead.find((r) => r.id !== ", self.rest)
+        # The card's flag, the wide lineup, the wide Next up card and the wide guide's rows.
+        self.assertIn("const nextId = f.nextRun ? f.nextRun.id : '';", self.js)
+        self.assertEqual(self.js.count("w.nextRun"), 3)
+
+    def test_both_surfaces_paint_from_the_same_call(self):
+        card = self.js.split("  function paintGuide() {")[1][:1200]
+        wide = self.js.split("  function paintWideGuide() {")[1][:1200]
+        self.assertIn("const f = guideFacts();", card)
+        self.assertIn("const w = guideFacts();", wide)
+        self.assertIn("guideFacts()", self.js.split("  function scheduledShowEnd() {")[1][:300])
+
+    def test_the_day_and_the_empty_week_are_worded_once(self):
+        self.assertEqual(self.js.count("'Tomorrow'"), 1)
+        self.assertEqual(self.js.count("hasn't published its week yet.\""), 1)
+        self.assertEqual(self.js.count("guideEmptyWords()"), 3)   # defined, card, wide

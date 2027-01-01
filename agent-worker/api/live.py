@@ -204,7 +204,7 @@ async def _on_air_door(cfg: dict) -> dict:
         "via": via,
         # ...and whether a mic break waits for the song to end, so the card can tell a
         # caller "after this song" instead of promising them the air this second.
-        "waits": via == "mic" and str(cfg.get("on_air_mic_start") or "change") != "fade",
+        "waits": via == "mic" and micpath.start_of(cfg) == "change",
     }
 
 

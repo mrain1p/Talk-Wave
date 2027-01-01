@@ -8,7 +8,10 @@ setup); these defend how the break SOUNDS and what the caller and the DJ are tol
 from __future__ import annotations
 
 import asyncio
+import os
 import struct
+import tempfile
+import time
 from unittest import mock
 
 import settings as settings_store
@@ -106,3 +109,34 @@ class TestTheCallKeepsItsBracketsAndItsBed(_Store):
         self.assertEqual("mic", door["via"])
         self.assertTrue(door["waits"])
         self.assertFalse(faded["waits"])
+
+
+class TestTheIntroIsHeardOutByTheStationsOwnPush(_Store):
+    """The wait before the mic is asked for reads the push file the hook receiver writes, in
+    the receiver's words. It read the station's event names instead from the day it was
+    written, matched nothing, and sat out a fixed 30 s on every call: bare song between the
+    DJ's intro and the caller (heard by the operator on air, 2026-12-30). Written through the
+    real receiver here, so the two cannot drift apart again."""
+
+    def test_the_wait_ends_when_the_station_says_the_line_has_aired(self):
+        from api import hook_receiver, mic_air
+
+        async def go():
+            since = time.time() - 9.0
+            waiting = asyncio.create_task(mic_air._voice_done(since))
+            await asyncio.sleep(0.3)
+            hook_receiver._remember_air("voice.start", {"voiceId": "v1", "text": "hello",
+                                                        "durationMs": 400})
+            await asyncio.sleep(0.4)
+            self.assertFalse(waiting.done())        # still speaking: the mic stays shut
+            hook_receiver._remember_air("voice.end", {"voiceId": "v1"})
+            return await asyncio.wait_for(waiting, 2.0)
+
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.dict(
+                os.environ, {"CALLIN_HOOK_SECRET_PATH": os.path.join(tmp, "hook-secret.json")}):
+            t0 = time.monotonic()
+            lead = asyncio.run(go())
+        self.assertLess(time.monotonic() - t0, 3.0)
+        # How long the station took to start speaking: what the thank-you is asked ahead by.
+        self.assertGreater(lead, 8.0)
+        self.assertLess(lead, 12.0)
