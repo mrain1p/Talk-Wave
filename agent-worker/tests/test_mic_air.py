@@ -423,7 +423,7 @@ class TestAWholeBreakAgainstAStandInMic(_Store):
     The stand-in speaks routes/mic.ts's messages (SUB/WAVE 1.38)."""
 
     def _run(self, refuse: str = "", start: str = "change", speech: int = 0,
-             lead: float = 0.0, **ask):
+             lead: float = 0.0, clip_secs: float = 0.3, **ask):
         from aiohttp import WSMsgType, web
 
         from api import mic_air
@@ -485,7 +485,7 @@ class TestAWholeBreakAgainstAStandInMic(_Store):
 
         secrets_store.save({"subwave_mic_token": "tok-123"})
         micspool.begin("room-1", start=start, budget_secs=60, **ask)
-        micspool.add("room-1", self.clip("a.wav", 0.3), "caller", 0.3, 1)
+        micspool.add("room-1", self.clip("a.wav", clip_secs), "caller", clip_secs, 1)
         micspool.end("room-1")
         asyncio.run(go())
         return seen, micspool.status("room-1")
@@ -525,7 +525,11 @@ class TestAWholeBreakAgainstAStandInMic(_Store):
         # 26 s of bare song sat between a call's last word and the DJ's thanks on the first
         # real call over a song (2026-12-30): the ask went out only after the mic had closed,
         # and the station takes that long to get a line on air.
-        seen, _ = self._run(start="over", intro="say hello", outro="thanks", lead=20.0)
+        # A call long enough to ask from inside of: the ask runs on a thread of its own, and on
+        # a busy machine that thread could start after a 0.3 s call was already over, which
+        # blocked the 1.0.19 commit on a suite that was green minutes before.
+        seen, _ = self._run(start="over", intro="say hello", outro="thanks", lead=20.0,
+                            clip_secs=3.0)
         said = [s for s, _ in seen["said"]]
         self.assertEqual(1, said.count("thanks"))
         self.assertNotIn("close", dict(seen["said"])["thanks"])
