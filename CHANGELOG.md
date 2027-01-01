@@ -4,11 +4,18 @@ Release notes for operators. One entry per release to `main`; work in flight on
 `dev` sits under Unreleased until then, and the version bumps once at release
 (the full commit-by-commit detail is in git history).
 
-## Unreleased
+## 1.0.19
 
-- **A call on the station's mic can now air over the song, with the music turned down.** Until now the mic stopped the music for the call. Pick **Now — over the song** under "When the mic opens" on the On air page, and how far the song is turned down. Needs SUB/WAVE 1.39; on an older station the call airs through the mixer path, as before.
+Calls can air over the song, and the full-screen player works with a TV remote.
+
+### Calls on air
+
+- **A call can now air over the song, with the music turned down.** Until now the station's mic stopped the music for the call. Pick **Now — over the song** under "When the mic opens" on the On air page, and choose how far the song drops. Needs SUB/WAVE 1.39; on an older station calls air as before.
+
+### On a TV, computer or phone
+
 - **The full-screen player works with a TV remote.** The arrows move between every button, row and page, and OK presses. Before, only a mouse or touch could reach most of it.
-- **The phone and the full screen now always agree on what is on air and what is next.** They could name different shows during a takeover.
+- **The phone and the full screen now agree on what is on air and what is next.** They could name different shows during a takeover.
 - **The Call button stays on screen on a sideways phone.** The note about needing a secure page used to push it off the bottom.
 
 ## 1.0.18
